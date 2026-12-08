@@ -1,0 +1,211 @@
+# Continuous integration of every push to master and every pull request. On
+# master, once every job has passed, the deploy job releases the applications
+# whose Docker build inputs changed (see DEPLOYMENT.md).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PNPM_VERSION: 12.26.0
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  checks:
+    name: Format, lint, type checks and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install pnpm
+        run: npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Formatting and linting
+        run: pnpm exec biome ci .
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh packages/*/e2e/*.sh
+      - name: Workflows
+        run: docker run --rm --volume "${PWD}:/repo" --workdir /repo "${ACTIONLINT_IMAGE}" -color
+      - name: Type checks
+        run: pnpm typecheck
+      - name: Generated content types match the versioned schema
+        run: pnpm types:check
+      - name: Font subsets match their build
+        run: pnpm --filter @jonathan-about/fonts build:check
+      - name: Unit and component tests
+        run: pnpm test
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install pnpm
+        run: npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Known vulnerabilities
+        run: pnpm audit --audit-level moderate
+      - name: Registry signatures
+        run: pnpm audit signatures
+
+  secrets:
+    name: Secret scanning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks over the whole history
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" --volume "${PWD}:/repo" --workdir /repo
+          "${GITLEAKS_IMAGE}" git --redact --no-banner --verbose /repo
+
+  sound-browsers:
+    name: Sound engine in Chromium, Firefox and WebKit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install pnpm
+        run: npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Browser tests in the Playwright image
+        run: pnpm --filter @jonathan-about/sound test:browser:container
+
+  directus-image:
+    name: Directus image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/directus/Dockerfile
+          tags: jonathan-about-directus:local
+          load: true
+          cache-from: type=gha,scope=directus
+          cache-to: type=gha,scope=directus,mode=max
+      - name: Vulnerabilities of the layers this repository builds
+        run: >-
+          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock
+          --volume "${RUNNER_TEMP}/trivy-cache:/root/.cache" "${TRIVY_IMAGE}"
+          image --scanners vuln --pkg-types library --severity HIGH,CRITICAL --ignore-unfixed
+          --skip-dirs /directus/node_modules --exit-code 1 --no-progress
+          jonathan-about-directus:local
+      - name: Vulnerability report of the whole image
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock
+          --volume "${RUNNER_TEMP}/trivy-cache:/root/.cache" --volume "${RUNNER_TEMP}:/report"
+          "${TRIVY_IMAGE}"
+          image --scanners vuln --format sarif --output /report/trivy-directus.sarif --no-progress
+          jonathan-about-directus:local
+      - name: Upload the report to code scanning
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-directus.sarif
+          category: trivy-directus-image
+      - name: Save the image for the next jobs
+        run: docker save jonathan-about-directus:local | zstd -T0 -3 -o "${RUNNER_TEMP}/directus-image.tar.zst"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: directus-image
+          path: ${{ runner.temp }}/directus-image.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  directus-integration:
+    name: Directus startup, configuration and seed
+    needs: directus-image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install pnpm
+        run: npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: directus-image
+          path: ${{ runner.temp }}
+      - name: Load the image
+        run: zstd -d -c "${RUNNER_TEMP}/directus-image.tar.zst" | docker load
+      - name: Integration tests
+        run: pnpm --filter @jonathan-about/directus test:integration
+
+  deploy:
+    name: Deploy to Dokploy
+    needs: [checks, audit, secrets, sound-browsers, directus-image, directus-integration]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Deploy the changed applications
+        run: node tools/ops/src/deploy/cli.ts
+        env:
+          DOKPLOY_URL: ${{ vars.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_DIRECTUS_APPLICATION_ID: ${{ vars.DOKPLOY_DIRECTUS_APPLICATION_ID }}
+          DOKPLOY_WEB_APPLICATION_ID: ${{ vars.DOKPLOY_WEB_APPLICATION_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
