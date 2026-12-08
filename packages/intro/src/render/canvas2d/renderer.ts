@@ -3,9 +3,13 @@
  *
  * Glyphs are copied from sprite sheets rasterised once per size, with their
  * glow baked in: one sheet per rain brightness band, one per terminal text
- * size and two for the trace digits (cycling and locked). Phase 8 is a
- * cross-fade from the close-up to a soft glow in place of the dive, and the
- * phase 10 light is drawn from prerendered gradients.
+ * size and three for the trace digits (cycling, locked and highlight).
+ * Phase 8 is a cross-fade from the close-up to a soft glow in place of the
+ * dive, and the phase 10 light is drawn from prerendered gradients.
+ *
+ * The sheets are built one per step: in time slices by `prepare`, and at
+ * once by a `resize` that changes their sizes. A `resize` that keeps the
+ * text sizes and the pixel ratio keeps the sheets.
  */
 import { rainFont, terminalFont, traceFont } from '@jonathan-about/fonts';
 import { cssRgb, paletteRgb, type Rgb, scaleRgb } from '../../colors.ts';
@@ -25,6 +29,7 @@ import {
 } from '../display-list.ts';
 import type { FrameRenderer } from '../frame-renderer.ts';
 import { drawGlyph, type GlyphStyle } from '../raster.ts';
+import { eventLoopYield, runInSlices, runToEnd } from '../time-slicing.ts';
 
 /** Brightness bands of the rain trail sheets, as trail levels. */
 const RAIN_BANDS = [0.08, 0.3, 0.55, 0.75, 0.9, 1] as const;
@@ -52,6 +57,31 @@ interface Sheet {
 	readonly cell: number;
 	/** Em size the glyphs were drawn at, in sheet pixels. */
 	readonly em: number;
+}
+
+interface Sheets {
+	/** One per entry of `RAIN_BANDS`. */
+	readonly rain: readonly Sheet[];
+	readonly head: Sheet;
+	readonly title: Sheet;
+	readonly message: Sheet;
+	readonly grid: Sheet;
+	readonly number: Sheet;
+	readonly highlight: Sheet;
+}
+
+/** Everything the sheets depend on besides the content and the faces. */
+interface SheetSizes extends TextSizes {
+	readonly pixelRatio: number;
+}
+
+function sameSizes(a: SheetSizes, b: SheetSizes): boolean {
+	return (
+		a.rainEm === b.rainEm &&
+		a.titleEm === b.titleEm &&
+		a.messageEm === b.messageEm &&
+		a.pixelRatio === b.pixelRatio
+	);
 }
 
 function createCanvas(doc: Document, width: number, height: number): HTMLCanvasElement {
@@ -110,6 +140,96 @@ function radialSprite(doc: Document, color: Rgb, falloff: number): HTMLCanvasEle
 	return canvas;
 }
 
+/** Steps that build every sheet for `sizes`, one sheet per step; the last returns them. */
+function* sheetSteps(
+	doc: Document,
+	resolved: ResolvedContent,
+	sizes: SheetSizes,
+): Generator<void, Sheets, undefined> {
+	const ratio = sizes.pixelRatio;
+	const rainStyle: GlyphStyle = {
+		stack: rainFont.stack,
+		emPx: sizes.rainEm,
+		capHeightEm: CAP_HEIGHT_EM.rain,
+	};
+	const greens = new Float32Array(4);
+	const rain: Sheet[] = [];
+	for (const level of RAIN_BANDS) {
+		trailColor(level, greens, 0);
+		const color = { r: greens[0] ?? 0, g: greens[1] ?? 0, b: greens[2] ?? 0 };
+		rain.push(buildSheet(doc, RAIN_GLYPHS, rainStyle, color, color, ratio, isMirroredRainGlyph));
+		yield;
+	}
+	const head = buildSheet(
+		doc,
+		RAIN_GLYPHS,
+		rainStyle,
+		paletteRgb.rainHeadCore,
+		paletteRgb.rainHead,
+		ratio,
+		isMirroredRainGlyph,
+	);
+	yield;
+	const terminal = resolved.terminalCharacters;
+	const notMirrored = (): boolean => false;
+	const title = buildSheet(
+		doc,
+		terminal,
+		{ stack: terminalFont.stack, emPx: sizes.titleEm, capHeightEm: CAP_HEIGHT_EM.terminal },
+		paletteRgb.terminalCore,
+		paletteRgb.terminalGlow,
+		ratio,
+		notMirrored,
+	);
+	yield;
+	const message = buildSheet(
+		doc,
+		terminal,
+		{ stack: terminalFont.stack, emPx: sizes.messageEm, capHeightEm: CAP_HEIGHT_EM.terminal },
+		paletteRgb.terminalCore,
+		paletteRgb.terminalGlow,
+		ratio,
+		notMirrored,
+	);
+	yield;
+	const traceStyle: GlyphStyle = {
+		stack: traceFont.stack,
+		emPx: TRACE_SHEET_EM,
+		capHeightEm: CAP_HEIGHT_EM.trace,
+	};
+	const trace = resolved.traceCharacters;
+	const grid = buildSheet(
+		doc,
+		trace,
+		traceStyle,
+		scaleRgb(paletteRgb.traceTypical, CYCLING_GAIN_MAX),
+		paletteRgb.traceTypical,
+		1,
+		notMirrored,
+	);
+	yield;
+	const number = buildSheet(
+		doc,
+		trace,
+		traceStyle,
+		paletteRgb.traceBright,
+		paletteRgb.traceBright,
+		1,
+		notMirrored,
+	);
+	yield;
+	const highlight = buildSheet(
+		doc,
+		trace,
+		traceStyle,
+		paletteRgb.traceBrightest,
+		paletteRgb.traceBright,
+		1,
+		notMirrored,
+	);
+	return { rain, head, title, message, grid, number, highlight };
+}
+
 export class Canvas2dFrameRenderer implements FrameRenderer {
 	readonly kind = 'canvas2d';
 	readonly canvas: HTMLCanvasElement;
@@ -124,20 +244,17 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 	readonly #glowSprite: HTMLCanvasElement;
 	readonly #cursorStyle = cssRgb(paletteRgb.cursor);
 	readonly #traceFill = cssRgb(paletteRgb.traceBright);
-	#rainSheets: Sheet[] = [];
-	#headSheet: Sheet | null = null;
-	#titleSheet: Sheet | null = null;
-	#messageSheet: Sheet | null = null;
-	#gridSheet: Sheet | null = null;
-	#numberSheet: Sheet | null = null;
-	#highlightSheet: Sheet | null = null;
+	#sheets: Sheets | null = null;
+	/** Sizes the current sheets were built for. */
+	#sheetSizes: SheetSizes | null = null;
+	/** Aborted by `dispose()`, which cancels a preparation in progress. */
+	readonly #lifetime = new AbortController();
 	#rainEm = 1;
 	#width = 1;
 	#height = 1;
 	#pixelRatio = 1;
 	#largeFont = '';
 	#largeFontSize = 0;
-	#ready = false;
 
 	/**
 	 * @throws {Canvas2dUnavailableError} when the browser cannot create a 2D context.
@@ -165,13 +282,36 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 	}
 
 	get ready(): boolean {
-		return this.#ready;
+		return this.#sheets !== null;
 	}
 
-	/** Builds the sprite sheets once the faces are loaded; the cross-fade needs no ring. */
-	prepare(_doc: Document, _resolved: ResolvedContent): RingGeometry | null {
-		this.#ready = true;
-		this.#buildSheets(this.#titleEm, this.#messageEm);
+	/**
+	 * Builds the sprite sheets once the faces are loaded, one sheet per step
+	 * in slices that yield to the event loop, for the sizes of the last
+	 * `resize`; builds them again when a `resize` changed the sizes
+	 * meanwhile. Until then frames are black. The cross-fade needs no ring.
+	 */
+	async prepare(_doc: Document, _resolved: ResolvedContent): Promise<RingGeometry | null> {
+		const win = this.#doc.defaultView;
+		if (win === null) {
+			throw new Error('The document is not in a window.');
+		}
+		const signal = this.#lifetime.signal;
+		const performance = win.performance;
+		const options = {
+			signal,
+			yieldToEventLoop: eventLoopYield(win),
+			now: (): number => performance.now(),
+		};
+		let sizes = this.#currentSizes();
+		let sheets = await runInSlices(sheetSteps(this.#doc, this.#resolved, sizes), options);
+		while (!sameSizes(sizes, this.#currentSizes())) {
+			sizes = this.#currentSizes();
+			sheets = await runInSlices(sheetSteps(this.#doc, this.#resolved, sizes), options);
+		}
+		signal.throwIfAborted();
+		this.#sheets = sheets;
+		this.#sheetSizes = sizes;
 		return null;
 	}
 
@@ -188,92 +328,28 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 		this.#pixelRatio = pixelRatio;
 		this.canvas.width = Math.max(1, Math.round(this.#width * pixelRatio));
 		this.canvas.height = Math.max(1, Math.round(this.#height * pixelRatio));
-		if (this.#ready) {
-			this.#buildSheets(this.#titleEm, this.#messageEm);
+		const sizes = this.#currentSizes();
+		if (
+			this.#sheets !== null &&
+			(this.#sheetSizes === null || !sameSizes(this.#sheetSizes, sizes))
+		) {
+			this.#sheets = runToEnd(sheetSteps(this.#doc, this.#resolved, sizes));
+			this.#sheetSizes = sizes;
 		}
 	}
 
-	#buildSheets(titleEm: number, messageEm: number): void {
-		const doc = this.#doc;
-		const ratio = this.#pixelRatio;
-		const rainStyle: GlyphStyle = {
-			stack: rainFont.stack,
-			emPx: this.#rainEm,
-			capHeightEm: CAP_HEIGHT_EM.rain,
+	#currentSizes(): SheetSizes {
+		return {
+			rainEm: this.#rainEm,
+			titleEm: this.#titleEm,
+			messageEm: this.#messageEm,
+			pixelRatio: this.#pixelRatio,
 		};
-		const greens = new Float32Array(4);
-		this.#rainSheets = RAIN_BANDS.map((level) => {
-			trailColor(level, greens, 0);
-			const color = { r: greens[0] ?? 0, g: greens[1] ?? 0, b: greens[2] ?? 0 };
-			return buildSheet(doc, RAIN_GLYPHS, rainStyle, color, color, ratio, isMirroredRainGlyph);
-		});
-		this.#headSheet = buildSheet(
-			doc,
-			RAIN_GLYPHS,
-			rainStyle,
-			paletteRgb.rainHeadCore,
-			paletteRgb.rainHead,
-			ratio,
-			isMirroredRainGlyph,
-		);
-		const terminal = this.#resolved.terminalCharacters;
-		const notMirrored = (): boolean => false;
-		this.#titleSheet = buildSheet(
-			doc,
-			terminal,
-			{ stack: terminalFont.stack, emPx: titleEm, capHeightEm: CAP_HEIGHT_EM.terminal },
-			paletteRgb.terminalCore,
-			paletteRgb.terminalGlow,
-			ratio,
-			notMirrored,
-		);
-		this.#messageSheet = buildSheet(
-			doc,
-			terminal,
-			{ stack: terminalFont.stack, emPx: messageEm, capHeightEm: CAP_HEIGHT_EM.terminal },
-			paletteRgb.terminalCore,
-			paletteRgb.terminalGlow,
-			ratio,
-			notMirrored,
-		);
-		const traceStyle: GlyphStyle = {
-			stack: traceFont.stack,
-			emPx: TRACE_SHEET_EM,
-			capHeightEm: CAP_HEIGHT_EM.trace,
-		};
-		const trace = this.#resolved.traceCharacters;
-		this.#gridSheet = buildSheet(
-			doc,
-			trace,
-			traceStyle,
-			scaleRgb(paletteRgb.traceTypical, CYCLING_GAIN_MAX),
-			paletteRgb.traceTypical,
-			1,
-			notMirrored,
-		);
-		this.#numberSheet = buildSheet(
-			doc,
-			trace,
-			traceStyle,
-			paletteRgb.traceBright,
-			paletteRgb.traceBright,
-			1,
-			notMirrored,
-		);
-		this.#highlightSheet = buildSheet(
-			doc,
-			trace,
-			traceStyle,
-			paletteRgb.traceBrightest,
-			paletteRgb.traceBright,
-			1,
-			notMirrored,
-		);
 	}
 
-	#rainSheet(green: number): Sheet | null {
+	#rainSheet(sheets: Sheets, green: number): Sheet | null {
 		if (green > 0.9) {
-			return this.#headSheet;
+			return sheets.head;
 		}
 		let best = 0;
 		let bestDistance = Number.POSITIVE_INFINITY;
@@ -284,7 +360,7 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 				best = band;
 			}
 		}
-		return this.#rainSheets[best] ?? null;
+		return sheets.rain[best] ?? null;
 	}
 
 	/** Copies cell `glyph` of `sheet`, scaled so that its em becomes `em` CSS pixels. */
@@ -331,7 +407,8 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 		context.globalCompositeOperation = 'source-over';
 		context.fillStyle = '#000000';
 		context.fillRect(0, 0, this.#width, this.#height);
-		if (!this.#ready) {
+		const sheets = this.#sheets;
+		if (sheets === null) {
 			return;
 		}
 		const typicalGreen = paletteRgb.traceTypical.g * CYCLING_GAIN_MAX;
@@ -350,17 +427,15 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 			const em = list.w[index] ?? 0;
 			const glyph = list.glyph[index] ?? 0;
 			if (kind === KIND_RAIN) {
-				const sheet = this.#rainSheet(green);
+				const sheet = this.#rainSheet(sheets, green);
 				if (sheet !== null) {
 					context.globalAlpha = Math.min(1, alpha);
 					this.#blit(sheet, glyph, x, y, em);
 				}
 			} else if (kind === KIND_TERMINAL) {
-				const sheet = Math.abs(em - this.#titleEm) < 0.5 ? this.#titleSheet : this.#messageSheet;
-				if (sheet !== null) {
-					context.globalAlpha = Math.min(1, alpha);
-					this.#blit(sheet, glyph, x, y, em);
-				}
+				const sheet = Math.abs(em - this.#titleEm) < 0.5 ? sheets.title : sheets.message;
+				context.globalAlpha = Math.min(1, alpha);
+				this.#blit(sheet, glyph, x, y, em);
 			} else if (kind === KIND_SOLID) {
 				context.globalAlpha = Math.min(1, alpha);
 				context.fillStyle = this.#cursorStyle;
@@ -375,19 +450,16 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 					this.#largeDigit(traceChars[glyph] ?? '', x, y, em, locked);
 					continue;
 				}
-				const sheet = locked ? this.#numberSheet : this.#gridSheet;
-				if (sheet === null) {
-					continue;
-				}
+				const sheet = locked ? sheets.number : sheets.grid;
 				context.globalAlpha = Math.min(1, locked ? alpha : green / typicalGreen);
 				this.#blit(sheet, glyph, x, y, em);
-				if (locked && this.#highlightSheet !== null) {
+				if (locked) {
 					const highlight =
 						((list.color[offset] ?? 0) - paletteRgb.traceBright.r) /
 						(paletteRgb.traceBrightest.r - paletteRgb.traceBright.r);
 					if (highlight > 0.01) {
 						context.globalAlpha = Math.min(1, highlight * alpha);
-						this.#blit(this.#highlightSheet, glyph, x, y, em);
+						this.#blit(sheets.highlight, glyph, x, y, em);
 					}
 				}
 			}
@@ -430,14 +502,9 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 	}
 
 	dispose(): void {
-		this.#rainSheets = [];
-		this.#headSheet = null;
-		this.#titleSheet = null;
-		this.#messageSheet = null;
-		this.#gridSheet = null;
-		this.#numberSheet = null;
-		this.#highlightSheet = null;
-		this.#ready = false;
+		this.#lifetime.abort();
+		this.#sheets = null;
+		this.#sheetSizes = null;
 		this.canvas.width = 1;
 		this.canvas.height = 1;
 	}

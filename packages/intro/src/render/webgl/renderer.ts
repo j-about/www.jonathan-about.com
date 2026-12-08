@@ -40,7 +40,7 @@ import {
 } from '../display-list.ts';
 import type { FrameRenderer } from '../frame-renderer.ts';
 import { createRasterContext } from '../raster.ts';
-import { runToEnd } from '../time-slicing.ts';
+import { eventLoopYield, runInSlices } from '../time-slicing.ts';
 import { type AtlasEntry, type GlyphAtlas, glyphAtlasSteps } from './atlas.ts';
 import {
 	bloomFragmentShader,
@@ -106,6 +106,8 @@ export class WebGlFrameRenderer implements FrameRenderer {
 	readonly #bloomMaterial: RawShaderMaterial;
 	readonly #bloom: Mesh;
 	#atlas: GlyphAtlas | null = null;
+	/** Aborted by `dispose()`, which cancels a preparation in progress. */
+	readonly #lifetime = new AbortController();
 	readonly #viewport = new Vector2(1, 1);
 	#capacity = 0;
 	#rects = new InstancedBufferAttribute(new Float32Array(4), 4);
@@ -244,13 +246,33 @@ export class WebGlFrameRenderer implements FrameRenderer {
 		return this.#atlas !== null;
 	}
 
-	/** Rasterises the glyph atlas once the faces are loaded; returns the measured ring of the zero. */
-	prepare(doc: Document, resolved: ResolvedContent): RingGeometry | null {
-		const atlas = runToEnd(
-			glyphAtlasSteps((width, height) => createRasterContext(doc, width, height), resolved),
-		);
+	/**
+	 * Prepares the renderer once the faces are loaded, in slices that yield
+	 * to the event loop: the shader programs are submitted for compilation
+	 * first, so that the GPU links them while the glyph atlas is built one
+	 * glyph per step; the atlas is then uploaded in a task of its own with a
+	 * single `initTexture` call, so that the first frame drawn with it
+	 * uploads nothing. Until then frames draw no glyph. Resolves with the
+	 * measured ring of the zero.
+	 */
+	async prepare(doc: Document, resolved: ResolvedContent): Promise<RingGeometry | null> {
+		const win = doc.defaultView;
+		if (win === null) {
+			throw new Error('The document is not in a window.');
+		}
+		const signal = this.#lifetime.signal;
+		const yieldToEventLoop = eventLoopYield(win);
+		const performance = win.performance;
+		const atlas = await runInSlices(this.#preparationSteps(doc, resolved), {
+			signal,
+			yieldToEventLoop,
+			now: () => performance.now(),
+		});
+		await yieldToEventLoop();
+		signal.throwIfAborted();
 		const previous = this.#texture;
 		this.#texture = atlasTexture(atlas.data, atlas.width, atlas.height);
+		this.#renderer.initTexture(this.#texture);
 		const uniform = this.#glyphMaterial.uniforms.uAtlas;
 		if (uniform !== undefined) {
 			uniform.value = this.#texture;
@@ -258,6 +280,22 @@ export class WebGlFrameRenderer implements FrameRenderer {
 		previous.dispose();
 		this.#atlas = atlas;
 		return atlas.ring;
+	}
+
+	/**
+	 * Submits the programs of the three materials (`compile` does not wait
+	 * for the link), then builds the atlas.
+	 */
+	*#preparationSteps(
+		doc: Document,
+		resolved: ResolvedContent,
+	): Generator<void, GlyphAtlas, undefined> {
+		this.#renderer.compile(this.#scene, this.#camera);
+		yield;
+		return yield* glyphAtlasSteps(
+			(width, height) => createRasterContext(doc, width, height),
+			resolved,
+		);
 	}
 
 	resize(width: number, height: number, pixelRatio: number, capacity: number): void {
@@ -360,6 +398,8 @@ export class WebGlFrameRenderer implements FrameRenderer {
 	}
 
 	dispose(): void {
+		this.#lifetime.abort();
+		this.#atlas = null;
 		this.#scene.clear();
 		this.#glyphGeometry.dispose();
 		this.#fullscreen.dispose();
