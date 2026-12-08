@@ -1,0 +1,20 @@
+packages:
+  - apps/*
+  - apps/directus/extensions/*
+  - packages/*
+  - tools/*
+
+# Exact versions shared by several workspace packages. The pinned versions of
+# the project constraints live here so that every package resolves the same one.
+catalog:
+  typescript: 7.0.2
+  react: 19.3.1
+  react-dom: 19.3.1
+  vue: 3.5.47
+  three: 0.187.0
+
+allowBuilds:
+  lefthook: true
+  esbuild: true
+
+savePrefix: ""

@@ -1,0 +1,21 @@
+{
+	"name": "@jonathan-about/shared",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Content-model types and helpers shared by the website and the Directus extensions.",
+	"license": "MIT",
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": "./src/index.ts",
+		"./intro": "./src/intro/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"typescript": "catalog:",
+		"vitest": "5.1.2"
+	}
+}
