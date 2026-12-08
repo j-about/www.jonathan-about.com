@@ -65,12 +65,16 @@ export function toSoundPreference(enabled: boolean): SoundPreference {
 
 /**
  * Returns the page's `localStorage`, or null when it is unavailable. Merely
- * reading `localStorage` throws a SecurityError when storage is blocked, and
- * the global does not exist during server rendering.
+ * reading `localStorage` throws a SecurityError when storage is blocked.
+ * Without a `window` (server rendering, workers) the global is not read at
+ * all, so that Node.js does not warn about its own experimental storage.
  */
 export function getLocalStorage(): PreferenceStorage | null {
+	if (typeof window !== 'object' || window === null) {
+		return null;
+	}
 	try {
-		return typeof globalThis.localStorage === 'object' ? globalThis.localStorage : null;
+		return window.localStorage ?? null;
 	} catch {
 		return null;
 	}

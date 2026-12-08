@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	getLocalStorage,
 	isSoundEnabled,
@@ -85,34 +85,33 @@ describe('conversions', () => {
 });
 
 describe('getLocalStorage', () => {
-	const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-
 	afterEach(() => {
-		if (original === undefined) {
-			Reflect.deleteProperty(globalThis, 'localStorage');
-		} else {
-			Object.defineProperty(globalThis, 'localStorage', original);
-		}
+		vi.unstubAllGlobals();
+	});
+
+	it('returns null without a window, as during server rendering', () => {
+		expect(typeof window).toBe('undefined');
+		expect(getLocalStorage()).toBeNull();
 	});
 
 	it('returns null when reading localStorage throws', () => {
-		Object.defineProperty(globalThis, 'localStorage', {
-			configurable: true,
+		const blocked = Object.defineProperty({}, 'localStorage', {
 			get: () => {
 				throw new Error('SecurityError: access denied');
 			},
 		});
+		vi.stubGlobal('window', blocked);
 		expect(getLocalStorage()).toBeNull();
 	});
 
-	it('returns null when there is no localStorage', () => {
-		Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
+	it('returns null when the window has no localStorage', () => {
+		vi.stubGlobal('window', {});
 		expect(getLocalStorage()).toBeNull();
 	});
 
 	it('returns the page storage when it is available', () => {
 		const storage = new MemoryStorage();
-		Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+		vi.stubGlobal('window', { localStorage: storage });
 		expect(getLocalStorage()).toBe(storage);
 	});
 });
