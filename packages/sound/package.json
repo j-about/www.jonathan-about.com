@@ -12,9 +12,12 @@
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
 		"test": "vitest run",
-		"harness": "vite"
+		"harness": "vite",
+		"test:browser": "playwright test",
+		"test:browser:container": "e2e/container.sh"
 	},
 	"devDependencies": {
+		"@playwright/test": "1.65.2",
 		"@types/node": "26.6.11",
 		"typescript": "catalog:",
 		"vite": "8.4.1",
