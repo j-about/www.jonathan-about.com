@@ -23,30 +23,45 @@ Single checklist of the definition of done. Each item has a status (`todo`, `in 
 | PostgreSQL major                   | Directus documents support for "LTS versions" without an upper bound; its repository sandbox uses PostgreSQL 18; PostgreSQL 19 images exist but nothing shows Directus 12.7.0 was tested on 19 | PostgreSQL 18                                                                                                                                                                                    |
 | Dokploy Swarm JSON                 | DeepWiki on `Dokploy/dokploy` (`generateConfigContainer`)                                                                                                                                      | `HealthCheck` keys `Test`, `Interval`, `Timeout`, `StartPeriod`, `Retries` (durations in ns); `UpdateConfig` keys `Parallelism`, `Delay`, `FailureAction`, `Monitor`, `MaxFailureRatio`, `Order` |
 | Repository                         | `gh api repos/j-about/www.jonathan-about.com`: recreated 2026-12-08T17:48:40Z, SHA-256 object format, one initial commit with `LICENSE`                                                        | work starts from that commit                                                                                                                                                                     |
+| GraphQL switch                     | `@directus/env` defaults of 12.7.0: `GRAPHQL_INTROSPECTION`, no variable that disables `/graphql`; anonymous `POST /graphql` with an introspection query on the built image → `400`            | `GRAPHQL_INTROSPECTION=false`; the endpoint stays, with no public permission                                                                                                                     |
+| `IP_TRUST_PROXY`                   | Context7 `/directus/docs` (security limits: Express `trust proxy` setting); DeepWiki `directus/directus` (`getTrustValue`, numeric hop count); Directus casts numeric strings to numbers       | `1` trusts exactly the nearest hop                                                                                                                                                               |
+| Concurrent startups                | integration test "two containers starting at once": the second container blocked in `pg_advisory_lock` stalled the first one's `CREATE INDEX CONCURRENTLY` migration (`Add Retention Indexes`) | the lock is polled with `pg_try_advisory_lock`                                                                                                                                                   |
+| Health check start interval        | `docker inspect` of the built image: `StartInterval` 2 s (Docker Engine 29.9.3)                                                                                                                | used                                                                                                                                                                                             |
+| Image builds in this session       | the session's HTTPS proxy re-signs TLS; `npm install` inside `node:26.14.0-slim` fails with `SELF_SIGNED_CERT_IN_CHAIN`                                                                        | builds here pass `--build-arg NODE_IMAGE=` a local image that adds the proxy CA; the repository Dockerfile is unchanged                                                                          |
 
 ## Definition of done
 
-| #   | Item                                                                    | Status      | Evidence                                         |
-| --- | ----------------------------------------------------------------------- | ----------- | ------------------------------------------------ |
-| 1.1 | Repository layout of the deployment contract                            | in progress |                                                  |
-| 1.2 | `LICENSE` (MIT, Jonathan About)                                         | done        | `LICENSE` (from the repository's initial commit) |
-| 1.3 | `README.md`                                                             | todo        |                                                  |
-| 1.4 | `DEPLOYMENT.md` complete                                                | todo        |                                                  |
-| 2.1 | One command generates `.env` and starts the stack                       | todo        |                                                  |
-| 2.2 | Every page renders the seeded content                                   | todo        |                                                  |
-| 2.3 | The intro plays as specified                                            | todo        |                                                  |
-| 3.1 | Studio edit shows on the website within seconds (end-to-end test)       | todo        |                                                  |
-| 4.1 | CI green on `master` (all jobs)                                         | todo        |                                                  |
-| 4.2 | Deploy job skips cleanly without Dokploy settings                       | todo        |                                                  |
-| 5.1 | Pinned versions exact in lockfile and Dockerfiles                       | in progress |                                                  |
-| 6.1 | Intro screenshots at derived timestamps (Chromium, deterministic clock) | todo        |                                                  |
-| 6.2 | Terminal, pages, accessibility, performance and SEO measured in `docs/` | todo        |                                                  |
-| 7.1 | No secret in git history                                                | in progress | gitleaks (see above)                             |
-| 7.2 | Every `.env.example` complete                                           | todo        |                                                  |
-| 7.3 | Documentation consistent with the code                                  | todo        |                                                  |
-| 7.4 | Comments follow the comment policy                                      | todo        |                                                  |
-| 8.1 | Independent review run on the final state, issues fixed or recorded     | todo        |                                                  |
-| 9.1 | Final message to Jonathan                                               | todo        |                                                  |
+| #   | Item                                                                    | Status      | Evidence                                           |
+| --- | ----------------------------------------------------------------------- | ----------- | -------------------------------------------------- |
+| 1.1 | Repository layout of the deployment contract                            | in progress | `apps/directus`, `packages/shared`, `compose.yaml` |
+| 1.2 | `LICENSE` (MIT, Jonathan About)                                         | done        | `LICENSE` (from the repository's initial commit)   |
+| 1.3 | `README.md`                                                             | todo        |                                                    |
+| 1.4 | `DEPLOYMENT.md` complete                                                | todo        |                                                    |
+| 2.1 | One command generates `.env` and starts the stack                       | todo        |                                                    |
+| 2.2 | Every page renders the seeded content                                   | todo        |                                                    |
+| 2.3 | The intro plays as specified                                            | todo        |                                                    |
+| 3.1 | Studio edit shows on the website within seconds (end-to-end test)       | todo        |                                                    |
+| 4.1 | CI green on `master` (all jobs)                                         | todo        |                                                    |
+| 4.2 | Deploy job skips cleanly without Dokploy settings                       | todo        |                                                    |
+| 5.1 | Pinned versions exact in lockfile and Dockerfiles                       | in progress |                                                    |
+| 6.1 | Intro screenshots at derived timestamps (Chromium, deterministic clock) | todo        |                                                    |
+| 6.2 | Terminal, pages, accessibility, performance and SEO measured in `docs/` | todo        |                                                    |
+| 7.1 | No secret in git history                                                | in progress | gitleaks (see above)                               |
+| 7.2 | Every `.env.example` complete                                           | in progress | `apps/directus/.env.example`                       |
+| 7.3 | Documentation consistent with the code                                  | todo        |                                                    |
+| 7.4 | Comments follow the comment policy                                      | todo        |                                                    |
+| 8.1 | Independent review run on the final state, issues fixed or recorded     | todo        |                                                    |
+| 9.1 | Final message to Jonathan                                               | todo        |                                                    |
+
+## Verification log
+
+| Date       | Check                                                                                     | Result                                                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-08 | `pnpm --filter @jonathan-about/directus test` (unit)                                      | 7 files, 100 tests passed                                                                                                                                        |
+| 2026-12-08 | `pnpm --filter @jonathan-about/directus test:integration` (Docker)                        | 7 tests passed: first boot, seats, service account, restart without `ADMIN_PASSWORD`, concurrent startups, destructive change refused, then applied when allowed |
+| 2026-12-08 | `pnpm types:check`                                                                        | generated types match the versioned schema                                                                                                                       |
+| 2026-12-08 | Local stack: site-reader token on `/items/*`, anonymous `/items/*`, `/assets/*`, `/users` | 200 for the reader on content, 403 anonymous and 403 for the reader on `/users`                                                                                  |
+| 2026-12-08 | Startup timings, three runs each                                                          | see `docs/measurements.md`                                                                                                                                       |
 
 ## Library documentation sources
 
