@@ -1,3 +1,4 @@
+export { type IntroTimingContent, introTimingFromContent } from './from-content.ts';
 export {
 	type BootMessage,
 	computeIntroTimeline,
