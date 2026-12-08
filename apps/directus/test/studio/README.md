@@ -1,0 +1,26 @@
+# Studio browser tests
+
+Playwright tests of the `ascii-art` and `intro-preview` extensions in the real Directus Studio, in
+Chromium. They sign in as the administrator, edit the seeded content, save through the Studio and
+check what the API stored, then put the seeded values back.
+
+Run them against a Compose stack started from an image built with the current extensions, with an
+empty database (the tests expect the seeded content):
+
+```sh
+STUDIO_URL=http://localhost:8055 ADMIN_EMAIL=… ADMIN_PASSWORD=… \
+  pnpm --filter @jonathan-about/directus run test:studio
+```
+
+| Variable                   | Meaning                                                                  |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `STUDIO_URL`               | URL of Directus, `http://localhost:8055` by default.                     |
+| `ADMIN_EMAIL`              | Administrator e-mail address, as in the stack's environment file.        |
+| `ADMIN_PASSWORD`           | Administrator password, as in the stack's environment file.              |
+| `CHROMIUM_EXECUTABLE_PATH` | Optional Chromium binary, instead of the one installed with Playwright.  |
+| `STUDIO_SCREENSHOT_DIR`    | Optional folder for the screenshots (1440 × 900) and the facts measured. |
+
+The tests run one at a time, as they change the language of the administrator account and the
+seeded items. They can run in CI after the image build: start the stack with Compose, wait for
+the Directus health check, install Chromium with `playwright install chromium`, run the command
+above and keep `STUDIO_SCREENSHOT_DIR` as an artefact.
