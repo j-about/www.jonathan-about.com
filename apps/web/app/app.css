@@ -489,6 +489,13 @@ code::after {
 	flex: none;
 }
 
+/* Narrow windows keep the working directory only, so the command has room. */
+@media (max-width: 30em) {
+	.command-row .prompt-host {
+		display: none;
+	}
+}
+
 .command-input {
 	flex: 1 1 auto;
 	min-width: 0;

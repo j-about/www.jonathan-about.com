@@ -4,8 +4,14 @@
 
 import type { ReactNode } from 'react';
 
+/** User and host part of the prompt. */
+export const PROMPT_HOST = 'jonathan@about:';
+
+/** Working directory part of the prompt. */
+export const PROMPT_DIRECTORY = '~$';
+
 /** Prompt of the terminal: user, host and working directory. */
-export const PROMPT = 'jonathan@about:~$';
+export const PROMPT = `${PROMPT_HOST}${PROMPT_DIRECTORY}`;
 
 /** Prompt line: the prompt, then the command that printed what follows it. */
 export function PromptLine({

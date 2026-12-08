@@ -7,7 +7,7 @@
 
 import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import { type CommandContext, completeCommand } from '../lib/commands.ts';
-import { PROMPT } from './Prompt.tsx';
+import { PROMPT_DIRECTORY, PROMPT_HOST } from './Prompt.tsx';
 
 export function CommandLine({
 	placeholder,
@@ -102,7 +102,8 @@ export function CommandLine({
 			</div>
 			<div className="command-row">
 				<span className="prompt-path" aria-hidden="true">
-					{PROMPT}
+					<span className="prompt-host">{PROMPT_HOST}</span>
+					{PROMPT_DIRECTORY}
 				</span>
 				<input
 					type="text"

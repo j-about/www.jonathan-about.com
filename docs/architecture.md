@@ -239,7 +239,8 @@ page's output, after an echo of the prompt, and the terminal shows its last scre
 `site_settings.ui_command_help`, and an unknown command prints `<command>: <ui_not_found>`, then
 `ui_suggestions` and up to three of the closest commands (edit distance with transpositions) as
 links or buttons. `clear` empties the output until the next page. Every command is also a visible
-link or button, so typing is never required.
+link or button, so typing is never required. In windows narrower than 30em the console's prompt
+keeps the working directory only (`~$`), so the field has room.
 
 **Targets.** Buttons and links of lists are at least 24 px high, and 44 px on touch screens
 (`pointer: coarse`); the command field uses a 16 px font at least, so that mobile browsers do not
