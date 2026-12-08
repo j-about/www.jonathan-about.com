@@ -248,12 +248,12 @@ export class WebGlFrameRenderer implements FrameRenderer {
 
 	/**
 	 * Prepares the renderer once the faces are loaded, in slices that yield
-	 * to the event loop: the shader programs are submitted for compilation
-	 * first, so that the GPU links them while the glyph atlas is built one
-	 * glyph per step; the atlas is then uploaded in a task of its own with a
-	 * single `initTexture` call, so that the first frame drawn with it
-	 * uploads nothing. Until then frames draw no glyph. Resolves with the
-	 * measured ring of the zero.
+	 * to the event loop, starting in a later task than the call: the shader
+	 * programs are submitted for compilation first, so that the GPU links
+	 * them while the glyph atlas is built one glyph per step; the atlas is
+	 * then uploaded in a task of its own with a single `initTexture` call,
+	 * so that the first frame drawn with it uploads nothing. Until then
+	 * frames draw no glyph. Resolves with the measured ring of the zero.
 	 */
 	async prepare(doc: Document, resolved: ResolvedContent): Promise<RingGeometry | null> {
 		const win = doc.defaultView;
@@ -263,6 +263,7 @@ export class WebGlFrameRenderer implements FrameRenderer {
 		const signal = this.#lifetime.signal;
 		const yieldToEventLoop = eventLoopYield(win);
 		const performance = win.performance;
+		await yieldToEventLoop();
 		const atlas = await runInSlices(this.#preparationSteps(doc, resolved), {
 			signal,
 			yieldToEventLoop,

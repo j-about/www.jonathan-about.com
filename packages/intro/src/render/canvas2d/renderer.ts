@@ -306,6 +306,7 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 			// that the time of a slice does not include, so each sheet has a task of its own.
 			budgetMs: 0,
 		};
+		await options.yieldToEventLoop();
 		let sizes = this.#currentSizes();
 		let sheets = await runInSlices(sheetSteps(this.#doc, this.#resolved, sizes), options);
 		while (!sameSizes(sizes, this.#currentSizes())) {
