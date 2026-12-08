@@ -120,6 +120,15 @@ async function probePreparation(page: Page, action: FirstYieldAction): Promise<v
 	}, action);
 }
 
+/**
+ * Slows the CPU of the page four times, so that a preparation, which can
+ * otherwise end within its first slice, yields at least once.
+ */
+async function slowDownCpu(page: Page): Promise<void> {
+	const session = await page.context().newCDPSession(page);
+	await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+}
+
 function preparationProbe(page: Page): Promise<PreparationProbe> {
 	return page.evaluate(() => ({ ...window.preparationProbe }));
 }
@@ -238,6 +247,7 @@ for (const renderer of ['webgl', 'canvas2d'] as const) {
 		const errors = pageErrors(page);
 		await page.goto(`/?autostart=0&renderer=${renderer}`);
 		await probePreparation(page, 'skip');
+		await slowDownCpu(page);
 		await page.evaluate(() => window.introHarness.start());
 		expect(await page.evaluate(() => window.introHarness.completed)).toBe(true);
 		expect(await page.locator('#intro').evaluate((element) => element.childElementCount)).toBe(0);
