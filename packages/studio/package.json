@@ -1,0 +1,36 @@
+{
+	"name": "@jonathan-about/studio",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Code shared by the Directus Studio extensions: Studio language, terminal font, reduced motion, Studio component contracts and build tooling.",
+	"license": "MIT",
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": "./src/index.ts",
+		"./components": "./src/components.ts",
+		"./testing": "./src/testing.ts",
+		"./build": "./src/build/inline-font-plugin.ts"
+	},
+	"bin": {
+		"vue-tsc6": "./bin/vue-tsc6.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@jonathan-about/fonts": "workspace:*",
+		"@jonathan-about/shared": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.11",
+		"@typescript/typescript6": "6.0.2",
+		"happy-dom": "21.0.4",
+		"typescript": "catalog:",
+		"vitest": "5.1.2",
+		"vue": "catalog:",
+		"vue-i18n": "11.4.27",
+		"vue-tsc": "3.4.1"
+	}
+}

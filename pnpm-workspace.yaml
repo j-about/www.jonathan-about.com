@@ -16,5 +16,16 @@ catalog:
 allowBuilds:
   lefthook: true
   esbuild: true
+  # Its postinstall script only switches its files between Vue 2 and Vue 3;
+  # the published files already target Vue 3.
+  vue-demi: false
 
 savePrefix: ""
+
+# Releases pnpm installs although they are younger than its minimum release age.
+minimumReleaseAgeExclude:
+  - "@intlify/core-base@11.4.27"
+  - "@intlify/devtools-types@11.4.27"
+  - "@intlify/message-compiler@11.4.27"
+  - "@intlify/shared@11.4.27"
+  - vue-i18n@11.4.27
