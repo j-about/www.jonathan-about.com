@@ -1,6 +1,7 @@
 /**
  * Behaviour of the engine in the browser: sound cues, skip, the pause while
- * the tab is hidden, and the fallbacks to Canvas 2D.
+ * the tab is hidden, the fallbacks to Canvas 2D, and the end or the loss of
+ * the renderer while the glyphs are being prepared.
  */
 import { expect, type Page, test } from '@playwright/test';
 import '../harness/api.ts';
@@ -51,6 +52,83 @@ function canvasBrightness(page: Page): Promise<number> {
 		}
 		return sum / ((data.length / 4) * 3);
 	});
+}
+
+/** What the page saw of the preparation since `probePreparation`. */
+interface PreparationProbe {
+	/** Calls of `scheduler.yield`, which the preparation yields to the event loop with. */
+	yields: number;
+	/** Textures 2048 texels wide allocated in a WebGL 2 context: the glyph atlas. */
+	atlasUploads: number;
+}
+
+declare global {
+	interface Window {
+		preparationProbe: PreparationProbe;
+	}
+}
+
+/** What the probe does at the first yield of the preparation. */
+type FirstYieldAction = 'skip' | 'lose-context' | 'nothing';
+
+/**
+ * Counts the yields of the preparation and the uploads of the glyph atlas
+ * from now on, and runs `action` at the first yield. After a context loss
+ * the preparation resumes once the page has dispatched `webglcontextlost`.
+ */
+async function probePreparation(page: Page, action: FirstYieldAction): Promise<void> {
+	await page.evaluate((onFirstYield) => {
+		const probe: PreparationProbe = { yields: 0, atlasUploads: 0 };
+		window.preparationProbe = probe;
+		const scheduler = window.scheduler;
+		const yieldToEventLoop = scheduler.yield.bind(scheduler);
+		Object.defineProperty(scheduler, 'yield', {
+			configurable: true,
+			value: (): Promise<void> => {
+				probe.yields += 1;
+				if (probe.yields === 1 && onFirstYield === 'skip') {
+					window.introHarness.skip();
+				} else if (probe.yields === 1 && onFirstYield === 'lose-context') {
+					const canvas = document.querySelector<HTMLCanvasElement>('#intro canvas');
+					const extension = canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context');
+					if (canvas === null || extension === undefined || extension === null) {
+						throw new Error('The intro has no WebGL 2 canvas to lose.');
+					}
+					const lost = new Promise<void>((resolve) => {
+						canvas.addEventListener('webglcontextlost', () => resolve(), { once: true });
+					});
+					extension.loseContext();
+					return lost.then(yieldToEventLoop);
+				}
+				return yieldToEventLoop();
+			},
+		});
+		const texStorage2D = WebGL2RenderingContext.prototype.texStorage2D;
+		WebGL2RenderingContext.prototype.texStorage2D = function (
+			this: WebGL2RenderingContext,
+			target: GLenum,
+			levels: GLsizei,
+			internalformat: GLenum,
+			width: GLsizei,
+			height: GLsizei,
+		): void {
+			if (width === 2048) {
+				probe.atlasUploads += 1;
+			}
+			texStorage2D.call(this, target, levels, internalformat, width, height);
+		};
+	}, action);
+}
+
+function preparationProbe(page: Page): Promise<PreparationProbe> {
+	return page.evaluate(() => ({ ...window.preparationProbe }));
+}
+
+/** Collects the errors the page reports (`reportError` and uncaught errors). */
+function pageErrors(page: Page): Error[] {
+	const errors: Error[] = [];
+	page.on('pageerror', (error) => errors.push(error));
+	return errors;
 }
 
 test('plays the hum, a tick per typed burst and a crackle on every cut and the dive', async ({
@@ -139,4 +217,73 @@ test('switches to Canvas 2D when the WebGL context is lost', async ({ page }) =>
 	await page.waitForTimeout(500);
 	expect(await page.locator('#intro canvas').count()).toBe(1);
 	expect(await canvasBrightness(page)).toBeGreaterThan(1);
+});
+
+test('prepares the WebGL renderer in slices that yield to the event loop', async ({ page }) => {
+	const errors = pageErrors(page);
+	await page.goto('/?autostart=0&renderer=webgl');
+	await probePreparation(page, 'nothing');
+	await page.evaluate(() => window.introHarness.start());
+	const probe = await preparationProbe(page);
+	expect(probe.yields).toBeGreaterThan(1);
+	expect(probe.atlasUploads).toBe(1);
+	expect(await page.evaluate(() => window.introHarness.renderer)).toBe('webgl');
+	expect(errors).toEqual([]);
+});
+
+for (const renderer of ['webgl', 'canvas2d'] as const) {
+	test(`skip during the ${renderer} preparation stops it and releases the renderer`, async ({
+		page,
+	}) => {
+		const errors = pageErrors(page);
+		await page.goto(`/?autostart=0&renderer=${renderer}`);
+		await probePreparation(page, 'skip');
+		await page.evaluate(() => window.introHarness.start());
+		expect(await page.evaluate(() => window.introHarness.completed)).toBe(true);
+		expect(await page.locator('#intro').evaluate((element) => element.childElementCount)).toBe(0);
+		await page.waitForTimeout(300);
+		expect(await preparationProbe(page)).toEqual({ yields: 1, atlasUploads: 0 });
+		expect(errors).toEqual([]);
+	});
+}
+
+test('switches to Canvas 2D when the WebGL context is lost during the preparation', async ({
+	page,
+}) => {
+	const errors = pageErrors(page);
+	await page.goto('/?autostart=0&renderer=webgl');
+	await probePreparation(page, 'lose-context');
+	await page.evaluate(() => window.introHarness.start());
+	expect(await page.evaluate(() => window.introHarness.renderer)).toBe('canvas2d');
+	expect(await page.locator('#intro canvas').count()).toBe(1);
+	const probe = await preparationProbe(page);
+	expect(probe.yields).toBeGreaterThan(1);
+	expect(probe.atlasUploads).toBe(0);
+	await expect.poll(() => canvasBrightness(page)).toBeGreaterThan(1);
+	expect(await page.evaluate(() => window.introHarness.completed)).toBe(false);
+	expect(errors).toEqual([]);
+});
+
+test('switches to Canvas 2D when the WebGL preparation fails', async ({ page }) => {
+	const errors = pageErrors(page);
+	await page.goto('/?autostart=0&renderer=webgl');
+	await page.evaluate(() => {
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		let failed = false;
+		Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+			configurable: true,
+			value(this: HTMLCanvasElement, type: string, attributes?: { willReadFrequently?: boolean }) {
+				if (!failed && type === '2d' && attributes?.willReadFrequently === true) {
+					failed = true;
+					return null;
+				}
+				return getContext.call(this, type, attributes);
+			},
+		});
+	});
+	await page.evaluate(() => window.introHarness.start());
+	expect(await page.evaluate(() => window.introHarness.renderer)).toBe('canvas2d');
+	expect(await page.locator('#intro canvas').count()).toBe(1);
+	await expect.poll(() => canvasBrightness(page)).toBeGreaterThan(1);
+	expect(errors.map((error) => error.message)).toEqual(['Canvas 2D is not available.']);
 });

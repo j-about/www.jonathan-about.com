@@ -45,7 +45,7 @@ export interface IntroHarness {
 	readonly renderer: IntroRenderer | null;
 	readonly phases: PhaseChange[];
 	readonly sound: SoundCall[];
-	/** Starts (or restarts) the intro; resolves once its glyphs are rasterised. */
+	/** Starts (or restarts) the intro; resolves with `IntroEngine.ready`. */
 	start(): Promise<void>;
 	skip(): void;
 	drawNow(): void;
