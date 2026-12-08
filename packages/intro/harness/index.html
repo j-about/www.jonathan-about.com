@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Intro harness</title>
+		<link rel="icon" href="data:," />
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				overflow: hidden;
+				background: #000000;
+				color: #79fdad;
+				font: 16px/1.5 "Courier Prime", ui-monospace, monospace;
+			}
+			#page {
+				padding: 6vh 6vw;
+				text-shadow: 0 0 0.25em #3eb15d;
+			}
+			#page p {
+				margin: 0 0 0.5em;
+			}
+			#intro {
+				position: fixed;
+				inset: 0;
+				z-index: 1;
+			}
+			#intro:empty {
+				display: none;
+			}
+			#controls {
+				position: fixed;
+				left: 6vw;
+				bottom: 6vh;
+				display: flex;
+				gap: 1ch;
+			}
+			#controls button {
+				font: inherit;
+				color: inherit;
+				background: #000000;
+				border: 1px solid currentColor;
+				padding: 0.25em 1ch;
+				cursor: pointer;
+			}
+			body.capture #page,
+			body.capture #controls,
+			body.running #controls {
+				visibility: hidden;
+			}
+		</style>
+	</head>
+	<body>
+		<main id="page">
+			<p>jonathan-about.com</p>
+			<p>&gt; whoami</p>
+			<p>Page underneath the intro, revealed by the phase 10 fade.</p>
+		</main>
+		<div id="controls">
+			<button id="start" type="button">Connect</button>
+			<button id="replay" type="button">Replay</button>
+		</div>
+		<div id="intro"></div>
+		<script type="module" src="./main.ts"></script>
+	</body>
+</html>

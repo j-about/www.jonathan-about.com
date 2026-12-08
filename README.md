@@ -20,13 +20,13 @@ place of the title.
 | `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.   |
 | `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                       |
 | `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                          |
-| `packages/intro`    | The interface of the intro engine: content, options, clock, renderer and controller.                                 |
+| `packages/intro`    | The intro engine: sequencer, Three.js, Canvas 2D and still renderers, development harness and browser tests.         |
 | `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins. |
 | `tools/share-image` | The renderer of the seed's default share image.                                                                      |
 | `scripts/stack.sh`  | The local stack command.                                                                                             |
 | `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                        |
 | `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                        |
-| `docs/`             | Architecture, content model, seed mapping, typography, sound, measurements and progress.                             |
+| `docs/`             | Architecture, content model, seed mapping, typography, sound, intro, measurements and progress.                      |
 
 ## Prerequisites
 
@@ -88,6 +88,7 @@ and Gitleaks on the staged changes.
 | `pnpm --filter @jonathan-about/directus test:integration`    | Runs the Docker integration tests of the Directus image (build it first).              |
 | `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.      |
 | `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.         |
+| `pnpm --filter @jonathan-about/intro harness`                | Serves the intro's development harness on http://127.0.0.1:4318/.                      |
 | `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs. |
 
 ### Changing the Directus configuration
@@ -122,7 +123,9 @@ separate workflow, and Dependabot proposes grouped updates that never touch the 
 - [`docs/seed-mapping.md`](./docs/seed-mapping.md): how the previous content became the seed.
 - [`docs/typography.md`](./docs/typography.md) and [`docs/sound.md`](./docs/sound.md): fonts and
   sound.
-- [`docs/measurements.md`](./docs/measurements.md): measured timings.
+- [`docs/intro.md`](./docs/intro.md): the intro engine, its screenshots, flashes, frame times and
+  bundle.
+- [`docs/measurements.md`](./docs/measurements.md): measured timings and sizes.
 - [`docs/PROGRESS.md`](./docs/PROGRESS.md): the checklist of the definition of done.
 
 ## Licence

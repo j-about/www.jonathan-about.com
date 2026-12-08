@@ -1,0 +1,53 @@
+{
+	"description": "Flash analysis of the WebGL intro (seed content, seed 1999) at 1024 × 768: mean relative luminance of 341 × 256 areas every 64 px, one frame every 1000/60 ms over the whole sequence.",
+	"method": "packages/intro/e2e/flash.spec.ts",
+	"frames": 3590,
+	"areas": 108,
+	"maxFlashesPerSecond": 1,
+	"maxTransitionsPerSecond": 3,
+	"worstWindowStartMs": 50767,
+	"worstWindowPhase": 8,
+	"largestFrameStep": 0.1792,
+	"byPhase": [
+		{
+			"phase": 1,
+			"largestFrameStep": 0.0025
+		},
+		{
+			"phase": 2,
+			"largestFrameStep": 0.0035
+		},
+		{
+			"phase": 3,
+			"largestFrameStep": 0.0032
+		},
+		{
+			"phase": 4,
+			"largestFrameStep": 0.0044
+		},
+		{
+			"phase": 5,
+			"largestFrameStep": 0.0188
+		},
+		{
+			"phase": 6,
+			"largestFrameStep": 0.1211
+		},
+		{
+			"phase": 7,
+			"largestFrameStep": 0.1792
+		},
+		{
+			"phase": 8,
+			"largestFrameStep": 0.0346
+		},
+		{
+			"phase": 9,
+			"largestFrameStep": 0
+		},
+		{
+			"phase": 10,
+			"largestFrameStep": 0.0165
+		}
+	]
+}
