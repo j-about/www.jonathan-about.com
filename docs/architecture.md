@@ -291,3 +291,16 @@ holds `build/` and the production `node_modules` only, runs as the unprivileged 
 `NODE_ENV=production`, exposes port 3000 and checks `/healthz` with Node's `fetch`. The image
 contains no secret; configuration comes from the environment. In `compose.yaml` the service
 `jonathan-about-web` starts once Directus is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
+
+### Tests
+
+- `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
+  CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation) and the
+  component tests of the page outputs (Vitest, happy-dom).
+- `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
+  running Compose stack. They read the stack's environment file (the repository's `.env`, or the
+  file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
+  the containers with `docker compose` (project `E2E_COMPOSE_PROJECT` when it is not the default).
+  The `stack` project runs last: it stops Directus and restarts the website to test stale content
+  and the 503 page, then starts Directus again. `CHROMIUM_EXECUTABLE_PATH` selects a Chromium
+  binary; other browsers are added as entries of `BROWSERS` in `apps/web/playwright.config.ts`.

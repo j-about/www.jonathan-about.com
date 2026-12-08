@@ -1,0 +1,65 @@
+/**
+ * Requests to the Directus API of the stack, as the administrator.
+ */
+
+import { type APIRequestContext, expect } from '@playwright/test';
+import { stackEnvironment } from './stack.ts';
+
+function dataOf(body: unknown): Readonly<Record<string, unknown>> {
+	if (typeof body !== 'object' || body === null || !('data' in body)) {
+		throw new Error('Directus answered without data');
+	}
+	const { data } = body;
+	if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+		throw new Error('Directus answered with unexpected data');
+	}
+	return Object.fromEntries(Object.entries(data));
+}
+
+/** Logs in as the administrator; resolves with the `Authorization` header of the session. */
+export async function adminAuthorization(
+	request: APIRequestContext,
+): Promise<Record<string, string>> {
+	const { directusUrl, adminEmail, adminPassword } = stackEnvironment();
+	const response = await request.post(`${directusUrl}/auth/login`, {
+		data: { email: adminEmail, password: adminPassword },
+	});
+	expect(response.status(), 'administrator login').toBe(200);
+	const token = dataOf(await response.json()).access_token;
+	if (typeof token !== 'string') {
+		throw new Error('Directus login answered without an access token');
+	}
+	return { Authorization: `Bearer ${token}` };
+}
+
+/** Reads one text field of the `profile` singleton. */
+export async function readProfileField(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	field: string,
+): Promise<string> {
+	const response = await request.get(
+		`${stackEnvironment().directusUrl}/items/profile?fields=${field}`,
+		{ headers: authorization },
+	);
+	expect(response.status()).toBe(200);
+	const value = dataOf(await response.json())[field];
+	if (typeof value !== 'string') {
+		throw new Error(`profile.${field} is not a string`);
+	}
+	return value;
+}
+
+/** Updates one text field of the `profile` singleton, which triggers the cache invalidation flow. */
+export async function updateProfileField(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	field: string,
+	value: string,
+): Promise<void> {
+	const response = await request.patch(`${stackEnvironment().directusUrl}/items/profile`, {
+		headers: authorization,
+		data: { [field]: value },
+	});
+	expect(response.status()).toBe(200);
+}

@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test';
+import { SEED } from '../support/seed.ts';
+import { restartWebsite, stackEnvironment, startDirectus, stopDirectus } from '../support/stack.ts';
+
+/**
+ * The website while Directus is down. These tests stop and start containers,
+ * so they run one after the other, after every other test.
+ */
+test.describe.configure({ mode: 'serial' });
+
+const PAGES = [
+	...SEED.pages.map((entry) => entry.route),
+	...SEED.projects.map((project) => `/projects/${project.slug}`),
+];
+
+test.afterAll(async () => {
+	await startDirectus();
+});
+
+test('cached content is served while Directus is down, preview content is not', async ({
+	request,
+}) => {
+	for (const path of PAGES) {
+		expect((await request.get(path)).status(), path).toBe(200);
+	}
+
+	await stopDirectus();
+	await expect.poll(async () => (await request.get('/readyz')).status()).toBe(503);
+	expect((await request.get('/healthz')).status()).toBe(200);
+
+	for (const path of PAGES) {
+		const response = await request.get(path);
+		expect(response.status(), path).toBe(200);
+	}
+	expect(await (await request.get('/')).text()).toContain(SEED.fullName);
+
+	const entry = await request.get(`/api/preview/${stackEnvironment().previewToken}/`, {
+		maxRedirects: 0,
+	});
+	expect(entry.status()).toBe(302);
+	const preview = await request.get('/');
+	expect(preview.status(), 'preview mode reads Directus, not the cache').toBe(503);
+});
+
+test('an empty cache while Directus is down answers the 503 page', async ({ page, request }) => {
+	await restartWebsite();
+	expect((await request.get('/healthz')).status()).toBe(200);
+
+	const response = await page.goto('/skills');
+	expect(response?.status()).toBe(503);
+	expect(response?.headers()['retry-after']).toBe('30');
+	expect(response?.headers()['cache-control']).toBe('private, no-cache');
+	await expect(page.locator('.prompt')).toContainText('jonathan@about:~$');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('503: service unavailable');
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+	const background = await page.evaluate(
+		() => getComputedStyle(document.documentElement).backgroundColor,
+	);
+	expect(background).toBe('rgb(0, 0, 0)');
+});
+
+test('the website serves content again once Directus is back', async ({ request }) => {
+	await startDirectus();
+	await expect
+		.poll(async () => (await request.get('/skills')).status(), { timeout: 60_000 })
+		.toBe(200);
+	expect((await request.get('/readyz')).status()).toBe(200);
+});
