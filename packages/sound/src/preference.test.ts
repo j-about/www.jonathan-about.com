@@ -69,7 +69,7 @@ describe('writeSoundPreference', () => {
 		expect(readSoundPreference(storage)).toBe('off');
 	});
 
-	it('reports failure instead of throwing', () => {
+	it('reports failure without throwing', () => {
 		expect(writeSoundPreference(failingStorage, 'off')).toBe(false);
 		expect(writeSoundPreference(null, 'on')).toBe(false);
 	});
