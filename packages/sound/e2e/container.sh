@@ -8,7 +8,7 @@
 # node_modules resolves as on the host.
 set -euo pipefail
 
-image="mcr.microsoft.com/playwright:v1.65.2-noble"
+image="mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5"
 package_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repository_dir="$(cd "$package_dir/../.." && pwd)"
 
