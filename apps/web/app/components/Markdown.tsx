@@ -2,8 +2,10 @@
  * Renders a safe Markdown document (`app/lib/markdown.ts`) as React elements.
  *
  * Top-level blocks are terminal blocks (`data-block`); a list is a sequence
- * of blocks, one per item. Headings are offset by `headingLevel` so that the
- * highest heading of the document sits under the heading of its section.
+ * of blocks, one per item. Items of ordered lists carry their number, so the
+ * numbering holds when a screen shows only part of the list. Headings are
+ * offset by `headingLevel` so that the highest heading of the document sits
+ * under the heading of its section.
  */
 
 import type { ReactNode } from 'react';
@@ -105,8 +107,9 @@ function Block({
 			);
 		}
 		case 'list': {
+			const first = block.start ?? 1;
 			const items = block.items.map((item, index) => (
-				<li key={index} {...blockProps}>
+				<li key={index} value={block.ordered ? first + index : undefined} {...blockProps}>
 					<ListItemContent item={item} headingLevel={headingLevel} />
 				</li>
 			));
