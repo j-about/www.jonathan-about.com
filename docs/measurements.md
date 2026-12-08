@@ -38,58 +38,73 @@ third-party script loads).
 
 ### JavaScript per page
 
-`pnpm --filter @jonathan-about/web bundle-size` after `pnpm --filter @jonathan-about/web build`:
-the JavaScript loaded with the document, each file compressed on its own (Brotli quality 11, gzip
-level 9). Every page loads eight files; modules loaded on demand (visual editing in the preview,
-the intro engine) are not counted.
+`pnpm --filter @jonathan-about/web bundle-size` after `pnpm --filter @jonathan-about/web build`: the
+JavaScript loaded with the document, each file compressed on its own (Brotli quality 11, gzip level
+9). Every page loads one file, the client entry; modules loaded on demand (visual editing in the
+preview, the intro engine) are not counted. The last two columns are the same website built with
+React Router in framework mode, which loaded eight files per page.
 
-| Page               | Brotli   | gzip     | Budget (100 kB) |
-| ------------------ | -------- | -------- | --------------- |
-| `/`                | 116.5 kB | 132.7 kB | over            |
-| `/skills`          | 116.5 kB | 132.7 kB | over            |
-| `/projects`        | 116.5 kB | 132.7 kB | over            |
-| `/projects/<slug>` | 116.5 kB | 132.7 kB | over            |
-| `/education`       | 116.5 kB | 132.7 kB | over            |
-| `/contact`         | 116.5 kB | 132.7 kB | over            |
-| `/legal`           | 116.5 kB | 132.7 kB | over            |
-| 404 (`*`)          | 116.3 kB | 132.5 kB | over            |
+| Page               |  Brotli |    gzip | Budget (100 kB) | Framework mode, Brotli | Framework mode, gzip |
+| ------------------ | ------: | ------: | --------------- | ---------------------: | -------------------: |
+| `/`                | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
+| `/skills`          | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects`        | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects/<slug>` | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
+| `/education`       | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
+| `/contact`         | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
+| `/legal`           | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
+| 404 (`*`)          | 86.2 kB | 99.4 kB | within          |               116.3 kB |             132.5 kB |
 
-| File                                 | Brotli  | Content                                                                                  |
-| ------------------------------------ | ------- | ---------------------------------------------------------------------------------------- |
-| `entry.client`                       | 59.8 kB | React DOM and the client entry                                                           |
-| `components`                         | 35.3 kB | React and React Router                                                                   |
-| `seo`                                | 17.9 kB | the website's shared code: terminal, gate, screens, commands, sound engine, page outputs |
-| `root`                               | 2.1 kB  | root route                                                                               |
-| manifest, runtime, JSX runtime, page | 1.4 kB  | route manifest and small modules                                                         |
+What the client entry holds, from the source map of the same build (each part's share of the
+compressed file):
 
-The framework alone, React 19.3 and React Router 8.5 hydrating a document with the components the
-website uses (`hydrateRoot`, `HydratedRouter`, `Links`, `Meta`, `Outlet`, `Scripts`,
-`ScrollRestoration`, `Link`, `NavLink` and the route hooks), bundled and minified on its own,
-compresses to 96.0 kB with Brotli (111.7 kB gzip). The budget of 100 kB per page, framework
-included, therefore leaves 4 kB for the website's own code; the pages are 16.5 kB over it.
+| Part                                                                                          |  Brotli |
+| --------------------------------------------------------------------------------------------- | ------: |
+| React 19.3 and React DOM, with the scheduler and the JSX runtime                              | 59.6 kB |
+| React Router 8.5 in declarative mode                                                          | 10.0 kB |
+| the website's code: terminal, gate, screens, commands, sound engine, page outputs, data store | 15.9 kB |
+| bundler runtime                                                                               |  0.7 kB |
 
-Over the network the website sends gzip (Express `compression`): Lighthouse counts 135.4 kB of
-script transfer per page.
+Over the network the client files are sent as their precompressed Brotli variants: Lighthouse counts
+one script of 87.2 kB transferred per page (the 86.2 kB file and its response headers).
+
+### Framework floors
+
+The JavaScript of an empty two-page application (a heading, a paragraph of server data and a link to
+the other page) with each candidate framework, measured in headless Chromium until the network was
+idle, each file compressed on its own, inline scripts included. The method and the candidates are
+described in [`decisions/0001-web-framework.md`](./decisions/0001-web-framework.md).
+
+| Candidate                                 |         Brotli |           gzip |
+| ----------------------------------------- | -------------: | -------------: |
+| React Router 8.5.3, framework mode        | 100.5–101.0 kB | 115.1–115.7 kB |
+| React Router 8.5.3, data mode             |        85.9 kB |        99.1 kB |
+| React Router 8.5.3, declarative mode      |        70.8 kB |        81.7 kB |
+| TanStack Start 1.170.1                    |        97.6 kB |       112.4 kB |
+| Vike 0.4.271                              |        84.9 kB |        97.6 kB |
+| Astro 7.4.14                              |        66.5 kB |        76.5 kB |
+| React 19.3.1 and `react-dom/client` alone |        58.1 kB |        67.4 kB |
 
 ### Lighthouse
 
-`pnpm --filter @jonathan-about/web lighthouse http://localhost:13100` with Chrome for Testing
+`pnpm --filter @jonathan-about/web lighthouse http://localhost:13200` with Chrome for Testing
 158.0.8127.88 headless, Lighthouse 13.6.0 (`@lhci/cli` 0.16.1), mobile form factor (412x823 at
 1.75), simulated throttling (150 ms round trip, 1.6 Mbit/s, CPU slowdown 4). Three runs per page;
 the medians below. Every assertion passed: scores of at least 95, largest contentful paint (LCP)
 under 2 s, cumulative layout shift (CLS) under 0.05, total blocking time (TBT, the lab proxy for
-interaction to next paint) under 200 ms.
+interaction to next paint) under 200 ms, and, on content pages, at most 100,000 bytes of script
+transfer (87,167 bytes on every page).
 
 | Page (intro seen)    | Performance | Accessibility | Best practices | SEO | LCP    | CLS | TBT  |
 | -------------------- | ----------- | ------------- | -------------- | --- | ------ | --- | ---- |
-| `/`                  | 100         | 100           | 100            | 100 | 759 ms | 0   | 0 ms |
-| `/skills`            | 100         | 100           | 100            | 100 | 764 ms | 0   | 0 ms |
-| `/projects`          | 100         | 100           | 100            | 100 | 764 ms | 0   | 0 ms |
-| `/projects/suretbon` | 100         | 100           | 100            | 100 | 768 ms | 0   | 0 ms |
-| `/education`         | 100         | 100           | 100            | 100 | 768 ms | 0   | 0 ms |
-| `/contact`           | 100         | 100           | 100            | 100 | 762 ms | 0   | 0 ms |
-| `/legal`             | 100         | 100           | 100            | 100 | 765 ms | 0   | 0 ms |
-| `/`, gate            | 100         | 100           | 100            | 100 | 764 ms | 0   | 0 ms |
+| `/`                  | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
+| `/skills`            | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
+| `/projects`          | 100         | 100           | 100            | 100 | 755 ms | 0   | 0 ms |
+| `/projects/suretbon` | 100         | 100           | 100            | 100 | 762 ms | 0   | 0 ms |
+| `/education`         | 100         | 100           | 100            | 100 | 754 ms | 0   | 0 ms |
+| `/contact`           | 100         | 100           | 100            | 100 | 754 ms | 0   | 0 ms |
+| `/legal`             | 100         | 100           | 100            | 100 | 755 ms | 0   | 0 ms |
+| `/`, gate            | 100         | 100           | 100            | 100 | 762 ms | 0   | 6 ms |
 
 The largest contentful paint is text in every case (the command field's placeholder on content
 pages, the gate's controls on the gate), painted with the first frame once the preloaded font has
@@ -99,8 +114,8 @@ arrived. This build of the website loads no intro engine, so the gate figures do
 
 | Run                                                         | Tests | Result     | Time    |
 | ----------------------------------------------------------- | ----- | ---------- | ------- |
-| Host: setup, Chromium desktop and phone, screenshots, stack | 205   | all passed | 1.8 min |
-| Container: setup, Firefox and WebKit, desktop and phone     | 389   | all passed | 4.7 min |
+| Host: setup, Chromium desktop and phone, screenshots, stack | 205   | all passed | 2.2 min |
+| Container: setup, Firefox and WebKit, desktop and phone     | 389   | all passed | 6.6 min |
 
 The revalidation test (a change saved in Directus, then shown by the website, then restored) took
 about one second in each Chromium project.

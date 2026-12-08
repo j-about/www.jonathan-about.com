@@ -29,12 +29,12 @@ harmless on the local stack.
 
 Every response carries a policy, set per response:
 
-- **HTML documents** get the document policy below, with a nonce created for that request
-  (16 random bytes, base64) by `getLoadContext` in `server/app.ts`. It is set by the root route's
-  middleware (`app/server/response-headers.server.ts`), which builds it with
-  `app/server/csp.server.ts`.
+- **HTML documents** get the document policy below, with a nonce created for that request (16 random
+  bytes, base64) with the request's scope (`app/server/scope.server.ts`). The site router
+  (`app/server/site.server.ts`) sets it through `app/server/response-headers.server.ts`, which
+  builds it with `app/server/csp.server.ts`.
 - **Everything else** (static files, the media proxy, `sitemap.xml`, `robots.txt`, the API, health
-  endpoints, route data) gets
+  endpoints, the route data of `/_data/`) gets
   `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`.
 
 ### Document policy
@@ -54,12 +54,13 @@ Every response carries a policy, set per response:
 | `object-src`      | `'none'`                                                                       |
 | (flag)            | `upgrade-insecure-requests` when `SITE_URL` is HTTPS                           |
 
-**Scripts.** Only scripts that carry the response's nonce run. `'strict-dynamic'` extends that
-trust to the scripts a trusted script loads: the React Router modules imported by the nonced
-module script, and Cookiebot, Google Tag Manager and the tags Tag Manager loads once a nonced
-script inserts them. Browsers that support `'strict-dynamic'` ignore `https:` and `'unsafe-inline'`, which only
-keep older browsers working. In development (`NODE_ENV=development`) the policy adds
-`'unsafe-eval'`, which React uses for its development warnings.
+**Scripts.** Only scripts that carry the response's nonce run. `'strict-dynamic'` extends that trust
+to the scripts a trusted script loads: the chunks imported by the nonced bootstrap module, and
+Cookiebot, Google Tag Manager and the tags Tag Manager loads once a nonced script inserts them.
+Browsers that support `'strict-dynamic'` ignore `https:` and `'unsafe-inline'`, which only keep
+older browsers working. In development (`NODE_ENV=development`) the policy adds `'unsafe-eval'`,
+which React uses for its development warnings; Vite's hot update WebSocket shares the server's port,
+so `connect-src 'self'` covers it.
 
 **Styles.** `'unsafe-inline'` is needed by the inline `style` attributes React renders (the width
 of an ASCII logo), by Cookiebot's banner and by the Directus Visual Editor overlay. Styles cannot
@@ -107,20 +108,55 @@ keyword are accepted (`https://host` or `https://host:port`, with a dot in the h
 line is ignored and logged as a count, never as a value, so that a typing mistake never widens the
 policy. Extra origins never reach `script-src`: scripts are trusted only through the nonce.
 
-### Nonce for inline scripts
+### Scripts and their nonces
 
-Components that render an inline script read the response's nonce with `useNonce()` or render it
-with `<InlineScript code={…} />` (`app/lib/nonce.tsx`). The code of an inline script is a constant
-of the application; content from Directus or from the request never goes into one. Values a script
-needs are passed in `data-` attributes of the script element and read from
-`document.currentScript`, so React escapes them as attribute values. Two such scripts start
-`<head>`: the gate decision (`app/lib/gate.ts`, first visits only) and the consent and analytics
-loader with the Cookiebot and Tag Manager IDs (`app/lib/tracking.ts`, only when both IDs are set),
-which also puts its nonce on the two scripts it inserts so that Tag Manager can pass it on to
-custom HTML tags. The nonce is
-also published in `<meta property="csp-nonce">`, where Vite's module preload helper reads it for
-the `<link rel="modulepreload">` elements of lazily loaded chunks. In the browser, scripts added
-after hydration need no nonce: they are loaded by trusted scripts (`'strict-dynamic'`).
+Every script of a document is listed here; the end-to-end tests check that each script that runs
+carries the response's nonce (`e2e/http.spec.ts`).
+
+- **The bootstrap module.** React renders the client entry from the Vite manifest as
+  `<script type="module" async>` at the end of `<body>`, and a `<link rel="modulepreload">` for it
+  and for each of its static imports, all with the nonce (the `nonce` and `bootstrapModules` options
+  of `renderToPipeableStream`, `preloadModule`, `app/entry.server.tsx`). Any script React adds while
+  streaming carries the nonce too. In development the bootstrap modules are Vite's client and the
+  source entry; React Fast Refresh is installed by a module the entry imports, not by an inline
+  script.
+- **Inline scripts.** Components that render an inline script read the response's nonce with
+  `useNonce()` or render it with `<InlineScript code={…} />` (`app/lib/nonce.tsx`). The code of an
+  inline script is a constant of the application; content from Directus or from the request never
+  goes into one. Values a script needs are passed in `data-` attributes of the script element and
+  read from `document.currentScript`, so React escapes them as attribute values. Two such scripts
+  start `<head>`: the gate decision (`app/lib/gate.ts`, first visits only) and the consent and
+  analytics loader with the Cookiebot and Tag Manager IDs (`app/lib/tracking.ts`, only when both IDs
+  are set), which also puts its nonce on the two scripts it inserts so that Tag Manager can pass it
+  on to custom HTML tags.
+- **Data blocks.** JSON-LD and the route data are `<script>` elements whose type is not JavaScript
+  (below): browsers never run them, so they carry no nonce.
+
+The nonce is also published in `<meta property="csp-nonce">`, where Vite's module preload helper
+reads it for the `<link rel="modulepreload">` elements of lazily loaded chunks. Browsers hide nonce
+attributes from the DOM, so in the browser `useNonce()` returns nothing; scripts added after
+hydration need no nonce, as they are loaded by trusted scripts (`'strict-dynamic'`).
+
+### JSON data blocks
+
+A document holds two kinds of data blocks:
+
+- `<script type="application/ld+json">`: the JSON-LD of the home page (`app/components/Meta.tsx`);
+- `<script type="application/json" id="ja-route-data">` at the end of `<body>`: the data the
+  document was rendered with (the layout and the content of the page, all of it public) and the
+  state of the document request (whether the gate is shown, whether the request is in preview mode,
+  the origin of the Visual Editor). It holds no token, cookie or request header.
+
+Both are serialised with `<`, `>`, `&`, U+2028 and U+2029 escaped as `\u` sequences
+(`serialiseJsonForScript`, `app/lib/seo.ts`), so content can never close the element or start a
+comment in it. The client reads the route data with `JSON.parse` and checks its shape before
+hydrating (`parseDocumentPayload`, `app/lib/route-data.ts`); a missing or invalid block is reported,
+and the document stays as the server rendered it.
+
+During client-side navigation the same data comes from `GET /_data/<path>?<search>` as
+`application/json`, with the non-document policy, `X-Robots-Tag: noindex`,
+`Cache-Control: private, no-cache` (`private, no-store` in preview mode), and the status the
+document would have. `robots.txt` disallows `/_data/`.
 
 ## Secrets
 
