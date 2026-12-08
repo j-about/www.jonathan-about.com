@@ -26,7 +26,7 @@ COPY apps/directus ./apps/directus
 # Lifecycle scripts are skipped: the only one, the root `prepare`, installs Git hooks.
 RUN pnpm install --frozen-lockfile --ignore-scripts \
 		--filter "@jonathan-about/directus..." \
-		--filter "./apps/directus/extensions/*..."
+		--filter "{./apps/directus/extensions/*}..."
 
 # Each extension is copied as Directus expects it: its manifest and its bundle.
 # `pnpm run` compares node_modules with the whole workspace and installs the
