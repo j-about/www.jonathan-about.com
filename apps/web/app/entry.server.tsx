@@ -28,8 +28,8 @@ import {
 import { App } from './root.tsx';
 import type { DocumentScripts } from './server/client-manifest.server.ts';
 
-/** Time after which pending parts of a streamed document are abandoned, in milliseconds. */
-export const STREAM_TIMEOUT_MS = 5_000;
+/** Time after which the rendering of a document still streaming is aborted, in milliseconds. */
+const STREAM_TIMEOUT_MS = 5_000;
 
 export const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
 
@@ -152,7 +152,7 @@ function renderAttempt(
 	);
 	timeout = setTimeout(() => {
 		abort(new Error(`The document was not complete after ${STREAM_TIMEOUT_MS} ms`));
-	}, STREAM_TIMEOUT_MS + 1000);
+	}, STREAM_TIMEOUT_MS);
 	const stop = (): void => {
 		clearTimeout(timeout);
 		abort(request.signal.reason);
