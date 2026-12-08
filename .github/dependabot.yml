@@ -1,0 +1,64 @@
+# Dependency update pull requests. The versions the project pins (Node.js,
+# TypeScript, React, Vue.js, Three.js, Directus and the packages released with
+# Directus, the base images of both Dockerfiles) are never proposed: changing
+# one is a decision recorded in docs/PROGRESS.md, not a routine update.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    versioning-strategy: increase
+    groups:
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: typescript
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: vue
+      - dependency-name: three
+      - dependency-name: "@types/three"
+      - dependency-name: "@directus/*"
+      - dependency-name: directus
+      - dependency-name: pnpm
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/react"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "@types/react-dom"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/apps/directus, /apps/web]
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      - dependency-name: node
+      - dependency-name: directus/directus
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
