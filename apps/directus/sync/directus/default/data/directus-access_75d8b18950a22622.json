@@ -1,0 +1,27 @@
+{
+  "collection": "directus_access",
+  "primaryKey": "id",
+  "records": [
+    {
+      "id": "1c6beeec-4704-49fa-a5bb-3f6d0b7721d1",
+      "policy": "38ccc56b-176f-4919-b9ea-e437907e826d",
+      "role": "98add7df-4fe8-49f0-8f83-443374c405b6",
+      "sort": null,
+      "user": null
+    },
+    {
+      "id": "2fc8541a-9ef8-49e3-9b35-aa5247150d94",
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "role": "5ed7d025-221a-4e8f-bada-e8c25d311720",
+      "sort": 1,
+      "user": null
+    },
+    {
+      "id": "b413d569-e9f7-4484-929b-ab9e5a75ef0a",
+      "policy": "abf8a154-5b1c-4a46-ac9c-7300570f4f17",
+      "role": null,
+      "sort": 1,
+      "user": null
+    }
+  ]
+}

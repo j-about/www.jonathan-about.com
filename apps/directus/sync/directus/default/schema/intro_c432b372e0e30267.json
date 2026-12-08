@@ -1,0 +1,42 @@
+{
+  "collection": "intro",
+  "definition": {
+    "collection": "intro",
+    "meta": {
+      "accountability": "all",
+      "archive_app_filter": true,
+      "archive_field": null,
+      "archive_value": null,
+      "autosave_revision_interval": null,
+      "collapse": "open",
+      "collection": "intro",
+      "color": null,
+      "display_template": null,
+      "group": null,
+      "hidden": false,
+      "icon": "movie",
+      "item_duplication_fields": null,
+      "note": null,
+      "preview_url": null,
+      "singleton": false,
+      "sort": 2,
+      "sort_field": null,
+      "status": "active",
+      "translations": [
+        {
+          "language": "en-US",
+          "translation": "Intro"
+        },
+        {
+          "language": "fr-FR",
+          "translation": "Intro"
+        }
+      ],
+      "unarchive_value": null,
+      "versioning": false
+    }
+  },
+  "fields": [],
+  "relations": [],
+  "systemFields": []
+}

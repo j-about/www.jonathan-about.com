@@ -1,0 +1,339 @@
+{
+  "collection": "legal_sections",
+  "definition": {
+    "collection": "legal_sections",
+    "meta": {
+      "accountability": "all",
+      "archive_app_filter": true,
+      "archive_field": null,
+      "archive_value": null,
+      "autosave_revision_interval": null,
+      "collapse": "open",
+      "collection": "legal_sections",
+      "color": null,
+      "display_template": "{{title}}",
+      "group": "legal",
+      "hidden": false,
+      "icon": "gavel",
+      "item_duplication_fields": null,
+      "note": "$t:ja_note_collection_legal_sections",
+      "preview_url": "{{$preview_base_url}}/legal",
+      "singleton": false,
+      "sort": 1,
+      "sort_field": "sort",
+      "status": "active",
+      "translations": [
+        {
+          "language": "en-US",
+          "plural": "Legal sections",
+          "singular": "Legal sections",
+          "translation": "Legal sections"
+        },
+        {
+          "language": "fr-FR",
+          "plural": "Sections légales",
+          "singular": "Sections légales",
+          "translation": "Sections légales"
+        }
+      ],
+      "unarchive_value": null,
+      "versioning": false
+    },
+    "schema": {
+      "name": "legal_sections"
+    }
+  },
+  "fields": [
+    {
+      "collection": "legal_sections",
+      "field": "body",
+      "meta": {
+        "collection": "legal_sections",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "body",
+        "group": null,
+        "hidden": false,
+        "interface": "input-rich-text-md",
+        "note": "$t:ja_note_legal_sections_body",
+        "options": {
+          "placeholder": null,
+          "toolbar": [
+            "heading",
+            "bold",
+            "italic",
+            "code",
+            "link",
+            "bullist",
+            "numlist"
+          ]
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 5,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Body"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Contenu"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "text",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "body",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "legal_sections"
+      },
+      "type": "text"
+    },
+    {
+      "collection": "legal_sections",
+      "field": "id",
+      "meta": {
+        "collection": "legal_sections",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "id",
+        "group": null,
+        "hidden": true,
+        "interface": "input",
+        "note": null,
+        "options": null,
+        "readonly": true,
+        "required": false,
+        "searchable": true,
+        "sort": 1,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "ID"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "ID"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": "nextval('legal_sections_id_seq'::regclass)",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": true,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": true,
+        "is_unique": true,
+        "max_length": null,
+        "name": "id",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "legal_sections"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "legal_sections",
+      "field": "slug",
+      "meta": {
+        "collection": "legal_sections",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "slug",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_legal_sections_slug",
+        "options": {
+          "slug": true,
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 4,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Slug"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Identifiant d’ancre"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "slug": {
+                "_regex": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_legal_sections_slug",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": true,
+        "max_length": 64,
+        "name": "slug",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "legal_sections"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "legal_sections",
+      "field": "sort",
+      "meta": {
+        "collection": "legal_sections",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "sort",
+        "group": null,
+        "hidden": true,
+        "interface": "input",
+        "note": null,
+        "options": null,
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 2,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Order"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Ordre"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": true,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "sort",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "legal_sections"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "legal_sections",
+      "field": "title",
+      "meta": {
+        "collection": "legal_sections",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "title",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": null,
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 3,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Title"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Titre"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 60,
+        "name": "title",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "legal_sections"
+      },
+      "type": "string"
+    }
+  ],
+  "relations": [],
+  "systemFields": []
+}

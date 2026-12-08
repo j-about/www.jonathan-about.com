@@ -1,0 +1,20 @@
+{
+  "collection": "directus_roles",
+  "primaryKey": "id",
+  "records": [
+    {
+      "description": "Role of the website’s read-only service account.",
+      "icon": "menu_book",
+      "id": "5ed7d025-221a-4e8f-bada-e8c25d311720",
+      "name": "Site reader",
+      "parent": null
+    },
+    {
+      "description": "$t:admin_description",
+      "icon": "verified",
+      "id": "98add7df-4fe8-49f0-8f83-443374c405b6",
+      "name": "Administrator",
+      "parent": null
+    }
+  ]
+}

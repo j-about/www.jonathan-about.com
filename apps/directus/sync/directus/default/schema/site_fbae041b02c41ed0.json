@@ -1,0 +1,42 @@
+{
+  "collection": "site",
+  "definition": {
+    "collection": "site",
+    "meta": {
+      "accountability": "all",
+      "archive_app_filter": true,
+      "archive_field": null,
+      "archive_value": null,
+      "autosave_revision_interval": null,
+      "collapse": "open",
+      "collection": "site",
+      "color": null,
+      "display_template": null,
+      "group": null,
+      "hidden": false,
+      "icon": "language",
+      "item_duplication_fields": null,
+      "note": null,
+      "preview_url": null,
+      "singleton": false,
+      "sort": 1,
+      "sort_field": null,
+      "status": "active",
+      "translations": [
+        {
+          "language": "en-US",
+          "translation": "Site"
+        },
+        {
+          "language": "fr-FR",
+          "translation": "Site"
+        }
+      ],
+      "unarchive_value": null,
+      "versioning": false
+    }
+  },
+  "fields": [],
+  "relations": [],
+  "systemFields": []
+}

@@ -1,0 +1,275 @@
+{
+  "collection": "contact_links",
+  "definition": {
+    "collection": "contact_links",
+    "meta": {
+      "accountability": "all",
+      "archive_app_filter": true,
+      "archive_field": null,
+      "archive_value": null,
+      "autosave_revision_interval": null,
+      "collapse": "open",
+      "collection": "contact_links",
+      "color": null,
+      "display_template": "{{label}}",
+      "group": "content",
+      "hidden": false,
+      "icon": "contact_page",
+      "item_duplication_fields": null,
+      "note": "$t:ja_note_collection_contact_links",
+      "preview_url": "{{$preview_base_url}}/contact",
+      "singleton": false,
+      "sort": 5,
+      "sort_field": "sort",
+      "status": "active",
+      "translations": [
+        {
+          "language": "en-US",
+          "plural": "Contact links",
+          "singular": "Contact links",
+          "translation": "Contact links"
+        },
+        {
+          "language": "fr-FR",
+          "plural": "Liens de contact",
+          "singular": "Liens de contact",
+          "translation": "Liens de contact"
+        }
+      ],
+      "unarchive_value": null,
+      "versioning": false
+    },
+    "schema": {
+      "name": "contact_links"
+    }
+  },
+  "fields": [
+    {
+      "collection": "contact_links",
+      "field": "id",
+      "meta": {
+        "collection": "contact_links",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "id",
+        "group": null,
+        "hidden": true,
+        "interface": "input",
+        "note": null,
+        "options": null,
+        "readonly": true,
+        "required": false,
+        "searchable": true,
+        "sort": 1,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "ID"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "ID"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": "nextval('contact_links_id_seq'::regclass)",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": true,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": true,
+        "is_unique": true,
+        "max_length": null,
+        "name": "id",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "contact_links"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "contact_links",
+      "field": "label",
+      "meta": {
+        "collection": "contact_links",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "label",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": null,
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 3,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Label"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Libellé"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 30,
+        "name": "label",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "contact_links"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "contact_links",
+      "field": "sort",
+      "meta": {
+        "collection": "contact_links",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "sort",
+        "group": null,
+        "hidden": true,
+        "interface": "input",
+        "note": null,
+        "options": null,
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 2,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Order"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Ordre"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": true,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "sort",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "contact_links"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "contact_links",
+      "field": "url",
+      "meta": {
+        "collection": "contact_links",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "url",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_contact_links_url",
+        "options": {
+          "iconLeft": "link",
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 4,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "URL"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "URL"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "url": {
+                "_regex": "^(https://[^\\s]+|tel:\\+[1-9][0-9]{6,14}|mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+)$"
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_contact_links_url",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 2048,
+        "name": "url",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "contact_links"
+      },
+      "type": "string"
+    }
+  ],
+  "relations": [],
+  "systemFields": []
+}

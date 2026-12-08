@@ -8,11 +8,15 @@
 	"sideEffects": false,
 	"exports": {
 		".": "./src/index.ts",
-		"./intro": "./src/intro/index.ts"
+		"./intro": "./src/intro/index.ts",
+		"./content": "./src/generated/content.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
 		"test": "vitest run"
+	},
+	"dependencies": {
+		"@directus/sdk": "27.2.0"
 	},
 	"devDependencies": {
 		"typescript": "catalog:",

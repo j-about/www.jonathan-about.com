@@ -1,0 +1,34 @@
+{
+  "collection": "directus_presets",
+  "primaryKey": "id",
+  "records": [
+    {
+      "bookmark": null,
+      "collection": "education",
+      "color": null,
+      "filter": null,
+      "icon": "bookmark",
+      "id": 1,
+      "layout": "tabular",
+      "layout_options": null,
+      "layout_query": {
+        "tabular": {
+          "fields": [
+            "school",
+            "degree",
+            "field_of_study",
+            "start_month",
+            "end_month"
+          ],
+          "sort": [
+            "-start_month"
+          ]
+        }
+      },
+      "refresh_interval": null,
+      "role": null,
+      "search": null,
+      "user": null
+    }
+  ]
+}

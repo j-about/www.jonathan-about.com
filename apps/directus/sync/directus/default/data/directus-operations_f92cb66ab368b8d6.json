@@ -1,0 +1,32 @@
+{
+  "collection": "directus_operations",
+  "primaryKey": "id",
+  "records": [
+    {
+      "flow": "4d0bc351-77e8-4bd9-9cb5-da3c70e270a0",
+      "id": "f2209014-3ee5-4ae4-aaed-cd5ac9d72c6a",
+      "key": "revalidate",
+      "name": "Call the website",
+      "options": {
+        "body": "{\"event\":\"{{$trigger.event}}\",\"collection\":\"{{$trigger.collection}}\"}",
+        "headers": [
+          {
+            "header": "Authorization",
+            "value": "Bearer {{$env.REVALIDATE_TOKEN}}"
+          },
+          {
+            "header": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "method": "POST",
+        "url": "{{$env.REVALIDATE_URL}}"
+      },
+      "position_x": 19,
+      "position_y": 1,
+      "reject": null,
+      "resolve": null,
+      "type": "request"
+    }
+  ]
+}

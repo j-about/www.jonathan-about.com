@@ -1,0 +1,33 @@
+{
+	"name": "@jonathan-about/directus",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Directus image: versioned configuration, seed, startup runtime and Studio extensions.",
+	"license": "MIT",
+	"type": "module",
+	"files": [
+		"src/runtime",
+		"sync",
+		"seed"
+	],
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run --dir test/unit",
+		"test:integration": "vitest run --dir test/integration --no-file-parallelism",
+		"sync:pull": "node src/tools/sync-pull.ts",
+		"types:generate": "node src/tools/generate-types.ts",
+		"types:check": "node src/tools/generate-types.ts --check"
+	},
+	"dependencies": {
+		"@directus/cli": "12.5.1",
+		"@directus/sdk": "27.2.0",
+		"pg": "8.23.1"
+	},
+	"devDependencies": {
+		"@jonathan-about/shared": "workspace:*",
+		"@types/node": "26.6.11",
+		"@types/pg": "8.23.1",
+		"typescript": "catalog:",
+		"vitest": "5.1.2"
+	}
+}

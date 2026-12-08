@@ -1,0 +1,410 @@
+{
+  "collection": "education",
+  "definition": {
+    "collection": "education",
+    "meta": {
+      "accountability": "all",
+      "archive_app_filter": true,
+      "archive_field": null,
+      "archive_value": null,
+      "autosave_revision_interval": null,
+      "collapse": "open",
+      "collection": "education",
+      "color": null,
+      "display_template": "{{school}} — {{field_of_study}} ({{start_month}})",
+      "group": "content",
+      "hidden": false,
+      "icon": "school",
+      "item_duplication_fields": null,
+      "note": "$t:ja_note_collection_education",
+      "preview_url": "{{$preview_base_url}}/education",
+      "singleton": false,
+      "sort": 4,
+      "sort_field": null,
+      "status": "active",
+      "translations": [
+        {
+          "language": "en-US",
+          "plural": "Education",
+          "singular": "Education",
+          "translation": "Education"
+        },
+        {
+          "language": "fr-FR",
+          "plural": "Formation",
+          "singular": "Formation",
+          "translation": "Formation"
+        }
+      ],
+      "unarchive_value": null,
+      "versioning": false
+    },
+    "schema": {
+      "name": "education"
+    }
+  },
+  "fields": [
+    {
+      "collection": "education",
+      "field": "degree",
+      "meta": {
+        "collection": "education",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "degree",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": null,
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 3,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Degree"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Diplôme"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 60,
+        "name": "degree",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "education"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "education",
+      "field": "end_month",
+      "meta": {
+        "collection": "education",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "end_month",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_education_end_month",
+        "options": {
+          "placeholder": "2025-06",
+          "trim": true
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 6,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "End month"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Mois de fin"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "_or": [
+                {
+                  "end_month": {
+                    "_null": true
+                  }
+                },
+                {
+                  "end_month": {
+                    "_empty": true
+                  }
+                },
+                {
+                  "end_month": {
+                    "_regex": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_education_end_month",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": true,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 7,
+        "name": "end_month",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "education"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "education",
+      "field": "field_of_study",
+      "meta": {
+        "collection": "education",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "field_of_study",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": null,
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 4,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Field of study"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Domaine d’études"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 60,
+        "name": "field_of_study",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "education"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "education",
+      "field": "id",
+      "meta": {
+        "collection": "education",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "id",
+        "group": null,
+        "hidden": true,
+        "interface": "input",
+        "note": null,
+        "options": null,
+        "readonly": true,
+        "required": false,
+        "searchable": true,
+        "sort": 1,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "ID"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "ID"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": "nextval('education_id_seq'::regclass)",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": true,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": true,
+        "is_unique": true,
+        "max_length": null,
+        "name": "id",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "education"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "education",
+      "field": "school",
+      "meta": {
+        "collection": "education",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "school",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": null,
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 2,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "School"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Établissement"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 60,
+        "name": "school",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "education"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "education",
+      "field": "start_month",
+      "meta": {
+        "collection": "education",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "start_month",
+        "group": null,
+        "hidden": false,
+        "interface": "input",
+        "note": null,
+        "options": {
+          "placeholder": "2024-10",
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 5,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Start month"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Mois de début"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "start_month": {
+                "_regex": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_education_start_month",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 7,
+        "name": "start_month",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "education"
+      },
+      "type": "string"
+    }
+  ],
+  "relations": [],
+  "systemFields": []
+}

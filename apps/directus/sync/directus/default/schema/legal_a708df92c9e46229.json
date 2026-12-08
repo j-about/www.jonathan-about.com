@@ -1,0 +1,42 @@
+{
+  "collection": "legal",
+  "definition": {
+    "collection": "legal",
+    "meta": {
+      "accountability": "all",
+      "archive_app_filter": true,
+      "archive_field": null,
+      "archive_value": null,
+      "autosave_revision_interval": null,
+      "collapse": "open",
+      "collection": "legal",
+      "color": null,
+      "display_template": null,
+      "group": null,
+      "hidden": false,
+      "icon": "gavel",
+      "item_duplication_fields": null,
+      "note": null,
+      "preview_url": null,
+      "singleton": false,
+      "sort": 4,
+      "sort_field": null,
+      "status": "active",
+      "translations": [
+        {
+          "language": "en-US",
+          "translation": "Legal"
+        },
+        {
+          "language": "fr-FR",
+          "translation": "Légal"
+        }
+      ],
+      "unarchive_value": null,
+      "versioning": false
+    }
+  },
+  "fields": [],
+  "relations": [],
+  "systemFields": []
+}

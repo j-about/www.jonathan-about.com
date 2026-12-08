@@ -1,0 +1,1218 @@
+{
+  "collection": "directus_translations",
+  "primaryKey": "id",
+  "records": [
+    {
+      "id": "005fa72f-a72f-44c6-b8ea-b6c0c79e47a0",
+      "key": "ja_validation_intro_settings_boot_messages",
+      "language": "fr-FR",
+      "value": "Ajoutez au moins un message de démarrage."
+    },
+    {
+      "id": "01593bea-be99-4418-a85a-2e3e3c6287f6",
+      "key": "ja_note_legal_sections_body",
+      "language": "fr-FR",
+      "value": "Markdown : paragraphes, titres, listes, liens, emphase et code en ligne."
+    },
+    {
+      "id": "01e9d17a-c1c3-4b0f-bec3-61d516a180d7",
+      "key": "ja_validation_legal_sections_slug",
+      "language": "fr-FR",
+      "value": "Utilisez des minuscules et des chiffres, avec un seul tiret entre les mots (par exemple privacy-policy)."
+    },
+    {
+      "id": "02b5f808-35c5-4488-a00d-9c71fcd221bd",
+      "key": "ja_note_intro_settings_phase7_duration_ms",
+      "language": "en-US",
+      "value": "Extreme close-up on the dive digit."
+    },
+    {
+      "id": "03c44de8-cb5e-43dc-915d-712059fea4e4",
+      "key": "ja_validation_intro_settings_phase6_first_lock_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "046cc36d-59e8-4ad0-ace5-6f75dcbc1ad3",
+      "key": "ja_validation_intro_settings_phase6_last_lock_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "0536ecc4-64e0-4d3e-93c6-71f741a9208b",
+      "key": "ja_validation_profile_email",
+      "language": "en-US",
+      "value": "Enter a valid e-mail address, for example contact@example.com."
+    },
+    {
+      "id": "0586c5be-42b1-437c-80ce-a4f902a77ccc",
+      "key": "ja_note_site_settings_default_share_image",
+      "language": "fr-FR",
+      "value": "JPEG, PNG ou WebP, 5 Mo max. Recadrée en 1200 × 630."
+    },
+    {
+      "id": "06678b0c-f53e-47f7-9ee6-b7f63f494632",
+      "key": "ja_validation_contact_links_url",
+      "language": "en-US",
+      "value": "Start with https://, tel:+ followed by the number without spaces, or mailto: followed by an e-mail address."
+    },
+    {
+      "id": "07b4cb09-0327-4c90-80be-a253c9e00825",
+      "key": "ja_note_intro_settings_phase10_duration_ms",
+      "language": "en-US",
+      "value": "Point of light, bloom and terminal fade-in."
+    },
+    {
+      "id": "0921fc37-dad7-46ac-8d40-f49554a65cd9",
+      "key": "ja_note_intro_settings_phase6_first_lock_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 6."
+    },
+    {
+      "id": "0b3f6cb2-faa9-4761-9e69-1063783e93d8",
+      "key": "ja_note_intro_settings_phase3_letters_out_start_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 3; the letters are gone at the end of the phase."
+    },
+    {
+      "id": "0f9b0dd7-0684-488b-b1d3-914a579e30b3",
+      "key": "ja_note_intro_settings_phase3_duration_ms",
+      "language": "en-US",
+      "value": "Trails fade, the name resolves, holds and drops out."
+    },
+    {
+      "id": "11141b5b-8093-4374-ad95-918db7fcd3a3",
+      "key": "ja_note_collection_skills",
+      "language": "en-US",
+      "value": "Skills, each in a group."
+    },
+    {
+      "id": "11c74ad2-c9d7-413b-abb5-a79dfa05038b",
+      "key": "ja_validation_education_end_month",
+      "language": "en-US",
+      "value": "Write the year and the month as YYYY-MM (for example 2025-06), or leave empty."
+    },
+    {
+      "id": "14147bac-edb2-4a46-971d-83b75bc6595a",
+      "key": "ja_note_intro_settings_intro_preview",
+      "language": "fr-FR",
+      "value": "Rejoue le titre et les messages de démarrage avec les valeurs de ce formulaire, avant enregistrement."
+    },
+    {
+      "id": "151dbbda-88e5-4c7c-948f-8a2157e16f68",
+      "key": "ja_validation_site_settings_ui_command_help",
+      "language": "en-US",
+      "value": "Describe at least one command."
+    },
+    {
+      "id": "1594327e-210b-404d-a5df-7beeed8edb51",
+      "key": "ja_note_contact_links_url",
+      "language": "fr-FR",
+      "value": "Lien https://, lien tel: au format E.164 (tel:+33183644580) ou lien mailto:."
+    },
+    {
+      "id": "16c20801-2a05-42c7-81ac-d45a6c2a6c4f",
+      "key": "ja_validation_intro_settings_phase4_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "1a11aa14-504b-4c02-88de-fd3075e82e25",
+      "key": "ja_note_intro_settings_phase2_duration_ms",
+      "language": "en-US",
+      "value": "Full digital rain."
+    },
+    {
+      "id": "1aaf4d8e-8f96-4915-a5e7-6338a217e7e6",
+      "key": "ja_note_collection_legal_sections",
+      "language": "en-US",
+      "value": "Legal notice, privacy policy and terms of use, shown on /legal."
+    },
+    {
+      "id": "1bc873e9-d505-4df8-8975-249450535773",
+      "key": "ja_validation_pages_command_label",
+      "language": "fr-FR",
+      "value": "Utilisez uniquement des minuscules, des chiffres ou des tirets (par exemple skills)."
+    },
+    {
+      "id": "1c62e122-ac04-4f34-b6d0-2968dc4e08a1",
+      "key": "ja_note_collection_pages",
+      "language": "en-US",
+      "value": "Pages of the website: menu and search engine metadata."
+    },
+    {
+      "id": "1d40fade-c4a8-4f13-a32c-50fade9537f2",
+      "key": "ja_validation_intro_settings_phase3_trail_fade_end_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "1fbf6f57-b036-45d4-aa68-71df8aeba8f6",
+      "key": "ja_note_intro_settings_intro_preview",
+      "language": "en-US",
+      "value": "Replays the title and the boot messages with the values of this form, before saving."
+    },
+    {
+      "id": "253ea37f-36d5-41c1-aa15-4a2ea8b92c91",
+      "key": "ja_validation_site_settings_x_creator",
+      "language": "en-US",
+      "value": "Start with @ followed by 1 to 15 letters, digits or underscores (for example @JonathanAbout)."
+    },
+    {
+      "id": "26523e71-c62d-4d54-a88e-f076f7cb9f2f",
+      "key": "ja_note_intro_settings_cursor_blink_half_period_ms",
+      "language": "en-US",
+      "value": "Time the cursor stays on (and then off)."
+    },
+    {
+      "id": "273e810f-24f7-436c-a2b4-65133b0450dd",
+      "key": "ja_note_legal_sections_slug",
+      "language": "en-US",
+      "value": "Anchor of the section on /legal, for example privacy-policy."
+    },
+    {
+      "id": "275285fd-16db-482e-b03f-c821275a08c6",
+      "key": "ja_validation_intro_settings_phase3_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "2b49ddce-e73d-4b6b-8ed4-c13a51c48058",
+      "key": "ja_note_education_end_month",
+      "language": "fr-FR",
+      "value": "Laissez vide si elle est en cours."
+    },
+    {
+      "id": "2baab465-ef60-4484-894f-14b12d560ec2",
+      "key": "ja_validation_profile_phone",
+      "language": "fr-FR",
+      "value": "Utilisez le format E.164 : un « + », l’indicatif du pays puis le numéro sans espaces (par exemple +33183644580)."
+    },
+    {
+      "id": "2bbea4d6-1a36-4c80-9bfd-d48144a90727",
+      "key": "ja_note_intro_settings_boot_messages",
+      "language": "en-US",
+      "value": "Phase 5 lasts as long as these messages: typing time plus hold time of each."
+    },
+    {
+      "id": "2c005e18-91fd-4efc-b476-69a50bca2e98",
+      "key": "ja_note_intro_settings_traced_number",
+      "language": "en-US",
+      "value": "Number traced in phase 6. Empty: the profile phone in international format."
+    },
+    {
+      "id": "2c8b1cf5-bff3-40cf-8e3c-971898fba576",
+      "key": "ja_note_intro_settings_phase3_letters_in_end_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 3."
+    },
+    {
+      "id": "2d3859de-a376-4f77-8143-17f3729e67c7",
+      "key": "ja_note_intro_settings_phase9_duration_ms",
+      "language": "fr-FR",
+      "value": "Noir."
+    },
+    {
+      "id": "2e269762-9770-42e4-9233-179c935ee229",
+      "key": "ja_validation_intro_settings_phase1_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "2e54aa07-5c1a-4652-ba39-22302bf39a17",
+      "key": "ja_validation_intro_settings_phase6_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "2e8101ab-cc13-4c1f-9a02-3d2e35237edf",
+      "key": "ja_note_intro_settings_phase8_duration_ms",
+      "language": "fr-FR",
+      "value": "Plongée dans le chiffre."
+    },
+    {
+      "id": "2f0e7d32-2a79-408a-84aa-6973d6ab4779",
+      "key": "ja_note_collection_skill_groups",
+      "language": "fr-FR",
+      "value": "Groupes affichés sur /skills, chacun avec sa catégorie et son alias Matrix."
+    },
+    {
+      "id": "3059fc83-c2da-4bdb-9627-a388a93fcb8f",
+      "key": "ja_note_pages_share_image",
+      "language": "en-US",
+      "value": "Optional. Replaces the default share image for this page. JPEG, PNG or WebP, 5 MB max."
+    },
+    {
+      "id": "309b8064-49d5-4113-85e5-bab58564b13d",
+      "key": "ja_note_pages_share_image",
+      "language": "fr-FR",
+      "value": "Facultatif. Remplace l’image de partage par défaut pour cette page. JPEG, PNG ou WebP, 5 Mo max."
+    },
+    {
+      "id": "33b08c80-0bf1-438f-88f3-fa9ed464e7f8",
+      "key": "ja_note_site_settings_site_name",
+      "language": "fr-FR",
+      "value": "Utilisé pour les cartes de partage et les données structurées."
+    },
+    {
+      "id": "33b23f77-2e54-4062-afff-e12b5949863e",
+      "key": "ja_note_pages_command_label",
+      "language": "en-US",
+      "value": "Menu button and typed command, for example skills."
+    },
+    {
+      "id": "33e20146-324f-41f8-9835-34f11b6f22b7",
+      "key": "ja_note_collection_contact_links",
+      "language": "en-US",
+      "value": "Links shown on /contact."
+    },
+    {
+      "id": "374dd298-b383-4a52-b620-508126de8120",
+      "key": "ja_note_intro_settings_phase1_duration_ms",
+      "language": "en-US",
+      "value": "Rain columns start from the top edge until full density."
+    },
+    {
+      "id": "3bad2fee-728f-4eac-8198-d2d9fbb8bde1",
+      "key": "ja_validation_profile_email",
+      "language": "fr-FR",
+      "value": "Saisissez une adresse e-mail valide, par exemple contact@exemple.fr."
+    },
+    {
+      "id": "3c1d2740-195b-4bb3-80c2-93047f4260d9",
+      "key": "ja_validation_intro_settings_phase3_letters_out_start_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "3cdf2ca6-9601-46bc-a63f-81c0fe3703cb",
+      "key": "ja_validation_profile_phone",
+      "language": "en-US",
+      "value": "Use the E.164 format: a plus sign, the country code, then the number without spaces (for example +33183644580)."
+    },
+    {
+      "id": "3daba4c6-99e2-441d-974f-a48e2c61e53a",
+      "key": "ja_note_site_settings_ui_not_found",
+      "language": "fr-FR",
+      "value": "Réponse à une commande inconnue, aussi utilisée sur la page 404."
+    },
+    {
+      "id": "3eefaa1c-193b-438c-8b05-74c41d12b714",
+      "key": "ja_validation_site_settings_cookiebot_id",
+      "language": "en-US",
+      "value": "Paste the domain group ID from Cookiebot: 36 characters such as 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f."
+    },
+    {
+      "id": "40a34e3d-4dcb-4ba0-949f-33caa31cd258",
+      "key": "ja_validation_intro_settings_phase6_first_lock_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "4269d10f-5325-47a7-bb26-fb8d945e05ec",
+      "key": "ja_note_intro_settings_phase3_trail_fade_end_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 3."
+    },
+    {
+      "id": "4424865e-4562-411b-b89b-e460f64e7fea",
+      "key": "ja_note_site_settings_default_title",
+      "language": "fr-FR",
+      "value": "Titre des pages sans titre SEO propre (70 caractères max)."
+    },
+    {
+      "id": "478ee401-8071-4acf-af85-d1dccf6408c0",
+      "key": "ja_note_profile_full_name",
+      "language": "en-US",
+      "value": "Shown on the home page and in the intro (in capitals)."
+    },
+    {
+      "id": "48aa0044-c4ff-49a8-899c-76672dfc30d9",
+      "key": "ja_note_collection_intro_settings",
+      "language": "en-US",
+      "value": "Texts and timings of the intro sequence. All times are in milliseconds."
+    },
+    {
+      "id": "492f032d-4189-412b-99d5-c5a25f72d9dc",
+      "key": "ja_note_intro_settings_phase10_terminal_fade_start_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 10."
+    },
+    {
+      "id": "4937504c-e421-4556-abfa-d9c7367e9e97",
+      "key": "ja_validation_intro_settings_phase7_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "497d69e7-27e7-4a90-9cc2-a4667a1b985a",
+      "key": "ja_validation_intro_settings_boot_messages",
+      "language": "en-US",
+      "value": "Add at least one boot message."
+    },
+    {
+      "id": "4a235a1a-36db-4112-863f-5fc8b7cc0641",
+      "key": "ja_validation_profile_expertise",
+      "language": "fr-FR",
+      "value": "Ajoutez au moins un domaine d’expertise."
+    },
+    {
+      "id": "4bec45e8-1619-4027-b005-5ad69294b2e1",
+      "key": "ja_note_site_settings_default_title",
+      "language": "en-US",
+      "value": "Title of pages without their own SEO title (70 characters max)."
+    },
+    {
+      "id": "4cf48f6b-58a0-4a59-bf80-db621178b507",
+      "key": "ja_validation_intro_settings_phase8_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "4d22b2e4-a5ba-4fdb-ae0e-722ca97d5460",
+      "key": "ja_note_profile_expertise",
+      "language": "en-US",
+      "value": "One entry per area, in display order. Drag to reorder."
+    },
+    {
+      "id": "4dedd9d6-c56b-44d9-ac4d-298547ae2bdd",
+      "key": "ja_validation_site_settings_gtm_container_id",
+      "language": "fr-FR",
+      "value": "Utilisez l’ID affiché dans Google Tag Manager : GTM- suivi de majuscules et de chiffres (par exemple GTM-ABC1234)."
+    },
+    {
+      "id": "4ed6d3ab-84fc-4d83-9272-d9a41671cd19",
+      "key": "ja_note_profile_phone",
+      "language": "en-US",
+      "value": "International E.164 format, for example +33183644580. Used for the intro’s traced number."
+    },
+    {
+      "id": "54ea551f-fe81-4b4e-81fa-9da316f3ce8e",
+      "key": "ja_note_site_settings_default_description",
+      "language": "en-US",
+      "value": "Shown by search engines and social networks (160 characters max)."
+    },
+    {
+      "id": "5a1a2a47-4c16-4924-a816-04f41b1d6c4f",
+      "key": "ja_note_pages_route",
+      "language": "en-US",
+      "value": "Path of the page, for example /skills. The home page is /."
+    },
+    {
+      "id": "5a329bef-ec47-40db-b40f-52cb673c8996",
+      "key": "ja_note_projects_slug",
+      "language": "en-US",
+      "value": "Last part of the page URL: /projects/<slug>."
+    },
+    {
+      "id": "5b3d86f0-5394-4d03-9bb9-5052aa8d7f12",
+      "key": "ja_note_intro_settings_phase1_duration_ms",
+      "language": "fr-FR",
+      "value": "Les colonnes de pluie démarrent du haut jusqu’à pleine densité."
+    },
+    {
+      "id": "5b603816-508f-4355-b6f4-145b30b3efd6",
+      "key": "ja_validation_intro_settings_phase10_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "5b8286e9-4c85-45dd-89d2-50bce5dc573b",
+      "key": "ja_validation_intro_settings_phase4_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "5c4d82e2-451f-4a90-8446-284d926bedf8",
+      "key": "ja_validation_education_start_month",
+      "language": "en-US",
+      "value": "Write the year and the month as YYYY-MM (for example 2024-10)."
+    },
+    {
+      "id": "5d15dc60-2860-4efc-966f-cb797e33ece1",
+      "key": "ja_validation_pages_route",
+      "language": "fr-FR",
+      "value": "Commencez par / suivi de minuscules, chiffres ou tirets (par exemple /skills), ou seulement / pour l’accueil."
+    },
+    {
+      "id": "5d6dfbb9-c56c-4e10-9377-b555b596e939",
+      "key": "ja_validation_intro_settings_traced_number",
+      "language": "fr-FR",
+      "value": "Utilisez des chiffres séparés par des espaces simples, avec un « + » initial facultatif (par exemple +33 1 83 64 45 80)."
+    },
+    {
+      "id": "5d6e5587-16ce-43c0-ab5a-686dd1e277e5",
+      "key": "ja_note_pages_command_label",
+      "language": "fr-FR",
+      "value": "Bouton du menu et commande tapée, par exemple skills."
+    },
+    {
+      "id": "5e07822f-1fec-4dc1-800a-82248ad207e0",
+      "key": "ja_note_intro_settings_phase8_peak_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 8 of the brightness peak."
+    },
+    {
+      "id": "5e10bb6d-26b8-423c-b1ae-59979781ab3e",
+      "key": "ja_note_skill_groups_skills",
+      "language": "fr-FR",
+      "value": "Compétences de ce groupe, dans l’ordre d’affichage."
+    },
+    {
+      "id": "5e525b27-f348-4a05-9001-80610b595855",
+      "key": "ja_note_pages_route",
+      "language": "fr-FR",
+      "value": "Chemin de la page, par exemple /skills. L’accueil est /."
+    },
+    {
+      "id": "5f6ce873-73ed-4bb8-9bff-39d5e97575b4",
+      "key": "ja_validation_site_settings_csp_extra_origins",
+      "language": "en-US",
+      "value": "Write one origin per line, such as https://www.example.com: https://, a host name, an optional port, and nothing else (no path, no trailing slash)."
+    },
+    {
+      "id": "5fc9b1c8-2459-42a8-970d-a57345e9da24",
+      "key": "ja_validation_pages_command_label",
+      "language": "en-US",
+      "value": "Use lowercase letters, digits or hyphens only (for example skills)."
+    },
+    {
+      "id": "6055cca9-1520-4aa6-a263-a7e37b2e27e4",
+      "key": "ja_note_collection_contact_links",
+      "language": "fr-FR",
+      "value": "Liens affichés sur /contact."
+    },
+    {
+      "id": "610ea878-8052-4f41-a61f-808eba175cd9",
+      "key": "ja_note_intro_settings_phase6_cuts",
+      "language": "en-US",
+      "value": "Hard cuts to closer framings, as offsets from the start of phase 6, in increasing order."
+    },
+    {
+      "id": "64b80e13-4eed-4992-a2c4-41a901fe293c",
+      "key": "ja_validation_intro_settings_phase10_terminal_fade_start_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "661c5481-0ce8-4c32-a794-26b8625249fe",
+      "key": "ja_validation_intro_settings_phase3_letters_in_start_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "6652de80-67e4-4823-b69f-85137d26e7e2",
+      "key": "ja_note_projects_description",
+      "language": "fr-FR",
+      "value": "Markdown : paragraphes, titres, listes, liens, emphase et code en ligne."
+    },
+    {
+      "id": "68d5194f-d06d-4302-9892-d902d088de40",
+      "key": "ja_note_pages_seo_description",
+      "language": "fr-FR",
+      "value": "Description des résultats de recherche et des partages (160 caractères max)."
+    },
+    {
+      "id": "6a8a3c18-fd00-49b3-973b-293f668e55b8",
+      "key": "ja_note_collection_pages",
+      "language": "fr-FR",
+      "value": "Pages du site : menu et métadonnées pour les moteurs de recherche."
+    },
+    {
+      "id": "6b624e78-89c2-4394-8802-05bd9fcaf0f1",
+      "key": "ja_note_intro_settings_traced_number",
+      "language": "fr-FR",
+      "value": "Numéro tracé en phase 6. Vide : le téléphone du profil au format international."
+    },
+    {
+      "id": "6ba51760-1872-4941-af87-94c8caf15381",
+      "key": "ja_note_site_settings_default_description",
+      "language": "fr-FR",
+      "value": "Affichée par les moteurs de recherche et les réseaux sociaux (160 caractères max)."
+    },
+    {
+      "id": "6bf261f3-083c-43db-9742-a12938ef133f",
+      "key": "ja_validation_site_settings_ui_command_help",
+      "language": "fr-FR",
+      "value": "Décrivez au moins une commande."
+    },
+    {
+      "id": "6e758725-fa10-4202-bd0e-722be6d96abb",
+      "key": "ja_note_intro_settings_phase3_trail_fade_end_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 3."
+    },
+    {
+      "id": "6e7fd7bb-e140-4a32-9fdc-d87b5a65acf0",
+      "key": "ja_note_intro_settings_phase6_last_lock_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 6."
+    },
+    {
+      "id": "73908b05-fa6e-4734-9a63-bd20cb885405",
+      "key": "ja_validation_projects_github_url",
+      "language": "fr-FR",
+      "value": "Saisissez une adresse GitHub commençant par https://github.com/."
+    },
+    {
+      "id": "741d0f56-e834-4ded-a156-b61a17c7c7ec",
+      "key": "ja_validation_intro_settings_cursor_blink_half_period_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 10 and 5000."
+    },
+    {
+      "id": "758b93b0-3086-4aa7-a2cf-06cbf3425034",
+      "key": "ja_validation_projects_slug",
+      "language": "fr-FR",
+      "value": "Utilisez des minuscules et des chiffres, avec un seul tiret entre les mots (par exemple mon-projet)."
+    },
+    {
+      "id": "77bccd4b-21a7-4fef-bf96-b9f1ef31e343",
+      "key": "ja_note_site_settings_ui_command_help",
+      "language": "fr-FR",
+      "value": "Résultat de la commande help : une ligne par commande intégrée."
+    },
+    {
+      "id": "78408a7f-08a3-40d8-a7a4-2923426748bd",
+      "key": "ja_note_collection_intro_settings",
+      "language": "fr-FR",
+      "value": "Textes et minutages de la séquence d’intro. Tous les temps sont en millisecondes."
+    },
+    {
+      "id": "7ad880f2-4005-49db-9c12-1d4b5540b68b",
+      "key": "ja_note_collection_skills",
+      "language": "fr-FR",
+      "value": "Compétences, chacune dans un groupe."
+    },
+    {
+      "id": "7ba85e38-3010-47b5-9f1e-0b99d4907cf0",
+      "key": "ja_validation_legal_sections_slug",
+      "language": "en-US",
+      "value": "Use lowercase letters and digits, with single hyphens between words (for example privacy-policy)."
+    },
+    {
+      "id": "7ce838f2-93fb-4398-9880-e10dff9b9433",
+      "key": "ja_note_intro_settings_phase2_duration_ms",
+      "language": "fr-FR",
+      "value": "Pluie numérique pleine."
+    },
+    {
+      "id": "7e635ca5-54c8-41cd-ae5c-8c55b98ef0ef",
+      "key": "ja_note_intro_settings_phase6_cuts",
+      "language": "fr-FR",
+      "value": "Coupes franches vers des cadrages plus serrés, en décalage depuis le début de la phase 6, par ordre croissant."
+    },
+    {
+      "id": "7f12918b-7c60-411f-b5cc-e4c46b058a77",
+      "key": "ja_note_site_settings_gtm_container_id",
+      "language": "en-US",
+      "value": "Leave empty to load neither Google Tag Manager nor Cookiebot."
+    },
+    {
+      "id": "805525c1-14f9-47f7-82cd-504d3c501902",
+      "key": "ja_validation_intro_settings_phase6_last_lock_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "80566214-9452-4a69-b1be-c87f8b96d579",
+      "key": "ja_validation_site_settings_gtm_container_id",
+      "language": "en-US",
+      "value": "Use the container ID shown in Google Tag Manager: GTM- followed by capital letters and digits (for example GTM-ABC1234)."
+    },
+    {
+      "id": "81998307-9b00-48c9-a7f2-88aed4d7b359",
+      "key": "ja_note_site_settings_csp_extra_origins",
+      "language": "en-US",
+      "value": "One HTTPS origin per line, added to the Content-Security-Policy for the tags you configure in Google Tag Manager."
+    },
+    {
+      "id": "82047c65-e3bb-4f3d-a506-308d77971b05",
+      "key": "ja_note_site_settings_ui_skip_link",
+      "language": "fr-FR",
+      "value": "Lien permettant aux utilisateurs du clavier d’aller directement au contenu."
+    },
+    {
+      "id": "84118f70-60d8-48c5-921d-cd7a7ddd5d71",
+      "key": "ja_note_collection_profile",
+      "language": "en-US",
+      "value": "Who you are: name, title, expertise and contact details."
+    },
+    {
+      "id": "8417dbf2-2584-4835-ad4d-fca8a36c82e7",
+      "key": "ja_note_intro_settings_phase6_first_lock_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 6."
+    },
+    {
+      "id": "862bc027-10bc-4bfc-861e-fc4558e11331",
+      "key": "ja_note_site_settings_csp_extra_origins",
+      "language": "fr-FR",
+      "value": "Une origine HTTPS par ligne, ajoutée à la Content-Security-Policy pour les balises configurées dans Google Tag Manager."
+    },
+    {
+      "id": "873d7568-f29b-4365-b477-fd19eec7dcbd",
+      "key": "ja_validation_pages_route",
+      "language": "en-US",
+      "value": "Start with / followed by lowercase letters, digits or hyphens (for example /skills), or just / for the home page."
+    },
+    {
+      "id": "87507ea6-c602-4096-8220-740a8f33d85f",
+      "key": "ja_validation_intro_settings_phase3_trail_fade_end_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "8a38b193-ab9b-4b48-ba7f-3358de167d23",
+      "key": "ja_note_skill_groups_skills",
+      "language": "en-US",
+      "value": "Skills of this group, in display order."
+    },
+    {
+      "id": "8af4e835-1653-487c-8a69-13a2dc3051b0",
+      "key": "ja_note_intro_settings_dive_digit_index",
+      "language": "en-US",
+      "value": "Position of the digit the camera dives into, counting digits only and starting at 0. Empty: the last digit."
+    },
+    {
+      "id": "8c6e0e8f-15e5-4134-b67e-442ae0ab07b5",
+      "key": "ja_note_intro_settings_phase3_letters_in_end_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 3."
+    },
+    {
+      "id": "8dfc04ce-8255-41a9-9857-ba2d1baf2e03",
+      "key": "ja_validation_intro_settings_phase8_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "8f982782-9898-4ffd-aeea-ee0f75ab4845",
+      "key": "ja_note_site_settings_site_name",
+      "language": "en-US",
+      "value": "Used for social cards and structured data."
+    },
+    {
+      "id": "91d7a4f7-304a-419f-99ff-b12255bcabb2",
+      "key": "ja_note_intro_settings_phase3_letters_in_start_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 3."
+    },
+    {
+      "id": "9485edb1-a3b0-4860-91bf-a367254afbf8",
+      "key": "ja_note_collection_site_settings",
+      "language": "en-US",
+      "value": "SEO defaults, tracking, security and interface texts."
+    },
+    {
+      "id": "950ad8e4-fdec-42a8-9fbc-cca57413859a",
+      "key": "ja_validation_education_start_month",
+      "language": "fr-FR",
+      "value": "Écrivez l’année et le mois au format AAAA-MM (par exemple 2024-10)."
+    },
+    {
+      "id": "98d1dbc2-fe93-4ef6-82f6-fe8f8edb5e84",
+      "key": "ja_validation_intro_settings_phase2_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "98e89f84-62f6-44d7-a21b-7ec63406b223",
+      "key": "ja_note_collection_profile",
+      "language": "fr-FR",
+      "value": "Qui vous êtes : nom, titre, expertises et coordonnées."
+    },
+    {
+      "id": "98f90764-de92-40d5-86c3-ddfeeb98b061",
+      "key": "ja_validation_intro_settings_phase9_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "9c516416-645c-4443-b496-17d08b61c5b8",
+      "key": "ja_validation_site_settings_csp_extra_origins",
+      "language": "fr-FR",
+      "value": "Écrivez une origine par ligne, comme https://www.exemple.fr : https://, un nom d’hôte, un port facultatif, et rien d’autre (ni chemin, ni barre oblique finale)."
+    },
+    {
+      "id": "9cf884fc-b711-493b-aa55-dd91360934e1",
+      "key": "ja_note_intro_settings_phase10_duration_ms",
+      "language": "fr-FR",
+      "value": "Point lumineux, éclosion et apparition du terminal."
+    },
+    {
+      "id": "9ee68a1b-f5ed-4baa-9b28-852aff194899",
+      "key": "ja_note_intro_settings_phase6_last_lock_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 6."
+    },
+    {
+      "id": "9f537f42-a034-44de-a818-ce1f5704052e",
+      "key": "ja_note_skill_groups_matrix_alias",
+      "language": "fr-FR",
+      "value": "Étiquette secondaire affichée après la catégorie."
+    },
+    {
+      "id": "a1b757ba-8ce4-4857-bf7d-554bb5c2d3c1",
+      "key": "ja_note_site_settings_ui_command_help",
+      "language": "en-US",
+      "value": "Output of the help command: one line per built-in command."
+    },
+    {
+      "id": "a7ced2ca-8837-4fa1-bbac-7647b7047af6",
+      "key": "ja_validation_intro_settings_phase8_peak_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "a8c71929-e294-4b7a-90a9-78a61152b4fc",
+      "key": "ja_note_intro_settings_cursor_blink_half_period_ms",
+      "language": "fr-FR",
+      "value": "Durée pendant laquelle le curseur reste allumé (puis éteint)."
+    },
+    {
+      "id": "a9465a1b-494f-48df-88a7-234ff3d40f4f",
+      "key": "ja_validation_intro_settings_phase2_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "abc97088-2358-413d-a992-7e132ca29d85",
+      "key": "ja_note_collection_skill_groups",
+      "language": "en-US",
+      "value": "Groups shown on /skills, each with its category and its Matrix alias."
+    },
+    {
+      "id": "ad2c3c54-48a0-42b0-aa9d-b52b69bc516b",
+      "key": "ja_note_contact_links_url",
+      "language": "en-US",
+      "value": "https:// link, tel: link in E.164 (tel:+33183644580) or mailto: link."
+    },
+    {
+      "id": "af0a44ad-90b6-4c4f-a95b-f19ad326b14a",
+      "key": "ja_validation_intro_settings_cursor_blink_half_period_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 10 et 5000."
+    },
+    {
+      "id": "b0da9b5f-2123-4dce-9498-e60fc86dc6ba",
+      "key": "ja_validation_projects_website_url",
+      "language": "en-US",
+      "value": "Enter a full address starting with https://."
+    },
+    {
+      "id": "b0fe7b3b-db25-42d9-92e6-c92a85ee40db",
+      "key": "ja_note_profile_full_name",
+      "language": "fr-FR",
+      "value": "Affiché sur l’accueil et dans l’intro (en capitales)."
+    },
+    {
+      "id": "b1d02a0d-8d85-4560-80fd-06b2d78a7103",
+      "key": "ja_note_projects_description",
+      "language": "en-US",
+      "value": "Markdown: paragraphs, headings, lists, links, emphasis and inline code."
+    },
+    {
+      "id": "b2e97b81-518c-4558-ab32-c2f7bd7a9590",
+      "key": "ja_validation_intro_settings_phase10_terminal_fade_start_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "b38a84a8-33fd-41a4-ac9f-87922919ca00",
+      "key": "ja_note_profile_job_title",
+      "language": "en-US",
+      "value": "Shown under your name."
+    },
+    {
+      "id": "b57ad8a2-2c9b-4648-bf44-e96256591fb2",
+      "key": "ja_note_intro_settings_phase7_duration_ms",
+      "language": "fr-FR",
+      "value": "Très gros plan sur le chiffre de plongée."
+    },
+    {
+      "id": "b5be4c4d-a909-48b9-a91e-debbabdff03d",
+      "key": "ja_validation_intro_settings_dive_digit_index",
+      "language": "en-US",
+      "value": "Enter a whole number from 0 (first digit) to 30, or leave empty for the last digit."
+    },
+    {
+      "id": "b5ef0fec-3060-4327-a0e7-c5a2e10e069d",
+      "key": "ja_note_site_settings_gtm_container_id",
+      "language": "fr-FR",
+      "value": "Laissez vide pour ne charger ni Google Tag Manager ni Cookiebot."
+    },
+    {
+      "id": "b68c4058-09c6-436b-8ce2-fc1b0c940c3d",
+      "key": "ja_note_collection_site_settings",
+      "language": "fr-FR",
+      "value": "Valeurs SEO par défaut, suivi, sécurité et textes de l’interface."
+    },
+    {
+      "id": "b6ae054d-a464-4d7f-a281-d5d039ebc945",
+      "key": "ja_note_intro_settings_phase8_duration_ms",
+      "language": "en-US",
+      "value": "Dive into the digit."
+    },
+    {
+      "id": "b715d2bf-2547-40ff-9b81-a2088204585e",
+      "key": "ja_validation_intro_settings_phase8_peak_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "b874ec76-1c4d-4ac1-9930-26353a8e4427",
+      "key": "ja_note_intro_settings_phase6_duration_ms",
+      "language": "fr-FR",
+      "value": "Grille de chiffres pendant le traçage du numéro."
+    },
+    {
+      "id": "bb2f1017-b227-45b5-a949-33ac72b05aa4",
+      "key": "ja_validation_intro_settings_phase6_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "bb66c69c-93c5-4406-b5e6-4af3c134d22a",
+      "key": "ja_note_collection_projects",
+      "language": "en-US",
+      "value": "Projects listed on /projects, each with its own page."
+    },
+    {
+      "id": "bd964a99-7fed-4169-bcb5-85543a70dc0c",
+      "key": "ja_note_collection_projects",
+      "language": "fr-FR",
+      "value": "Projets listés sur /projects, chacun avec sa page."
+    },
+    {
+      "id": "be347036-ef5b-4a98-a1b3-6afb1d54c1cc",
+      "key": "ja_validation_intro_settings_phase9_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "bf33a629-6917-4867-bc9a-a1cb08697755",
+      "key": "ja_note_skill_groups_category",
+      "language": "fr-FR",
+      "value": "Nom réel de la catégorie, affiché en premier."
+    },
+    {
+      "id": "bfeed4d8-6abd-4b58-a6c5-8f9ff7c88aa2",
+      "key": "ja_note_legal_sections_slug",
+      "language": "fr-FR",
+      "value": "Ancre de la section sur /legal, par exemple privacy-policy."
+    },
+    {
+      "id": "c01407ee-2a45-4165-8eaa-6b49f9018842",
+      "key": "ja_note_intro_settings_phase3_letters_in_start_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 3."
+    },
+    {
+      "id": "c098a947-ee46-44c6-8569-6b6a659dd2c7",
+      "key": "ja_validation_intro_settings_phase3_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "c1aa34e1-9f6c-4c4d-8cf0-d982164ee835",
+      "key": "ja_note_skill_groups_category",
+      "language": "en-US",
+      "value": "Real category name, shown first."
+    },
+    {
+      "id": "c3ce992d-b9de-494a-8acd-b6bccf53a208",
+      "key": "ja_note_collection_education",
+      "language": "en-US",
+      "value": "Shown on /education, most recent first."
+    },
+    {
+      "id": "c6660355-4b4f-4a62-906d-18f2e75bf1e2",
+      "key": "ja_note_intro_settings_phase3_duration_ms",
+      "language": "fr-FR",
+      "value": "Les traînées s’effacent, le nom apparaît, reste puis disparaît."
+    },
+    {
+      "id": "c7a1b326-2456-4d7b-997b-16a0961e28af",
+      "key": "ja_note_projects_ascii_logo",
+      "language": "en-US",
+      "value": "Monospace art; spaces are kept exactly."
+    },
+    {
+      "id": "c82c1765-573b-4ea4-9c82-0772c93b4a00",
+      "key": "ja_note_intro_settings_dive_digit_index",
+      "language": "fr-FR",
+      "value": "Position du chiffre dans lequel la caméra plonge, en ne comptant que les chiffres et à partir de 0. Vide : le dernier chiffre."
+    },
+    {
+      "id": "c93e72e2-95e1-4272-9253-95682f795305",
+      "key": "ja_note_collection_legal_sections",
+      "language": "fr-FR",
+      "value": "Mentions légales, politique de confidentialité et conditions d’utilisation, affichées sur /legal."
+    },
+    {
+      "id": "c98e0ffa-83ed-4c27-bc73-73487b685cfd",
+      "key": "ja_validation_site_settings_cookiebot_id",
+      "language": "fr-FR",
+      "value": "Collez l’ID de groupe de domaines Cookiebot : 36 caractères comme 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f."
+    },
+    {
+      "id": "ca4ad068-c6a9-4f02-a4b7-82507cb32744",
+      "key": "ja_note_projects_ascii_logo",
+      "language": "fr-FR",
+      "value": "Dessin en chasse fixe ; les espaces sont conservés à l’identique."
+    },
+    {
+      "id": "cbdaae12-5c2b-4f36-b415-94b232044593",
+      "key": "ja_note_collection_education",
+      "language": "fr-FR",
+      "value": "Affichée sur /education, de la plus récente à la plus ancienne."
+    },
+    {
+      "id": "cc23d835-fb28-4315-9650-1d74d705aea3",
+      "key": "ja_note_site_settings_cookiebot_id",
+      "language": "fr-FR",
+      "value": "Laissez vide pour ne charger ni Cookiebot ni Google Tag Manager."
+    },
+    {
+      "id": "ccaf4e42-07a9-4ba1-b6c3-99fc5c9b0580",
+      "key": "ja_validation_projects_slug",
+      "language": "en-US",
+      "value": "Use lowercase letters and digits, with single hyphens between words (for example my-project)."
+    },
+    {
+      "id": "ce394b9b-c9fd-4463-9c73-c3108fe5092b",
+      "key": "ja_note_intro_settings_title_text",
+      "language": "fr-FR",
+      "value": "Nom affiché en phase 3. Vide : le nom du profil en capitales."
+    },
+    {
+      "id": "ce58b63d-b5ff-480e-a024-d94bc08c894c",
+      "key": "ja_validation_contact_links_url",
+      "language": "fr-FR",
+      "value": "Commencez par https://, par tel:+ suivi du numéro sans espaces, ou par mailto: suivi d’une adresse e-mail."
+    },
+    {
+      "id": "cf7dbdec-2958-47ef-9ee0-6f938cd25c1c",
+      "key": "ja_validation_profile_expertise",
+      "language": "en-US",
+      "value": "Add at least one area of expertise."
+    },
+    {
+      "id": "d2f9018a-53fe-45cd-85ac-a54d5a434857",
+      "key": "ja_note_site_settings_cookiebot_id",
+      "language": "en-US",
+      "value": "Leave empty to load neither Cookiebot nor Google Tag Manager."
+    },
+    {
+      "id": "d3abd0f5-aa47-4d92-bc3a-ba18347a4b35",
+      "key": "ja_note_site_settings_ui_not_found",
+      "language": "en-US",
+      "value": "Answer to an unknown command, also used on the 404 page."
+    },
+    {
+      "id": "d65ee19e-0403-4fa9-95b8-7df4cb03cbe8",
+      "key": "ja_note_profile_job_title",
+      "language": "fr-FR",
+      "value": "Affiché sous votre nom."
+    },
+    {
+      "id": "d73c7d63-99ad-4a0b-bfbd-632234841bf2",
+      "key": "ja_note_pages_seo_title",
+      "language": "fr-FR",
+      "value": "Titre de l’onglet et des résultats de recherche (70 caractères max)."
+    },
+    {
+      "id": "d79fcf1a-23c4-4dc2-9536-8e3f87cf18ef",
+      "key": "ja_validation_education_end_month",
+      "language": "fr-FR",
+      "value": "Écrivez l’année et le mois au format AAAA-MM (par exemple 2025-06), ou laissez vide."
+    },
+    {
+      "id": "d8cc2e78-8146-4b04-a99f-306b9fb0f0db",
+      "key": "ja_validation_intro_settings_phase7_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "d95e794d-5c16-40fe-a1c7-f6369ef686b8",
+      "key": "ja_validation_intro_settings_phase3_letters_in_start_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "da4b4fbd-9bf1-4b8c-acbe-191ec123853b",
+      "key": "ja_validation_projects_github_url",
+      "language": "en-US",
+      "value": "Enter a GitHub address starting with https://github.com/."
+    },
+    {
+      "id": "db99b44a-3cdc-4659-bd19-2502cf92619a",
+      "key": "ja_validation_intro_settings_phase10_duration_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "dcfa56d9-84e7-4c39-b25b-8574a722ad86",
+      "key": "ja_validation_intro_settings_traced_number",
+      "language": "en-US",
+      "value": "Use digits separated by single spaces, optionally starting with + (for example +33 1 83 64 45 80)."
+    },
+    {
+      "id": "ddc82c75-bb09-43f4-b9c3-ad694ffbd482",
+      "key": "ja_note_education_end_month",
+      "language": "en-US",
+      "value": "Leave empty while it is ongoing."
+    },
+    {
+      "id": "dec230f4-be0b-4f66-872c-0302baa6f74b",
+      "key": "ja_note_intro_settings_phase10_terminal_fade_start_ms",
+      "language": "en-US",
+      "value": "Offset from the start of phase 10."
+    },
+    {
+      "id": "ded4f013-4bc3-4bd0-a7fe-7e989911f813",
+      "key": "ja_note_intro_settings_phase8_peak_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 8 du pic de luminosité."
+    },
+    {
+      "id": "e0516f6f-37b1-450f-8e92-f21667173345",
+      "key": "ja_validation_intro_settings_phase3_letters_in_end_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "e2b2f59d-3afe-4877-9c66-45b1f5483743",
+      "key": "ja_validation_intro_settings_dive_digit_index",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de 0 (premier chiffre) à 30, ou laissez vide pour le dernier chiffre."
+    },
+    {
+      "id": "e39157d2-d520-4111-ba41-c0276715fb1f",
+      "key": "ja_note_intro_settings_phase6_duration_ms",
+      "language": "en-US",
+      "value": "Digit grid while the number is traced."
+    },
+    {
+      "id": "e7242a57-8600-47f7-bc69-71a40d52c0e0",
+      "key": "ja_note_pages_seo_title",
+      "language": "en-US",
+      "value": "Browser tab and search result title (70 characters max)."
+    },
+    {
+      "id": "e74d8899-f780-4bf7-ac66-e805c5266cde",
+      "key": "ja_note_intro_settings_boot_messages",
+      "language": "fr-FR",
+      "value": "La phase 5 dure autant que ces messages : temps de frappe plus temps d’affichage de chacun."
+    },
+    {
+      "id": "e7b312b4-a1d7-4086-8061-9d26bb3e9b36",
+      "key": "ja_note_intro_settings_phase3_letters_out_start_ms",
+      "language": "fr-FR",
+      "value": "Décalage depuis le début de la phase 3 ; les lettres ont disparu à la fin de la phase."
+    },
+    {
+      "id": "e7b9aa05-de76-4815-9111-7d5f86d7d60d",
+      "key": "ja_validation_intro_settings_phase1_duration_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "e9b2a299-616a-40de-87d2-1a6b80038c17",
+      "key": "ja_note_site_settings_ui_skip_link",
+      "language": "en-US",
+      "value": "Link that lets keyboard users jump to the content."
+    },
+    {
+      "id": "eab6ce28-644f-44df-ae7f-f06796d806f3",
+      "key": "ja_note_profile_expertise",
+      "language": "fr-FR",
+      "value": "Une entrée par domaine, dans l’ordre d’affichage. Glissez pour réordonner."
+    },
+    {
+      "id": "eb295a24-2509-487e-9078-171a2c177fe2",
+      "key": "ja_note_legal_sections_body",
+      "language": "en-US",
+      "value": "Markdown: paragraphs, headings, lists, links, emphasis and inline code."
+    },
+    {
+      "id": "eb5fd5e9-8c8d-4c39-b2e6-52d6c291c202",
+      "key": "ja_validation_intro_settings_phase3_letters_out_start_ms",
+      "language": "fr-FR",
+      "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "ebe730ca-b5a5-4b2a-8a68-7ac4f73da8a7",
+      "key": "ja_note_projects_slug",
+      "language": "fr-FR",
+      "value": "Dernière partie de l’URL de la page : /projects/<identifiant>."
+    },
+    {
+      "id": "ef2446ad-2304-4ca3-acda-d93054bf40aa",
+      "key": "ja_note_site_settings_default_share_image",
+      "language": "en-US",
+      "value": "JPEG, PNG or WebP, 5 MB max. Cropped to 1200 × 630."
+    },
+    {
+      "id": "f08265a2-7d05-49c7-8f2f-0370c3e16be0",
+      "key": "ja_note_intro_settings_phase4_duration_ms",
+      "language": "en-US",
+      "value": "Black screen with the blinking cursor."
+    },
+    {
+      "id": "f0f3d25a-a4d2-47b2-8a52-9d25e7df996c",
+      "key": "ja_note_intro_settings_phase9_duration_ms",
+      "language": "en-US",
+      "value": "Black."
+    },
+    {
+      "id": "f38bbadb-be11-4e24-a58e-a2ed32185aaa",
+      "key": "ja_validation_intro_settings_phase3_letters_in_end_ms",
+      "language": "en-US",
+      "value": "Enter a whole number of milliseconds between 0 and 120000."
+    },
+    {
+      "id": "f9202aae-ef8d-490b-80eb-6239bee54d00",
+      "key": "ja_validation_site_settings_x_creator",
+      "language": "fr-FR",
+      "value": "Commencez par @ suivi de 1 à 15 lettres, chiffres ou tirets bas (par exemple @JonathanAbout)."
+    },
+    {
+      "id": "fb237be4-0bad-4c3d-a244-05606f39bf20",
+      "key": "ja_note_skill_groups_matrix_alias",
+      "language": "en-US",
+      "value": "Secondary tag shown after the category."
+    },
+    {
+      "id": "fc0a9156-93e4-4479-9708-e8d4ba764f25",
+      "key": "ja_note_intro_settings_phase4_duration_ms",
+      "language": "fr-FR",
+      "value": "Écran noir avec le curseur clignotant."
+    },
+    {
+      "id": "fc5fef19-084f-45aa-be76-48396e33d311",
+      "key": "ja_note_pages_seo_description",
+      "language": "en-US",
+      "value": "Search result and share description (160 characters max)."
+    },
+    {
+      "id": "fe5d2f8c-d2f5-438b-bea8-9a96243d7af2",
+      "key": "ja_validation_projects_website_url",
+      "language": "fr-FR",
+      "value": "Saisissez une adresse complète commençant par https://."
+    },
+    {
+      "id": "fe9499f0-510a-49c0-a4de-6337bf93c9ef",
+      "key": "ja_note_profile_phone",
+      "language": "fr-FR",
+      "value": "Format international E.164, par exemple +33183644580. Sert aussi de numéro tracé dans l’intro."
+    },
+    {
+      "id": "feed1456-ae7f-4dbf-95ff-176f0ea5e2cf",
+      "key": "ja_note_intro_settings_title_text",
+      "language": "en-US",
+      "value": "Name shown in phase 3. Empty: the profile name in capitals."
+    }
+  ]
+}

@@ -1,0 +1,2127 @@
+{
+  "collection": "intro_settings",
+  "definition": {
+    "collection": "intro_settings",
+    "meta": {
+      "accountability": "all",
+      "archive_app_filter": true,
+      "archive_field": null,
+      "archive_value": null,
+      "autosave_revision_interval": null,
+      "collapse": "open",
+      "collection": "intro_settings",
+      "color": null,
+      "display_template": null,
+      "group": "intro",
+      "hidden": false,
+      "icon": "movie",
+      "item_duplication_fields": null,
+      "note": "$t:ja_note_collection_intro_settings",
+      "preview_url": null,
+      "singleton": true,
+      "sort": 1,
+      "sort_field": null,
+      "status": "active",
+      "translations": [
+        {
+          "language": "en-US",
+          "plural": "Intro",
+          "singular": "Intro",
+          "translation": "Intro"
+        },
+        {
+          "language": "fr-FR",
+          "plural": "Intro",
+          "singular": "Intro",
+          "translation": "Intro"
+        }
+      ],
+      "unarchive_value": null,
+      "versioning": false
+    },
+    "schema": {
+      "name": "intro_settings"
+    }
+  },
+  "fields": [
+    {
+      "collection": "intro_settings",
+      "field": "boot_messages",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "boot_messages",
+        "group": "group_boot",
+        "hidden": false,
+        "interface": "list",
+        "note": "$t:ja_note_intro_settings_boot_messages",
+        "options": {
+          "fields": [
+            {
+              "field": "text",
+              "meta": {
+                "field": "text",
+                "interface": "input",
+                "options": {
+                  "trim": false
+                },
+                "required": true,
+                "translations": [
+                  {
+                    "language": "en-US",
+                    "translation": "Text"
+                  },
+                  {
+                    "language": "fr-FR",
+                    "translation": "Texte"
+                  }
+                ],
+                "type": "string",
+                "width": "full"
+              },
+              "name": "Text",
+              "schema": {
+                "max_length": 60
+              },
+              "type": "string"
+            },
+            {
+              "field": "char_interval_ms",
+              "meta": {
+                "field": "char_interval_ms",
+                "interface": "input",
+                "options": {
+                  "max": 1000,
+                  "min": 0,
+                  "step": 1
+                },
+                "required": true,
+                "translations": [
+                  {
+                    "language": "en-US",
+                    "translation": "Interval per character (ms)"
+                  },
+                  {
+                    "language": "fr-FR",
+                    "translation": "Intervalle par caractère (ms)"
+                  }
+                ],
+                "type": "integer",
+                "width": "half"
+              },
+              "name": "Interval per character (ms)",
+              "schema": {
+                "default_value": 20
+              },
+              "type": "integer"
+            },
+            {
+              "field": "hold_ms",
+              "meta": {
+                "field": "hold_ms",
+                "interface": "input",
+                "options": {
+                  "max": 60000,
+                  "min": 0,
+                  "step": 10
+                },
+                "required": true,
+                "translations": [
+                  {
+                    "language": "en-US",
+                    "translation": "Hold (ms)"
+                  },
+                  {
+                    "language": "fr-FR",
+                    "translation": "Maintien (ms)"
+                  }
+                ],
+                "type": "integer",
+                "width": "half"
+              },
+              "name": "Hold (ms)",
+              "schema": {
+                "default_value": 1500
+              },
+              "type": "integer"
+            }
+          ],
+          "template": "{{text}}"
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 19,
+        "special": [
+          "cast-json"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Boot messages"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Messages de démarrage"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "boot_messages": {
+                "_nempty": true
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_boot_messages",
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "json",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "boot_messages",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "intro_settings"
+      },
+      "type": "json"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "cursor_blink_half_period_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "cursor_blink_half_period_ms",
+        "group": "group_boot",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_cursor_blink_half_period_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 5000,
+          "min": 10,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 18,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Cursor blink half period"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Demi-période du clignotement"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "cursor_blink_half_period_ms": {
+                "_gte": 10
+              }
+            },
+            {
+              "cursor_blink_half_period_ms": {
+                "_lte": 5000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_cursor_blink_half_period_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "cursor_blink_half_period_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "dive_digit_index",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "dive_digit_index",
+        "group": "group_texts",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_dive_digit_index",
+        "options": {
+          "max": 30,
+          "min": 0,
+          "step": 1
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 6,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Dive digit index"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Rang du chiffre de plongée"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "_or": [
+                {
+                  "dive_digit_index": {
+                    "_null": true
+                  }
+                },
+                {
+                  "_and": [
+                    {
+                      "dive_digit_index": {
+                        "_gte": 0
+                      }
+                    },
+                    {
+                      "dive_digit_index": {
+                        "_lte": 30
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_dive_digit_index",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": true,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "dive_digit_index",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "group_boot",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "group_boot",
+        "group": null,
+        "hidden": false,
+        "interface": "group-detail",
+        "note": null,
+        "options": {
+          "headerIcon": "keyboard",
+          "start": "closed"
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 16,
+        "special": [
+          "alias",
+          "no-data",
+          "group"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phases 4–5: cursor and boot messages"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Phases 4–5 : curseur et messages de démarrage"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "type": "alias"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "group_dive",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "group_dive",
+        "group": null,
+        "hidden": false,
+        "interface": "group-detail",
+        "note": null,
+        "options": {
+          "headerIcon": "flare",
+          "start": "closed"
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 26,
+        "special": [
+          "alias",
+          "no-data",
+          "group"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phases 8–10: dive and bloom"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Phases 8–10 : plongée et éclosion"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "type": "alias"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "group_name",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "group_name",
+        "group": null,
+        "hidden": false,
+        "interface": "group-detail",
+        "note": null,
+        "options": {
+          "headerIcon": "text_fields",
+          "start": "closed"
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 10,
+        "special": [
+          "alias",
+          "no-data",
+          "group"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 3: name"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Phase 3 : nom"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "type": "alias"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "group_rain",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "group_rain",
+        "group": null,
+        "hidden": false,
+        "interface": "group-detail",
+        "note": null,
+        "options": {
+          "headerIcon": "grain",
+          "start": "closed"
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 7,
+        "special": [
+          "alias",
+          "no-data",
+          "group"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phases 1–2: digital rain"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Phases 1–2 : pluie numérique"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "type": "alias"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "group_texts",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "group_texts",
+        "group": null,
+        "hidden": false,
+        "interface": "group-detail",
+        "note": null,
+        "options": {
+          "headerIcon": "title",
+          "start": "open"
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 3,
+        "special": [
+          "alias",
+          "no-data",
+          "group"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Texts"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Textes"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "type": "alias"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "group_trace",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "group_trace",
+        "group": null,
+        "hidden": false,
+        "interface": "group-detail",
+        "note": null,
+        "options": {
+          "headerIcon": "dialpad",
+          "start": "closed"
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 20,
+        "special": [
+          "alias",
+          "no-data",
+          "group"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phases 6–7: traced number"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Phases 6–7 : numéro tracé"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "type": "alias"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "id",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "id",
+        "group": null,
+        "hidden": true,
+        "interface": "input",
+        "note": null,
+        "options": null,
+        "readonly": true,
+        "required": false,
+        "searchable": true,
+        "sort": 1,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "ID"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "ID"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": "nextval('intro_settings_id_seq'::regclass)",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": true,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": true,
+        "is_unique": true,
+        "max_length": null,
+        "name": "id",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "intro_preview",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "intro_preview",
+        "group": null,
+        "hidden": false,
+        "interface": "intro-preview",
+        "note": "$t:ja_note_intro_settings_intro_preview",
+        "options": null,
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 2,
+        "special": [
+          "alias",
+          "no-data"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Preview"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Aperçu"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "type": "alias"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase10_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase10_duration_ms",
+        "group": "group_dive",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase10_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 30,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 10 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 10"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase10_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase10_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase10_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase10_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase10_terminal_fade_start_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase10_terminal_fade_start_ms",
+        "group": "group_dive",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase10_terminal_fade_start_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 31,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Terminal fades in from"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Apparition du terminal à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase10_terminal_fade_start_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase10_terminal_fade_start_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase10_terminal_fade_start_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase10_terminal_fade_start_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase1_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase1_duration_ms",
+        "group": "group_rain",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase1_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 8,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 1 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 1"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase1_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase1_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase1_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase1_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase2_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase2_duration_ms",
+        "group": "group_rain",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase2_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 9,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 2 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 2"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase2_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase2_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase2_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase2_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase3_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase3_duration_ms",
+        "group": "group_name",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase3_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 11,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 3 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 3"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase3_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase3_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase3_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase3_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase3_letters_in_end_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase3_letters_in_end_ms",
+        "group": "group_name",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase3_letters_in_end_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 14,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Last letter appears at"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Dernière lettre à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase3_letters_in_end_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase3_letters_in_end_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase3_letters_in_end_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase3_letters_in_end_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase3_letters_in_start_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase3_letters_in_start_ms",
+        "group": "group_name",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase3_letters_in_start_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 13,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "First letter appears at"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Première lettre à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase3_letters_in_start_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase3_letters_in_start_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase3_letters_in_start_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase3_letters_in_start_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase3_letters_out_start_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase3_letters_out_start_ms",
+        "group": "group_name",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase3_letters_out_start_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 15,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Letters start dropping out at"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Début de la disparition à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase3_letters_out_start_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase3_letters_out_start_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase3_letters_out_start_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase3_letters_out_start_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase3_trail_fade_end_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase3_trail_fade_end_ms",
+        "group": "group_name",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase3_trail_fade_end_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 12,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Trails faded at"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Traînées effacées à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase3_trail_fade_end_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase3_trail_fade_end_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase3_trail_fade_end_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase3_trail_fade_end_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase4_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase4_duration_ms",
+        "group": "group_boot",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase4_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 17,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 4 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 4"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase4_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase4_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase4_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase4_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase6_cuts",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase6_cuts",
+        "group": "group_trace",
+        "hidden": false,
+        "interface": "list",
+        "note": "$t:ja_note_intro_settings_phase6_cuts",
+        "options": {
+          "fields": [
+            {
+              "field": "offset_ms",
+              "meta": {
+                "field": "offset_ms",
+                "interface": "input",
+                "options": {
+                  "max": 120000,
+                  "min": 0,
+                  "step": 10
+                },
+                "required": true,
+                "translations": [
+                  {
+                    "language": "en-US",
+                    "translation": "Offset (ms)"
+                  },
+                  {
+                    "language": "fr-FR",
+                    "translation": "Décalage (ms)"
+                  }
+                ],
+                "type": "integer",
+                "width": "full"
+              },
+              "name": "Offset (ms)",
+              "type": "integer"
+            }
+          ],
+          "template": "{{offset_ms}} ms"
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 22,
+        "special": [
+          "cast-json"
+        ],
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 6 cuts"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Coupes de la phase 6"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "json",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase6_cuts",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "intro_settings"
+      },
+      "type": "json"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase6_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase6_duration_ms",
+        "group": "group_trace",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase6_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 21,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 6 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 6"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase6_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase6_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase6_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase6_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase6_first_lock_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase6_first_lock_ms",
+        "group": "group_trace",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase6_first_lock_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 23,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "First digit locks at"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Premier chiffre trouvé à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase6_first_lock_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase6_first_lock_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase6_first_lock_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase6_first_lock_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase6_last_lock_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase6_last_lock_ms",
+        "group": "group_trace",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase6_last_lock_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 24,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Last digit locks at"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Dernier chiffre trouvé à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase6_last_lock_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase6_last_lock_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase6_last_lock_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase6_last_lock_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase7_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase7_duration_ms",
+        "group": "group_trace",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase7_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 25,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 7 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 7"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase7_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase7_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase7_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase7_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase8_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase8_duration_ms",
+        "group": "group_dive",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase8_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 27,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 8 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 8"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase8_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase8_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase8_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase8_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase8_peak_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase8_peak_ms",
+        "group": "group_dive",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase8_peak_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 28,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Tunnel peak at"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Pic du tunnel à"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase8_peak_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase8_peak_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase8_peak_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase8_peak_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "phase9_duration_ms",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "phase9_duration_ms",
+        "group": "group_dive",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_phase9_duration_ms",
+        "options": {
+          "iconRight": "timer",
+          "max": 120000,
+          "min": 0,
+          "step": 10
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 29,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Phase 9 duration"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Durée de la phase 9"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "phase9_duration_ms": {
+                "_gte": 0
+              }
+            },
+            {
+              "phase9_duration_ms": {
+                "_lte": 120000
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_phase9_duration_ms",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "integer",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": null,
+        "name": "phase9_duration_ms",
+        "numeric_precision": 32,
+        "numeric_scale": 0,
+        "table": "intro_settings"
+      },
+      "type": "integer"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "title_text",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "title_text",
+        "group": "group_texts",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_title_text",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 4,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Title"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Titre"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": true,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 40,
+        "name": "title_text",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "intro_settings"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "intro_settings",
+      "field": "traced_number",
+      "meta": {
+        "collection": "intro_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "traced_number",
+        "group": "group_texts",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_intro_settings_traced_number",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": false,
+        "searchable": true,
+        "sort": 5,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Traced number"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Numéro tracé"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "_or": [
+                {
+                  "traced_number": {
+                    "_null": true
+                  }
+                },
+                {
+                  "traced_number": {
+                    "_empty": true
+                  }
+                },
+                {
+                  "traced_number": {
+                    "_regex": "^\\+?[0-9]+( [0-9]+)*$"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_traced_number",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": null,
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": true,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 24,
+        "name": "traced_number",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "intro_settings"
+      },
+      "type": "string"
+    }
+  ],
+  "relations": [],
+  "systemFields": []
+}

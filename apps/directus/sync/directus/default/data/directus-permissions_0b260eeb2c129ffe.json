@@ -1,0 +1,138 @@
+{
+  "collection": "directus_permissions",
+  "primaryKey": "id",
+  "records": [
+    {
+      "action": "read",
+      "collection": "profile",
+      "fields": [
+        "*"
+      ],
+      "id": 1,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "legal_sections",
+      "fields": [
+        "*"
+      ],
+      "id": 10,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "directus_files",
+      "fields": [
+        "*"
+      ],
+      "id": 11,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "site_settings",
+      "fields": [
+        "*"
+      ],
+      "id": 2,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "pages",
+      "fields": [
+        "*"
+      ],
+      "id": 3,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "intro_settings",
+      "fields": [
+        "*"
+      ],
+      "id": 4,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "skill_groups",
+      "fields": [
+        "*"
+      ],
+      "id": 5,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "skills",
+      "fields": [
+        "*"
+      ],
+      "id": 6,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "projects",
+      "fields": [
+        "*"
+      ],
+      "id": 7,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "education",
+      "fields": [
+        "*"
+      ],
+      "id": 8,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    },
+    {
+      "action": "read",
+      "collection": "contact_links",
+      "fields": [
+        "*"
+      ],
+      "id": 9,
+      "permissions": null,
+      "policy": "7967e34d-4037-4bca-8cf5-ad6783ac2871",
+      "presets": null,
+      "validation": null
+    }
+  ]
+}

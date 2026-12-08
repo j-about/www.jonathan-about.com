@@ -1,0 +1,40 @@
+{
+  "collection": "directus_flows",
+  "primaryKey": "id",
+  "records": [
+    {
+      "accountability": "all",
+      "color": "#2CB54D",
+      "description": "Asks the website to purge its content cache whenever website content or a file changes.",
+      "folder": null,
+      "icon": "cached",
+      "id": "4d0bc351-77e8-4bd9-9cb5-da3c70e270a0",
+      "name": "Invalidate website cache",
+      "operation": "f2209014-3ee5-4ae4-aaed-cd5ac9d72c6a",
+      "options": {
+        "collections": [
+          "profile",
+          "site_settings",
+          "pages",
+          "intro_settings",
+          "skill_groups",
+          "skills",
+          "projects",
+          "education",
+          "contact_links",
+          "legal_sections",
+          "directus_files"
+        ],
+        "scope": [
+          "items.create",
+          "items.update",
+          "items.delete",
+          "files.upload"
+        ],
+        "type": "action"
+      },
+      "status": "active",
+      "trigger": "event"
+    }
+  ]
+}
