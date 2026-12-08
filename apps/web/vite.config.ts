@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { serverOnlyGuard } from './vite-plugins/server-only.ts';
 
 /**
  * `vite build` builds two environments, the client first:
@@ -12,6 +13,8 @@ import { defineConfig } from 'vite';
  *   dependencies stay external and are installed as production
  *   dependencies; the workspace packages are TypeScript sources and are
  *   bundled.
+ *
+ * The client environment fails on any import of server-only code.
  */
 export default defineConfig({
 	build: {
@@ -53,5 +56,5 @@ export default defineConfig({
 			}
 		},
 	},
-	plugins: [react()],
+	plugins: [react(), serverOnlyGuard()],
 });
