@@ -411,13 +411,14 @@ the `Person` and the `WebSite`. Error pages and preview pages are `noindex`.
 ### Image
 
 `apps/web/Dockerfile` has two stages. The build stage installs pnpm 12.26.0 explicitly (Node.js 26
-no longer bundles Corepack), installs the website's workspace dependencies with the frozen
-lockfile, builds the application and assembles its production dependencies with
-`pnpm deploy --prod`. The runtime stage, from the same `node:26.14.0-slim` image pinned by digest,
-holds `build/` and the production `node_modules` only, runs as the unprivileged `node` user with
-`NODE_ENV=production`, exposes port 3000 and checks `/healthz` with Node's `fetch`. The image
-contains no secret; configuration comes from the environment. In `compose.yaml` the service
-`jonathan-about-web` starts once Directus is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
+no longer bundles Corepack), installs the website's workspace dependencies with the frozen lockfile,
+builds the application and assembles its production dependencies with `pnpm deploy --prod`. The
+runtime stage, from the same `node:26.14.0-slim` image pinned by digest, holds `build/` and the
+production `node_modules` only, without npm and npx (removed from the base image, so that the image
+ships no package manager), runs as the unprivileged `node` user with `NODE_ENV=production`, exposes
+port 3000 and checks `/healthz` with Node's `fetch`. The image contains no secret; configuration
+comes from the environment. In `compose.yaml` the service `jonathan-about-web` starts once Directus
+is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 
 ### Tests
 

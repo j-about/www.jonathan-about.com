@@ -186,6 +186,57 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  web-image:
+    name: Website image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          tags: jonathan-about-web:local
+          load: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+      - name: Vulnerabilities of the application's packages
+        run: >-
+          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock
+          --volume "${RUNNER_TEMP}/trivy-cache:/root/.cache" "${TRIVY_IMAGE}"
+          image --scanners vuln --pkg-types library --severity HIGH,CRITICAL --ignore-unfixed
+          --exit-code 1 --no-progress
+          jonathan-about-web:local
+      - name: Vulnerability report of the whole image
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock
+          --volume "${RUNNER_TEMP}/trivy-cache:/root/.cache" --volume "${RUNNER_TEMP}:/report"
+          "${TRIVY_IMAGE}"
+          image --scanners vuln --format sarif --output /report/trivy-web.sarif --no-progress
+          jonathan-about-web:local
+      - name: Upload the report to code scanning
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-web.sarif
+          category: trivy-web-image
+      - name: Save the image for the next jobs
+        run: docker save jonathan-about-web:local | zstd -T0 -3 -o "${RUNNER_TEMP}/web-image.tar.zst"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-image
+          path: ${{ runner.temp }}/web-image.tar.zst
+          compression-level: 0
+          retention-days: 1
+
   directus-integration:
     name: Directus startup, configuration and seed
     needs: directus-image
@@ -221,6 +272,7 @@ jobs:
       - intro-browser
       - directus-image
       - directus-integration
+      - web-image
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

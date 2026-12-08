@@ -33,6 +33,10 @@ RUN pnpm --filter @jonathan-about/web deploy --prod /out/web
 
 FROM ${NODE_IMAGE}
 
+# The runtime only runs Node.js: npm and npx are removed with their bundled
+# dependencies, so that the image ships no package manager.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 ENV NODE_ENV=production \
 	PORT=3000
 
