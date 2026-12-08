@@ -45,15 +45,22 @@ export const VNotice = defineComponent({
 	name: 'VNotice',
 	props: {
 		type: { type: String as PropType<NoticeType>, default: 'info' },
+		/** Puts the title on its own line, above the content. */
 		multiline: { type: Boolean, default: false },
+		/** Aligns the content with the title, after the icon. */
+		indentContent: { type: Boolean, default: false },
 	},
 	setup(props, { slots }) {
 		return () =>
-			h('div', { class: ['v-notice', props.type] }, [
+			h('div', { class: ['v-notice', props.type, { multiline: props.multiline }] }, [
 				h('div', { class: 'v-notice-title' }, slots.title?.()),
 				slots.default === undefined
 					? null
-					: h('div', { class: 'v-notice-content' }, slots.default()),
+					: h(
+							'div',
+							{ class: ['v-notice-content', { indent: props.indentContent }] },
+							slots.default(),
+						),
 			]);
 	},
 });

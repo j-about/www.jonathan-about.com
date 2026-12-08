@@ -103,7 +103,14 @@ function onInput(event: Event): void {
 		</p>
 
 		<div role="status" class="width-status">
-			<v-notice v-if="tooWide" :id="warningId" type="warning" data-testid="ascii-art-warning">
+			<v-notice
+				v-if="tooWide"
+				:id="warningId"
+				type="warning"
+				multiline
+				indent-content
+				data-testid="ascii-art-warning"
+			>
 				<template #title>
 					{{ messages.tooWideTitle(measures.columns, SMALLEST_VIEWPORT_COLUMNS) }}
 				</template>
@@ -190,6 +197,11 @@ function onInput(event: Event): void {
 
 .width-status:empty {
 	display: none;
+}
+
+/* Puts the title of a multiline notice on its own line, as the Studio does in its own forms. */
+.width-status :deep(.v-notice.multiline .v-notice-title) {
+	inline-size: 100%;
 }
 
 .preview {
