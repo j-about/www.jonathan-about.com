@@ -20,6 +20,8 @@ WORKDIR /workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared ./packages/shared
 COPY packages/fonts ./packages/fonts
+COPY packages/intro ./packages/intro
+COPY packages/sound ./packages/sound
 COPY apps/web ./apps/web
 
 # Lifecycle scripts are skipped: the only one, the root `prepare`, installs Git hooks.

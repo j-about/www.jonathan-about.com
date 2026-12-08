@@ -30,9 +30,12 @@
 		"react-router": "8.5.3"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "4.14.1",
 		"@directus/visual-editing": "2.1.0",
 		"@jonathan-about/fonts": "workspace:*",
+		"@jonathan-about/intro": "workspace:*",
 		"@jonathan-about/shared": "workspace:*",
+		"@jonathan-about/sound": "workspace:*",
 		"@playwright/test": "1.65.2",
 		"@react-router/dev": "8.5.3",
 		"@testing-library/dom": "10.4.2",
