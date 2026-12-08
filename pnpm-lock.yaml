@@ -229,6 +229,36 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
 
+  packages/fonts:
+    devDependencies:
+      '@expo-google-fonts/biz-udgothic':
+        specifier: 0.4.0
+        version: 0.4.0
+      '@expo-google-fonts/courier-prime':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/kosugi-maru':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      '@types/wawoff2':
+        specifier: 1.0.2
+        version: 1.0.2
+      harfbuzzjs:
+        specifier: 1.6.4
+        version: 1.6.4
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
+      wawoff2:
+        specifier: 2.0.1
+        version: 2.0.1
+
   packages/intro:
     dependencies:
       '@jonathan-about/shared':
@@ -398,6 +428,15 @@ packages:
         optional: true
       ws:
         optional: true
+
+  '@expo-google-fonts/biz-udgothic@0.4.0':
+    resolution: {integrity: sha512-4Q5vhxKvCc1ay4p5bVKs8rnSbqIaEqDYbMb/BECadrjCEZLJzhK3i1ZybbRvCXU/IYgwGLtjUYrOAnxIW8Sfpg==}
+
+  '@expo-google-fonts/courier-prime@0.4.1':
+    resolution: {integrity: sha512-92Mb2Qi70yvL4XqA8VzM+Q/uFFxVulZXPU5WNTPeDzo1P1q6/bCTsZzE1BnfhYwcsp+PmrB0Ulq3E6zmZSrI6g==}
+
+  '@expo-google-fonts/kosugi-maru@0.4.1':
+    resolution: {integrity: sha512-9qVOiqDFUaDtOpfyNkrgKzKOmUZSgjEEaPKt2RyeQDb1/WQR6uoJjPILi8Vxw46Se+NfMJvHWB2jzE9Y0BoZ0w==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -570,6 +609,9 @@ packages:
   '@types/serve-static@2.2.0':
     resolution: {integrity: sha512-8mam4H1NHLtu7nmtalF7eyBH14QyOASmcxHhSfEoRyr0nP/YdoesEtU+uSRvMe96TW/HPTtkoKqQLl53N7UXMQ==}
 
+  '@types/wawoff2@1.0.2':
+    resolution: {integrity: sha512-UVq4NxMuBywz5gklafg1HcENrK02trh/q+ifyvO6xktflGXRtf11GYsia3/l5nxg2edFQRlnUT6ivnk898WDiw==}
+
   '@types/ws@8.18.1':
     resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
@@ -707,6 +749,9 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
+  argparse@2.0.1:
+    resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
+
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
     engines: {node: '>=12'}
@@ -797,6 +842,9 @@ packages:
 
   getopts@2.3.0:
     resolution: {integrity: sha512-5eDf9fuSXwxBL6q5HX+dhDj+dslFGWzU5thZ9kNKUkcPtaPdatmUFKwHFrLb/uf/WpA4BHET+AX3Scl56cAjpA==}
+
+  harfbuzzjs@1.6.4:
+    resolution: {integrity: sha512-T/PyfhVt1gGR2Tkf5KJUj1DQFkVBXHw552lS1iLEEDhV1Lukb3eq1pk2ov85kgbT2YUiZtJBTak9w+M7YgzUEQ==}
 
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
@@ -1213,6 +1261,10 @@ packages:
       jsdom:
         optional: true
 
+  wawoff2@2.0.1:
+    resolution: {integrity: sha512-r0CEmvpH63r4T15ebFqeOjGqU4+EgTx4I510NtK35EMciSdcTxCw3Byy3JnBonz7iyIFZ0AbVo0bbFpEVuhCYA==}
+    hasBin: true
+
   why-is-node-running@3.2.1:
     resolution: {integrity: sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==}
     engines: {node: '>=20.11'}
@@ -1357,6 +1409,12 @@ snapshots:
       - supports-color
       - tedious
 
+  '@expo-google-fonts/biz-udgothic@0.4.0': {}
+
+  '@expo-google-fonts/courier-prime@0.4.1': {}
+
+  '@expo-google-fonts/kosugi-maru@0.4.1': {}
+
   '@jridgewell/resolve-uri@3.1.3': {}
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
@@ -1492,6 +1550,10 @@ snapshots:
       '@types/http-errors': 2.0.5
       '@types/node': 26.6.11
 
+  '@types/wawoff2@1.0.2':
+    dependencies:
+      '@types/node': 26.6.11
+
   '@types/ws@8.18.1':
     dependencies:
       '@types/node': 26.6.11
@@ -1567,6 +1629,8 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
+  argparse@2.0.1: {}
+
   assertion-error@2.0.1: {}
 
   chai@6.3.0: {}
@@ -1621,6 +1685,8 @@ snapshots:
   get-package-type@0.1.0: {}
 
   getopts@2.3.0: {}
+
+  harfbuzzjs@1.6.4: {}
 
   hasown@2.0.4:
     dependencies:
@@ -1940,6 +2006,10 @@ snapshots:
       '@types/node': 26.6.11
     transitivePeerDependencies:
       - msw
+
+  wawoff2@2.0.1:
+    dependencies:
+      argparse: 2.0.1
 
   why-is-node-running@3.2.1: {}
 

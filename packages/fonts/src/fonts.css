@@ -1,0 +1,41 @@
+/*
+ * Self-hosted, subset faces of @jonathan-about/fonts. Families, files and
+ * ranges are those of src/index.ts; the package tests keep both in step.
+ *
+ * Terminal: swap, because the fallback (Courier New, or the generic
+ * monospace) has the same advance width, so the swap does not reflow text.
+ * Rain and trace: block, because they draw short-lived intro glyphs that
+ * must not appear in another design; the intro loads them before its first
+ * frame.
+ */
+
+@font-face {
+	font-family: "Courier Prime";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url("../files/terminal-courier-prime-400.woff2") format("woff2");
+	unicode-range:
+		U+0020-007E, U+00A0-0137, U+0139-0148, U+014A-017E, U+0192, U+02C6, U+02DC, U+2011,
+		U+2013-2014, U+2018-201A, U+201C-201E, U+2020-2022, U+2026, U+2030, U+2032-2033, U+2039-203A,
+		U+2044, U+20AC, U+2122, U+2212;
+}
+
+@font-face {
+	font-family: "BIZ UDGothic";
+	font-style: normal;
+	font-weight: 400;
+	font-display: block;
+	src: url("../files/rain-biz-udgothic-400.woff2") format("woff2");
+	unicode-range:
+		U+0022, U+002A-002B, U+002D-002E, U+0030-003A, U+003C-003E, U+007C, U+00A6, U+FF61-FF9F;
+}
+
+@font-face {
+	font-family: "Kosugi Maru";
+	font-style: normal;
+	font-weight: 400;
+	font-display: block;
+	src: url("../files/trace-kosugi-maru-400.woff2") format("woff2");
+	unicode-range: U+0020, U+002B, U+0030-0039;
+}

@@ -1,0 +1,33 @@
+{
+	"name": "@jonathan-about/fonts",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Self-hosted, subset WOFF2 fonts of the terminal, the digital rain and the traced digits, with their licences and typed metadata.",
+	"license": "MIT",
+	"type": "module",
+	"sideEffects": [
+		"*.css"
+	],
+	"exports": {
+		".": "./src/index.ts",
+		"./fonts.css": "./src/fonts.css",
+		"./files/*": "./files/*"
+	},
+	"scripts": {
+		"build": "node scripts/build.ts",
+		"build:check": "node scripts/build.ts --check",
+		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@expo-google-fonts/biz-udgothic": "0.4.0",
+		"@expo-google-fonts/courier-prime": "0.4.1",
+		"@expo-google-fonts/kosugi-maru": "0.4.1",
+		"@types/node": "26.6.11",
+		"@types/wawoff2": "1.0.2",
+		"harfbuzzjs": "1.6.4",
+		"typescript": "catalog:",
+		"vitest": "5.1.2",
+		"wawoff2": "2.0.1"
+	}
+}
