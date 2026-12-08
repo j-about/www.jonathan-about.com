@@ -103,5 +103,4 @@ arrived. This build of the website loads no intro engine, so the gate figures do
 | Container: setup, Firefox and WebKit, desktop and phone     | 389   | all passed | 4.7 min |
 
 The revalidation test (a change saved in Directus, then shown by the website, then restored) took
-about one second in each Chromium project. On a fresh stack Directus was restarted once before the
-tests, because the flows created by its first configuration push run only after a restart.
+about one second in each Chromium project.

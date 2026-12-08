@@ -31,6 +31,31 @@ async function expectNoSecretInLogs(stack: Stack, container: string): Promise<vo
 	}
 }
 
+/** Signs in as the administrator and returns an access token. */
+async function adminToken(stack: Stack, container: string): Promise<string> {
+	const response = await fetch(`${await stack.baseUrl(container)}/auth/login`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ email: 'admin@example.com', password: stack.secrets.adminPassword }),
+	});
+	expect(response.status).toBe(200);
+	return ((await response.json()) as { data: { access_token: string } }).data.access_token;
+}
+
+/** Polls `read` until it returns true or `timeoutMs` has elapsed, and returns its last result. */
+async function eventually(read: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		if (await read()) {
+			return true;
+		}
+		if (Date.now() >= deadline) {
+			return false;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+}
+
 async function readItems(
 	stack: Stack,
 	container: string,
@@ -83,6 +108,20 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 			expect(
 				(await readItems(stack, container, '/users', stack.secrets.siteReaderToken)).status,
 			).toBe(403);
+
+			const token = await adminToken(stack, container);
+			const update = await fetch(`${await stack.baseUrl(container)}/items/profile`, {
+				method: 'PATCH',
+				headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+				body: JSON.stringify({ full_name: (await stack.sql('SELECT full_name FROM profile'))[0] }),
+			});
+			expect(update.status).toBe(200);
+			const flowRuns = `SELECT count(*) FROM directus_activity a JOIN directus_flows f ON f.id::text = a.item
+				WHERE a.collection = 'directus_flows' AND a.action = 'run' AND f.name = 'Invalidate website cache'`;
+			expect(
+				await eventually(async () => (await stack.sql(flowRuns))[0] !== '0', 10_000),
+				'the cache invalidation flow runs on the first content change after a first boot',
+			).toBe(true);
 
 			const settings = await stack.sql(
 				"SELECT preview_base_url, visual_editor_urls->0->>'url' FROM directus_settings",

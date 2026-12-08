@@ -8,14 +8,22 @@
  * 3. `d6s sync push --mode mirror` applies the schema and the configuration
  *    records (policies, permissions, flows, presets, settings, translations),
  *    so that the live configuration matches the repository exactly.
- * 4. The settings that depend on the environment (Preview Base URL) are set.
+ * 4. Directus reloads its flows from the committed configuration.
+ * 5. The settings that depend on the environment (Preview Base URL, Visual
+ *    Editor URL) are set.
  */
 
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { type DirectusClient, type RestClient, schemaDiff, updateSettings } from '@directus/sdk';
+import {
+	customEndpoint,
+	type DirectusClient,
+	type RestClient,
+	schemaDiff,
+	updateSettings,
+} from '@directus/sdk';
 import type { ContentSchema } from '@jonathan-about/shared';
 import type { RuntimeEnvironment } from './environment.ts';
 import { CommandFailedError, DestructiveSchemaChangeError } from './errors.ts';
@@ -128,6 +136,25 @@ function parsePushReport(stdout: string): unknown {
 	}
 }
 
+/**
+ * Makes the running Directus reload its flows from the database.
+ *
+ * Directus reloads its flows whenever flows are updated. The batch import of
+ * `d6s sync push` writes flows and operations inside one transaction, so the
+ * reloads it triggers read the flows as they were before that transaction
+ * committed. Once the push has returned, an update of no flow, which writes
+ * nothing, triggers a reload that reads the committed flows.
+ */
+async function reloadFlows(client: AdminClient): Promise<void> {
+	await client.request(
+		customEndpoint<unknown>({
+			path: '/flows',
+			method: 'PATCH',
+			body: JSON.stringify({ keys: [], data: {} }),
+		}),
+	);
+}
+
 async function fetchSchemaDiff(client: AdminClient, syncRoot: string): Promise<SchemaDiff> {
 	const snapshot = await readSchemaSnapshot(syncRoot);
 	const response: unknown = await client.request(schemaDiff(snapshot, { mode: 'mirror' }));
@@ -181,6 +208,9 @@ export async function applyConfiguration(options: ConfigureOptions): Promise<voi
 	} finally {
 		await rm(workingDirectory, { recursive: true, force: true });
 	}
+
+	await reloadFlows(client);
+	logger.info('Flows reloaded');
 
 	await client.request(
 		updateSettings({

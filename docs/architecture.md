@@ -76,6 +76,11 @@ Every container start runs the same sequence, in `apps/directus/src/runtime/star
      (`d6s sync push --mode mirror`): schema, roles, policies, permissions, flows, operations,
      presets, settings and translations, so that anything changed in the Studio outside the
      versioned files is reverted; every applied change is logged;
+   - makes Directus reload its flows: the push writes flows and operations inside one
+     transaction, and the reloads Directus triggers during that transaction still read the flows
+     from before it, so the runtime sends an update of no flow (`PATCH /flows` with no keys),
+     which writes nothing and reloads the committed flows; without it, a flow created by the
+     push would only run after the next restart;
    - injects the settings that differ between environments: the Preview Base URL,
      `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}`, used by the collections' preview links,
      and the Visual Editor URL, the same entry point for the home page (see
