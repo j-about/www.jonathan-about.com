@@ -1,0 +1,19 @@
+# Both images build with the repository root as context.
+**/node_modules
+**/dist
+**/build
+**/.react-router
+**/coverage
+**/playwright-report
+**/test-results
+**/.lighthouseci
+**/*.tsbuildinfo
+.git
+.github
+.claude
+**/.env
+**/.env.*
+!**/.env.example
+docs
+*.md
+!apps/**/*.md
