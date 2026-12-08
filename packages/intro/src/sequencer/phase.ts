@@ -1,6 +1,6 @@
 /**
  * Phase lookup for the frame loop. `positionAt` from the shared timeline
- * returns a new object on every call; this lookup returns a number, so a
+ * allocates an object on every call; this lookup returns a number, so a
  * frame can ask for its phase without allocating.
  */
 import type { IntroPhaseId, IntroTimeline } from '@jonathan-about/shared/intro';

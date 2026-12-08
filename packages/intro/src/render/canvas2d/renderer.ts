@@ -4,7 +4,7 @@
  * Glyphs are copied from sprite sheets rasterised once per size, with their
  * glow baked in: one sheet per rain brightness band, one per terminal text
  * size and two for the trace digits (cycling and locked). Phase 8 is a
- * cross-fade from the close-up to a soft glow instead of the dive, and the
+ * cross-fade from the close-up to a soft glow in place of the dive, and the
  * phase 10 light is drawn from prerendered gradients.
  */
 import { rainFont, terminalFont, traceFont } from '@jonathan-about/fonts';
@@ -175,7 +175,7 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 		return null;
 	}
 
-	/** Sets the text sizes of a new layout; the sheets are rebuilt by the next `resize`. */
+	/** Sets the text sizes of a layout; the sheets are rebuilt by the next `resize`. */
 	setTextSizes(sizes: TextSizes): void {
 		this.#rainEm = sizes.rainEm;
 		this.#titleEm = sizes.titleEm;

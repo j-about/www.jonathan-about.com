@@ -6,11 +6,11 @@
  * - `fps`: shows the frame-rate overlay;
  * - `seed=<integer>`: seed of the random choices (the fixture seed by default);
  * - `autostart=0`: waits for the Connect button or `introHarness.start()`;
- * - `clock=manual`: the intro reads `introHarness.setTime` instead of the page clock;
+ * - `clock=manual`: the intro reads the time set by `introHarness.setTime`, not the page clock;
  * - `capture`: hides the page underneath and keeps the WebGL drawing buffer, for pixel reads;
  * - `webgl=0`: makes every WebGL context request fail, as on a browser without WebGL;
  * - `perf`: records the duration of every frame;
- * - `sound=real`: plays the Web Audio sound engine (after Connect) instead of logging cues.
+ * - `sound=real`: plays the cues with the Web Audio sound engine (after Connect); the cue log stays empty.
  *
  * `window.introHarness` exposes the state and controls the end-to-end tests use.
  */

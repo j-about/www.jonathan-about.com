@@ -5,7 +5,7 @@
  * Time is wall time from the start: the frame at time `t` is a pure function
  * of the plan and `t`, so a late or dropped frame never shifts the sequence.
  * While the tab is hidden nothing is drawn, but the timeline keeps running;
- * sound cues that fell due meanwhile are dropped instead of played late.
+ * sound cues that fell due meanwhile are dropped rather than played late.
  *
  * The animated version draws with WebGL, or with Canvas 2D when WebGL is not
  * available or its context is lost. The still version for reduced motion is

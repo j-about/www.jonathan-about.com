@@ -133,7 +133,7 @@ void main() {
 
 	/* Vertical phosphor stripes of the ring, extruded along the tube. */
 	float lane = ellipse.x / radius * STRIPES;
-	/* Stripes narrower than a pixel blend to their mean (5/16) instead of aliasing. */
+	/* Stripes narrower than a pixel blend to their mean (5/16), which avoids aliasing. */
 	float resolved = clamp(1.5 - fwidth(lane) * 2.0, 0.0, 1.0);
 	float stripe = mix(0.3125, pow(0.5 + 0.5 * cos(lane * TAU), 3.0), resolved);
 	float lanePhase = fract(sin(floor(lane) * 12.9898) * 43758.5453) * TAU;

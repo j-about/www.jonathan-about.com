@@ -11,7 +11,7 @@
  *
  * The glyph of a cell is a pure function of (seed, column, row, epoch): each
  * cell changes glyph with its own period, most of them slowly, a few fast,
- * and a head draws a new glyph at every step.
+ * and a head draws another glyph at every step.
  */
 import type { IntroTimeline } from '@jonathan-about/shared/intro';
 import type { RainLayout } from '../layout.ts';
@@ -214,7 +214,7 @@ export function trailGlyph(seed: number, column: number, row: number, timeMs: nu
 	return rainGlyphFromHash(hash32(seed, column, row, epoch, SALT_GLYPH));
 }
 
-/** Glyph of a head: a new one at every step. */
+/** Glyph of a head: a different one at every step. */
 export function headGlyph(seed: number, column: number, row: number): number {
 	return rainGlyphFromHash(hash32(seed, column, row, SALT_HEAD));
 }

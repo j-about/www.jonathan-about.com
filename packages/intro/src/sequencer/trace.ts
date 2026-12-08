@@ -31,8 +31,8 @@ export const TRACE_END_DIGIT_HEIGHT = 0.4;
 /**
  * Narrowest width-to-height ratio of the frame the end digit height refers
  * to: on taller screens (phones in portrait) it is measured against
- * `width / FRAME_MIN_ASPECT` instead of the height, so that the last shots
- * still show several digits side by side.
+ * `width / FRAME_MIN_ASPECT`, which is smaller than the height, so that the
+ * last shots still show several digits side by side.
  */
 const FRAME_MIN_ASPECT = 4 / 3;
 /** Share of the phase 6 zoom spent as a continuous push-in; the rest jumps at the cuts. */
