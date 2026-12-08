@@ -20,7 +20,14 @@ import { createSoundEngine, type SoundEngine } from '@jonathan-about/sound';
 import { createIntroEngine, type IntroEngine } from '../src/engine.ts';
 import { SEED_CONTENT, SEED_FIXTURE_SEED } from '../src/fixtures/seed-content.ts';
 import type { IntroRenderer } from '../src/types.ts';
-import type { CaptureResult, FrameRecord, IntroHarness, PhaseChange, SoundCall } from './api.ts';
+import type {
+	CaptureResult,
+	FrameRecord,
+	IntroHarness,
+	PhaseChange,
+	SoundCall,
+	StartTimes,
+} from './api.ts';
 import { areaGrid, areaMeans, pixelLuminance } from './luminance.ts';
 
 /** Most frames `perf` records, a little more than 60 fps over the longest intro. */
@@ -112,6 +119,7 @@ let engine: IntroEngine | null = null;
 const harness: IntroHarness = {
 	started: false,
 	ready: false,
+	startTimes: null,
 	completed: false,
 	get renderer(): IntroRenderer | null {
 		return engine?.renderer ?? null;
@@ -122,6 +130,7 @@ const harness: IntroHarness = {
 		engine?.destroy();
 		harness.completed = false;
 		harness.ready = false;
+		harness.startTimes = null;
 		phases.length = 0;
 		sound.length = 0;
 		frameCount = 0;
@@ -171,9 +180,14 @@ const harness: IntroHarness = {
 					}
 				: {},
 		);
+		const startTimes: StartTimes = { creating: startedAt, created: performance.now(), ready: NaN };
+		harness.startTimes = startTimes;
 		harness.started = true;
 		document.body.classList.add('running');
 		await engine.ready;
+		if (harness.startTimes === startTimes) {
+			harness.startTimes = { ...startTimes, ready: performance.now() };
+		}
 		harness.ready = true;
 	},
 	skip(): void {
