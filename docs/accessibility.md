@@ -1,0 +1,139 @@
+# Accessibility
+
+The website targets WCAG 2.2 level AA. This page lists how the website meets it, what the automated
+tests check, and the manual checks with screen readers that the automated tests cannot replace.
+
+## Design
+
+- **Structure.** Every page has `lang="en"`, one `<h1>`, headings in order, and the landmarks
+  `main` (prompt line, output, menu), `nav` (the menu) and `contentinfo` (the console: command line
+  and status bar). The first focusable element is the skip link to the main area.
+- **Colour.** Text is phosphor green `#79fdad` on black (16.5:1); secondary text and disabled
+  controls are `#3eb15d` (7.7:1); a focused or hovered control is black on `#79fdad` (16.5:1), the
+  current page of the menu black on `#3eb15d` (7.7:1). Focus also has a 2 px `#b2f7d9` outline.
+  Meaning never relies on colour alone: the current page has `aria-current="page"`, disabled
+  buttons `aria-disabled`.
+- **Screens.** The blocks of the screens not shown are visually hidden but stay in the
+  accessibility tree, so a screen reader reads the whole page in order. Moving focus to a link or
+  button of another screen (Tab, a screen reader's focus) shows that screen. Screen changes are
+  announced ("Screen 2 of 5") in a polite live region; the status bar's previous and next buttons
+  keep focus at the first and last screen (`aria-disabled`, not `disabled`).
+- **Page changes.** Page changes in the browser announce the new title in the same live region.
+  Focus moves to the main area, unless it is already in it (a menu link, which stays focused) or in
+  the command line. The new page is in the document at once; the typing animation only reveals it.
+- **Command line.** The field is labelled by `ui_command_placeholder`; completions are listed as
+  buttons in a polite live region and the commands' output is a `log`. Every command is also a link
+  or button (menu, status bar, suggestions), so typing is never required.
+- **Gate.** The gate is a region named after the site, its connect button has focus, and
+  `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
+  last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`)
+  while the gate shows, so focus cannot reach it.
+- **Motion and sound.** With `prefers-reduced-motion: reduce`, page changes show at once, the gate's
+  cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven
+  times (under five seconds). Nothing plays before the first click or key press; the hum then
+  plays until the sound toggle, present on the gate and on every page, turns it off.
+- **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels. When a block
+  cannot fit on a screen (200 % zoom and more on small windows, user text spacing), the page stops
+  splitting and scrolls vertically, so content is never clipped.
+- **Targets.** Buttons and list links are at least 24 px high, 44 px on touch screens; the command
+  field's text is at least 16 px.
+- **Consent banner.** Cookiebot's banner (shown only when tracking IDs are configured) keeps its own
+  markup and keyboard behaviour; the stylesheet only restyles it.
+
+## Automated checks
+
+- **axe-core** (`@axe-core/playwright`, `e2e/accessibility.spec.ts`): WCAG 2.0, 2.1 and 2.2 A and
+  AA rules and axe's best practices on every page, the 404 page, a second screen, the command
+  transcript and the gate, in Chromium, Firefox and WebKit on desktop and phone; the 503 page at
+  1280x800 and 390x844 (`e2e/stack/directus-down.spec.ts`). No violation is allowed.
+- **Keyboard** (`e2e/terminal.spec.ts`, `e2e/gate.spec.ts`, `e2e/screens.spec.ts`,
+  `e2e/command-line.spec.ts`, `e2e/sound.spec.ts`): Tab order (skip link, output, menu, command line,
+  status bar), the skip link, the menu, the status bar buttons with Enter and Space, screens with
+  Page Up, Page Down and the arrows, focus showing another screen, the command line (Tab
+  completion, history), the sound toggle, and the gate (Tab, Enter, Escape, Space).
+- **Layout**: every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 %
+  zoom, and with WCAG text spacing, without clipped blocks.
+
+## Manual checklist
+
+Run before a release that changes the interface, with the seed content or production content, on:
+
+- NVDA (latest) with Firefox and with Chrome, on Windows;
+- VoiceOver with Safari on macOS;
+- VoiceOver with Safari on iOS.
+
+Record the date, versions and any failure in the pull request.
+
+### Gate (new browser session)
+
+- [ ] On load, the reader announces the connect button `Click to connect` (or the label in
+      `ui_gate_connect`), inside a region named after the site.
+- [ ] Tab reaches `Skip intro`, then the sound toggle, announced as a toggle button, pressed.
+- [ ] Space on the sound toggle announces it not pressed; Enter on `Skip intro`, or Escape anywhere,
+      removes the gate; the page title is announced and the reading position is at the main area.
+- [ ] Enter on connect plays the intro, with `Skip intro` still reachable, or removes the gate at
+      once when the website loads no intro engine; at the end the page title is announced.
+- [ ] Reloading the page or opening another page of the site in the same session shows no gate.
+- [ ] iOS: the gate's controls are reachable by swiping and activated by double tap.
+
+### Page
+
+- [ ] The first Tab (or the first item read) is the skip link; activating it moves to the main
+      area.
+- [ ] Reading the page from the top (NVDA browse mode, VoiceOver read all) reads the prompt line,
+      then the whole output in order, including the parts on other screens, then the menu, the
+      command line and the status bar.
+- [ ] The heading list (NVDA `Insert+F7`, VoiceOver rotor) has one level 1 heading and the section
+      headings; the landmark list has main, navigation and content information.
+- [ ] Moving by link or button (NVDA `K` and `B`, the rotor) to an item of another screen shows that
+      screen on the display.
+- [ ] VoiceOver on iOS: swiping onto text of another screen reads it; note whether the display
+      follows (only focusable items change the screen).
+
+### Screens and status bar
+
+- [ ] On a page with several screens, `next` announces `Screen 2 of n`; on the last screen `next`
+      is announced as dimmed or unavailable and does nothing; `previous` likewise on the first.
+- [ ] With NVDA in focus mode, or VoiceOver with focus outside the command line, Page Down and Page
+      Up change screens and announce them.
+- [ ] The sound toggle announces its state, and the state changes on Space or Enter.
+
+### Page changes
+
+- [ ] Activating a menu link announces the new page title; focus stays on the menu link, marked as
+      current page.
+- [ ] Activating `legal` in the status bar announces the new title and moves the reading position
+      to the main area.
+
+### Command line
+
+- [ ] The field is announced as an edit field named `type a command, or help` (or the label in
+      `ui_command_placeholder`).
+- [ ] Typing `help` and Enter: the output is announced (log) and the field keeps focus, empty.
+- [ ] Typing `c` and Tab: the candidates are announced; each is a button that completes the
+      command.
+- [ ] Typing `hepl` and Enter: `hepl: command not found`, `Did you mean:` and a `help` button are
+      announced and reachable.
+- [ ] Up and Down recall the previous commands.
+- [ ] iOS: the on-screen keyboard shows a Go key; the page does not zoom into the field.
+
+### Consent (with tracking IDs configured)
+
+- [ ] The Cookiebot banner is announced, reachable with the keyboard and the reader, and every
+      choice can be made without a mouse.
+- [ ] `cookie settings` in the status bar reopens the banner, with focus in it.
+- [ ] The privacy policy's Cookies section points to the banner's Details tab, which lists the
+      cookies.
+
+### Error pages
+
+- [ ] An unknown path reads `<path>: command not found`, then the suggestions as links.
+- [ ] With Directus stopped and an empty cache, the 503 page reads its heading and the terminal.
+
+### Display settings
+
+- [ ] Browser zoom at 200 % and 400 %: nothing is clipped, no horizontal scrolling at 320 CSS
+      pixels; the page scrolls when a block does not fit.
+- [ ] Windows high contrast (forced colours): text, focus and buttons stay visible.
+- [ ] Reduced motion (operating system setting): page changes are instant, the gate's cursor does
+      not blink.

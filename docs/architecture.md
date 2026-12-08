@@ -414,12 +414,37 @@ contains no secret; configuration comes from the environment. In `compose.yaml` 
 ### Tests
 
 - `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
-  CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation) and the
-  component tests of the page outputs (Vitest, happy-dom).
+  CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation, commands and
+  completion, screens, page change, intro content, intro host with a fake engine, gate) and the
+  component tests of the page outputs and the terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
-  the containers with `docker compose` (project `E2E_COMPOSE_PROJECT` when it is not the default).
-  The `stack` project runs last: it stops Directus and restarts the website to test stale content
-  and the 503 page, then starts Directus again. `CHROMIUM_EXECUTABLE_PATH` selects a Chromium
-  binary; other browsers are added as entries of `BROWSERS` in `apps/web/playwright.config.ts`.
+  the containers with `docker compose` (project `E2E_COMPOSE_PROJECT` when it is not the default,
+  files `E2E_COMPOSE_FILE` when they are not `compose.yaml` alone). The tests start with the
+  session cookie that marks the intro as seen, except those of the gate, and fail on any uncaught
+  error of a page (`e2e/support/fixtures.ts`).
+- Browser matrix (`apps/web/playwright.config.ts`): Chromium, Firefox and WebKit, each on a 1280x800
+  desktop and on a phone (Pixel 7 for Chromium and Firefox, iPhone 15 for WebKit; Firefox has no
+  mobile mode, so its phone project has the Pixel 7's viewport, scale and touch screen only). Every
+  functional test runs in all six projects. `E2E_BROWSERS` limits the browser projects to those
+  installed, and `CHROMIUM_EXECUTABLE_PATH` selects a Chromium binary.
+  `pnpm --filter @jonathan-about/web test:e2e:container` (`e2e/container.sh`) runs the four Firefox
+  and WebKit projects in `mcr.microsoft.com/playwright:v1.65.2-noble` (pinned by digest), on the
+  host's network against the same stack, with PulseAudio on a null sink so that Firefox can start
+  an audio context.
+- The functional tests cover the pages and HTTP answers, preview and revalidation, the gate (once
+  per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript), the page
+  change (at most 400 ms, completed by a click or a key, none with reduced motion), screens (every
+  page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 % zoom, with no
+  clipped block and no scrolling inside a screen; `?page`; keys; focus; fragments; resizing; text
+  spacing), the command line, sound (no audio context before an interaction, one context across
+  pages, suspended while hidden, the stored preference), consent with fake IDs set through the
+  Directus API and both services stubbed with Playwright routing, keyboard use, and axe-core (WCAG
+  2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page, the gate and the
+  transcript. The accessibility design and the manual checks with screen readers are in
+  [`accessibility.md`](./accessibility.md).
+- `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
+  page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
+- The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
+  stale content and the 503 page (with axe at 1280x800 and 390x844), then starts Directus again.

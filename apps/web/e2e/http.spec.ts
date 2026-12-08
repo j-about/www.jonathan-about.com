@@ -1,4 +1,5 @@
-import { type APIRequestContext, type APIResponse, expect, test } from '@playwright/test';
+import type { APIRequestContext, APIResponse } from '@playwright/test';
+import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
 import { stackEnvironment } from './support/stack.ts';
 

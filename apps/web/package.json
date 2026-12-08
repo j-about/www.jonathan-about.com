@@ -15,7 +15,8 @@
 		"typegen": "react-router typegen",
 		"typecheck": "react-router typegen && tsc -p tsconfig.json",
 		"test": "vitest run",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"test:e2e:container": "e2e/container.sh"
 	},
 	"dependencies": {
 		"@directus/sdk": "27.2.0",

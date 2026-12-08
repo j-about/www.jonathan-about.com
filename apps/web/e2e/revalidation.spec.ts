@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { adminAuthorization, readProfileField, updateProfileField } from './support/directus.ts';
+import { expect, test } from './support/fixtures.ts';
 
 /** Time a content change may take to reach the website. */
 const PROPAGATION_TIMEOUT_MS = 10_000;

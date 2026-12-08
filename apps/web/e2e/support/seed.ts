@@ -42,6 +42,24 @@ function optionalText(parent: JsonObject, key: string, path: string): string | n
 	return text(parent, key, path);
 }
 
+/** Labels of the interface (`ui_*` fields of `site_settings`). */
+export interface SeedLabels {
+	readonly notFound: string;
+	readonly suggestions: string;
+	readonly previous: string;
+	readonly next: string;
+	readonly legal: string;
+	readonly sound: string;
+	readonly replay: string;
+	readonly cookieSettings: string;
+	readonly skipLink: string;
+	readonly gateConnect: string;
+	readonly skipIntro: string;
+	readonly commandPlaceholder: string;
+	/** Commands listed by `help`, in order. */
+	readonly helpCommands: readonly string[];
+}
+
 export interface SeedPage {
 	readonly route: string;
 	readonly command: string;
@@ -85,7 +103,7 @@ export interface SeedContent {
 	readonly expertise: readonly string[];
 	readonly siteName: string;
 	readonly xCreator: string;
-	readonly labels: { readonly notFound: string; readonly previous: string; readonly legal: string };
+	readonly labels: SeedLabels;
 	readonly pages: readonly SeedPage[];
 	readonly skillGroups: readonly SeedSkillGroup[];
 	readonly projects: readonly SeedProject[];
@@ -114,8 +132,21 @@ function readSeed(): SeedContent {
 		xCreator: text(settings, 'x_creator', 'site_settings'),
 		labels: {
 			notFound: text(settings, 'ui_not_found', 'site_settings'),
+			suggestions: text(settings, 'ui_suggestions', 'site_settings'),
 			previous: text(settings, 'ui_previous', 'site_settings'),
+			next: text(settings, 'ui_next', 'site_settings'),
 			legal: text(settings, 'ui_legal', 'site_settings'),
+			sound: text(settings, 'ui_sound', 'site_settings'),
+			replay: text(settings, 'ui_replay', 'site_settings'),
+			cookieSettings: text(settings, 'ui_cookie_settings', 'site_settings'),
+			skipLink: text(settings, 'ui_skip_link', 'site_settings'),
+			gateConnect: text(settings, 'ui_gate_connect', 'site_settings'),
+			skipIntro: text(settings, 'ui_skip_intro', 'site_settings'),
+			commandPlaceholder: text(settings, 'ui_command_placeholder', 'site_settings'),
+			helpCommands: list(settings.ui_command_help, 'site_settings.ui_command_help').map(
+				(entry, index) =>
+					text(object(entry, `ui_command_help[${index}]`), 'command', `ui_command_help[${index}]`),
+			),
 		},
 		pages: items('pages').map((page) => ({
 			route: text(page, 'route', 'pages'),

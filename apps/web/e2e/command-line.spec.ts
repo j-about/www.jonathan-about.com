@@ -1,0 +1,192 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './support/fixtures.ts';
+import { SEED } from './support/seed.ts';
+import {
+	commandInput,
+	output,
+	PROMPT,
+	pagePrompt,
+	runCommand,
+	statusBar,
+	waitForTerminal,
+} from './support/terminal.ts';
+
+function transcript(page: Page): Locator {
+	return page.getByRole('log');
+}
+
+function firstProject(): (typeof SEED.projects)[number] {
+	const project = SEED.projects[0];
+	if (project === undefined) {
+		throw new Error('the seed has no project');
+	}
+	return project;
+}
+
+test.describe('command line', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.goto('/');
+		await waitForTerminal(page);
+	});
+
+	test('sits at the bottom of the window, labelled by its placeholder', async ({ page }) => {
+		const input = commandInput(page);
+		await expect(input).toHaveAttribute('placeholder', SEED.labels.commandPlaceholder);
+		const viewport = page.viewportSize();
+		const bar = await page.locator('footer.console').boundingBox();
+		expect(viewport).not.toBeNull();
+		expect(bar).not.toBeNull();
+		if (viewport !== null && bar !== null) {
+			expect(Math.abs(bar.y + bar.height - viewport.height)).toBeLessThanOrEqual(1);
+		}
+	});
+
+	test('help prints every command with its description', async ({ page }) => {
+		await runCommand(page, 'help');
+		const log = transcript(page);
+		await expect(log.locator('.prompt')).toHaveText(`${PROMPT} help`);
+		await expect(log.locator('.help-command')).toHaveText([...SEED.labels.helpCommands]);
+		await expect(log.locator('.help-command').last()).toBeVisible();
+		await expect(commandInput(page)).toBeFocused();
+		await expect(commandInput(page)).toHaveValue('');
+	});
+
+	test('an unknown command answers command not found with suggestions', async ({ page }) => {
+		await runCommand(page, 'hepl');
+		const log = transcript(page);
+		await expect(log).toContainText(`hepl: ${SEED.labels.notFound}`);
+		await expect(log).toContainText(SEED.labels.suggestions);
+		await expect(log.getByRole('button', { name: 'help' })).toBeVisible();
+		await log.getByRole('button', { name: 'help' }).click();
+		await expect(log.locator('.help-command').last()).toBeVisible();
+	});
+
+	test('Tab completes commands and their arguments', async ({ page }) => {
+		const input = commandInput(page);
+		await input.fill('wh');
+		await input.press('Tab');
+		await expect(input).toHaveValue('whoami');
+		await input.fill('cd sk');
+		await input.press('Tab');
+		await expect(input).toHaveValue('cd skills');
+		await input.press('Enter');
+		await expect(page).toHaveURL('/skills');
+		await expect(pagePrompt(page)).toHaveText(`${PROMPT} cd skills`);
+		await expect(input).toBeFocused();
+	});
+
+	test('Tab lists the candidates when several match', async ({ page }) => {
+		const input = commandInput(page);
+		await input.fill('c');
+		await input.press('Tab');
+		const completions = page.locator('.completions');
+		await expect(completions.getByRole('button', { name: 'cd' })).toBeVisible();
+		await expect(completions.getByRole('button', { name: 'cat' })).toBeVisible();
+		await expect(completions.getByRole('button', { name: 'clear' })).toBeVisible();
+		await expect(completions.getByRole('button', { name: 'contact' })).toBeVisible();
+	});
+
+	test('Tab on an empty command line moves focus as usual', async ({ page }) => {
+		const input = commandInput(page);
+		await input.focus();
+		await input.press('Tab');
+		await expect(input).not.toBeFocused();
+	});
+
+	test('the arrows browse the history', async ({ page }) => {
+		const input = commandInput(page);
+		await runCommand(page, 'help');
+		await runCommand(page, 'ls');
+		await input.press('ArrowUp');
+		await expect(input).toHaveValue('ls');
+		await input.press('ArrowUp');
+		await expect(input).toHaveValue('help');
+		await input.press('ArrowDown');
+		await expect(input).toHaveValue('ls');
+		await input.press('ArrowDown');
+		await expect(input).toHaveValue('');
+	});
+
+	test('ls lists the pages as links', async ({ page }) => {
+		await runCommand(page, 'ls');
+		const log = transcript(page);
+		for (const entry of SEED.pages.filter((candidate) => candidate.showInMenu)) {
+			await expect(log.getByRole('link', { name: entry.command, exact: true })).toHaveAttribute(
+				'href',
+				entry.route,
+			);
+		}
+		const education = log.getByRole('link', { name: 'education', exact: true });
+		await education.focus();
+		await expect(education).toBeInViewport();
+		await education.press('Enter');
+		await expect(page).toHaveURL('/education');
+	});
+
+	test('cd, cat, whoami, contact and legal open pages', async ({ page }) => {
+		const project = firstProject();
+		await runCommand(page, `cat ${project.slug}`);
+		await expect(page).toHaveURL(`/projects/${project.slug}`);
+		await runCommand(page, 'cd ..');
+		await expect(page).toHaveURL('/projects');
+		await runCommand(page, 'contact');
+		await expect(page).toHaveURL('/contact');
+		await runCommand(page, 'legal');
+		await expect(page).toHaveURL('/legal');
+		await runCommand(page, 'cd ~');
+		await expect(page).toHaveURL('/');
+		await runCommand(page, 'cd education');
+		await expect(page).toHaveURL('/education');
+		await runCommand(page, 'whoami');
+		await expect(page).toHaveURL('/');
+	});
+
+	test('cat without a project lists the projects', async ({ page }) => {
+		await runCommand(page, 'cat');
+		for (const project of SEED.projects) {
+			await expect(
+				transcript(page).getByRole('link', { name: `cat ${project.slug}` }),
+			).toHaveAttribute('href', `/projects/${project.slug}`);
+		}
+	});
+
+	test('clear empties the screen until the next page', async ({ page }) => {
+		await runCommand(page, 'help');
+		await runCommand(page, 'clear');
+		await expect(pagePrompt(page)).toHaveText(PROMPT);
+		await expect(output(page)).toBeEmpty();
+		await runCommand(page, 'cd skills');
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	});
+
+	test('sound turns the sound off and on', async ({ page }) => {
+		const toggle = statusBar(page).getByRole('button', { name: SEED.labels.sound });
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+		await runCommand(page, 'sound off');
+		await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+		await runCommand(page, 'sound');
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	});
+
+	test('replay says so when no intro is available', async ({ page }) => {
+		await runCommand(page, 'replay');
+		await expect(transcript(page)).toContainText('replay: the intro is not available');
+	});
+
+	test('controls are large enough to touch', async ({ page }) => {
+		const coarse = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches);
+		const minimum = coarse ? 44 : 24;
+		const controls = [
+			commandInput(page),
+			...(await page.getByRole('navigation').getByRole('link').all()),
+			...(await statusBar(page).getByRole('button').all()),
+			...(await statusBar(page).getByRole('link').all()),
+		];
+		for (const control of controls) {
+			const box = await control.boundingBox();
+			const name = (await control.getAttribute('aria-label')) ?? (await control.textContent());
+			expect(box?.height ?? 0, `height of ${name}`).toBeGreaterThanOrEqual(minimum);
+			expect(box?.width ?? 0, `width of ${name}`).toBeGreaterThanOrEqual(minimum);
+		}
+	});
+});

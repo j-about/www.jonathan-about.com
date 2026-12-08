@@ -4,12 +4,15 @@
  * The tests read the stack's environment file, by default the git-ignored
  * `.env` at the repository root that `compose.yaml` reads, or the file named by
  * `E2E_ENV_FILE`. `E2E_COMPOSE_PROJECT` names the Compose project when it is
- * not the default one. The website and Directus are reached on the host ports
- * of that file (`WEB_PORT`, `DIRECTUS_PORT`).
+ * not the default one, and `E2E_COMPOSE_FILE` lists the Compose files when
+ * they are not `compose.yaml` alone (separated like Compose's own
+ * `COMPOSE_FILE`, by `:` on Linux and macOS). The website and Directus are
+ * reached on the host ports of that file (`WEB_PORT`, `DIRECTUS_PORT`).
  */
 
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -18,6 +21,14 @@ const execFileAsync = promisify(execFile);
 export const REPOSITORY_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
 const COMPOSE_FILE = `${REPOSITORY_ROOT}compose.yaml`;
+
+function composeFiles(): readonly string[] {
+	const files = process.env.E2E_COMPOSE_FILE;
+	if (files === undefined || files === '') {
+		return [COMPOSE_FILE];
+	}
+	return files.split(delimiter).filter((file) => file !== '');
+}
 
 export const WEB_SERVICE = 'jonathan-about-web';
 export const DIRECTUS_SERVICE = 'jonathan-about-directus';
@@ -84,8 +95,7 @@ export async function compose(...args: string[]): Promise<string> {
 		'docker',
 		[
 			'compose',
-			'--file',
-			COMPOSE_FILE,
+			...composeFiles().flatMap((file) => ['--file', file]),
 			'--env-file',
 			environmentFile(),
 			...(project === undefined ? [] : ['--project-name', project]),

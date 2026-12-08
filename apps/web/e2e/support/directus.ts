@@ -50,6 +50,45 @@ export async function readProfileField(
 	return value;
 }
 
+/** Nullable text fields of the `site_settings` singleton, as Directus stores them. */
+export type SiteSettingsPatch = Readonly<Record<string, string | null>>;
+
+/** Reads nullable text fields of the `site_settings` singleton. */
+export async function readSiteSettings(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	fields: readonly string[],
+): Promise<SiteSettingsPatch> {
+	const response = await request.get(
+		`${stackEnvironment().directusUrl}/items/site_settings?fields=${fields.join(',')}`,
+		{ headers: authorization },
+	);
+	expect(response.status()).toBe(200);
+	const data = dataOf(await response.json());
+	return Object.fromEntries(
+		fields.map((field) => {
+			const value = data[field];
+			if (value !== null && typeof value !== 'string') {
+				throw new Error(`site_settings.${field} is not a nullable string`);
+			}
+			return [field, value];
+		}),
+	);
+}
+
+/** Updates fields of the `site_settings` singleton, which triggers the cache invalidation flow. */
+export async function updateSiteSettings(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	patch: SiteSettingsPatch,
+): Promise<void> {
+	const response = await request.patch(`${stackEnvironment().directusUrl}/items/site_settings`, {
+		headers: authorization,
+		data: patch,
+	});
+	expect(response.status()).toBe(200);
+}
+
 /** Updates one text field of the `profile` singleton, which triggers the cache invalidation flow. */
 export async function updateProfileField(
 	request: APIRequestContext,

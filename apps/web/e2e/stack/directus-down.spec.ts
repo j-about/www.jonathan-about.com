@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expectNoAxeViolations } from '../support/axe.ts';
+import { expect, test } from '../support/fixtures.ts';
 import { SEED } from '../support/seed.ts';
 import { restartWebsite, stackEnvironment, startDirectus, stopDirectus } from '../support/stack.ts';
 
@@ -57,6 +58,9 @@ test('an empty cache while Directus is down answers the 503 page', async ({ page
 		() => getComputedStyle(document.documentElement).backgroundColor,
 	);
 	expect(background).toBe('rgb(0, 0, 0)');
+	await expectNoAxeViolations(page, 'the 503 page');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expectNoAxeViolations(page, 'the 503 page at 390x844');
 });
 
 test('the website serves content again once Directus is back', async ({ request }) => {
