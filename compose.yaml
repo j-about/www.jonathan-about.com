@@ -1,0 +1,64 @@
+# Local stack mirroring production: the same images and the same PostgreSQL
+# major version. `scripts/stack.sh` generates the git-ignored `.env` it reads.
+name: jonathan-about
+
+services:
+  jonathan-about-db:
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?DB_DATABASE is not set}
+      POSTGRES_USER: ${DB_USER:?DB_USER is not set}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready --username "$${POSTGRES_USER}" --dbname "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  jonathan-about-directus:
+    build:
+      context: .
+      dockerfile: apps/directus/Dockerfile
+    image: jonathan-about-directus:local
+    depends_on:
+      jonathan-about-db:
+        condition: service_healthy
+    environment:
+      SECRET: ${SECRET:?SECRET is not set}
+      PUBLIC_URL: http://localhost:${DIRECTUS_PORT:-8055}
+      DB_CLIENT: pg
+      DB_HOST: jonathan-about-db
+      DB_PORT: "5432"
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL is not set}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      IP_TRUST_PROXY: "false"
+      STORAGE_LOCATIONS: local
+      STORAGE_LOCAL_ROOT: /directus/uploads
+      CONTENT_SECURITY_POLICY_DIRECTIVES__FRAME_SRC: http://localhost:${WEB_PORT:-3000}
+      PREVIEW_BASE_URL: http://localhost:${WEB_PORT:-3000}
+      PREVIEW_TOKEN: ${PREVIEW_TOKEN:?PREVIEW_TOKEN is not set}
+      SITE_READER_TOKEN: ${SITE_READER_TOKEN:?SITE_READER_TOKEN is not set}
+      REVALIDATE_URL: http://jonathan-about-web:3000/api/revalidate
+      REVALIDATE_TOKEN: ${REVALIDATE_TOKEN:?REVALIDATE_TOKEN is not set}
+      FLOWS_ENV_ALLOW_LIST: REVALIDATE_URL,REVALIDATE_TOKEN
+      DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA: ${DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA:-false}
+      # Local HTTP: cookies without the Secure flag, no HSTS, no telemetry.
+      SESSION_COOKIE_SECURE: "false"
+      REFRESH_TOKEN_COOKIE_SECURE: "false"
+      HSTS_ENABLED: "false"
+      TELEMETRY: "false"
+    ports:
+      - 127.0.0.1:${DIRECTUS_PORT:-8055}:8055
+    volumes:
+      - directus-uploads:/directus/uploads
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  directus-uploads:
