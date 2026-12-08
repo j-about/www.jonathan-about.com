@@ -1,0 +1,408 @@
+{
+	"profile": {
+		"full_name": "Jonathan About",
+		"job_title": "Software Engineer",
+		"expertise": [
+			{
+				"label": "Data/MLOps Engineering"
+			},
+			{
+				"label": "Web Development"
+			}
+		],
+		"phone": "+33183644580",
+		"email": "contact@jonathan-about.com"
+	},
+	"site_settings": {
+		"site_name": "Jonathan About",
+		"default_title": "Jonathan About | Software Engineer",
+		"default_description": "Jonathan About ~ Software Engineer ~ Data/MLOps Engineering · Web Development. Skills, projects, education and connect.",
+		"x_creator": "@JonathanAbout",
+		"gtm_container_id": null,
+		"cookiebot_id": null,
+		"csp_extra_origins": null,
+		"ui_gate_connect": "Click to connect",
+		"ui_skip_intro": "Skip intro",
+		"ui_skip_link": "Skip to content",
+		"ui_previous": "previous",
+		"ui_next": "next",
+		"ui_sound": "sound",
+		"ui_replay": "replay",
+		"ui_legal": "legal",
+		"ui_cookie_settings": "cookie settings",
+		"ui_command_placeholder": "type a command, or help",
+		"ui_command_help": [
+			{
+				"command": "help",
+				"description": "list the available commands"
+			},
+			{
+				"command": "ls",
+				"description": "list the pages"
+			},
+			{
+				"command": "cd",
+				"description": "open a page, for example cd skills"
+			},
+			{
+				"command": "cat",
+				"description": "open a project, for example cat suretbon"
+			},
+			{
+				"command": "whoami",
+				"description": "open the home page"
+			},
+			{
+				"command": "contact",
+				"description": "open the contact page"
+			},
+			{
+				"command": "legal",
+				"description": "open the legal page"
+			},
+			{
+				"command": "clear",
+				"description": "clear the screen"
+			},
+			{
+				"command": "replay",
+				"description": "play the intro again"
+			},
+			{
+				"command": "sound",
+				"description": "turn the sound on or off"
+			}
+		],
+		"ui_not_found": "command not found",
+		"ui_suggestions": "Did you mean:"
+	},
+	"intro_settings": {
+		"title_text": null,
+		"traced_number": null,
+		"dive_digit_index": null,
+		"phase1_duration_ms": 2000,
+		"phase2_duration_ms": 4800,
+		"phase3_duration_ms": 3800,
+		"phase3_trail_fade_end_ms": 1200,
+		"phase3_letters_in_start_ms": 400,
+		"phase3_letters_in_end_ms": 1600,
+		"phase3_letters_out_start_ms": 2800,
+		"phase4_duration_ms": 7050,
+		"cursor_blink_half_period_ms": 333,
+		"boot_messages": [
+			{
+				"text": "Call trans opt: received. 2-19-98 13:24:18 REC:Log>",
+				"char_interval_ms": 20,
+				"hold_ms": 2400
+			},
+			{
+				"text": "Trace program: running",
+				"char_interval_ms": 20,
+				"hold_ms": 1500
+			},
+			{
+				"text": "The Matrix has you...",
+				"char_interval_ms": 20,
+				"hold_ms": 1500
+			}
+		],
+		"phase6_duration_ms": 24400,
+		"phase6_cuts": [
+			{
+				"offset_ms": 5400
+			},
+			{
+				"offset_ms": 7900
+			},
+			{
+				"offset_ms": 10400
+			},
+			{
+				"offset_ms": 15900
+			},
+			{
+				"offset_ms": 18400
+			},
+			{
+				"offset_ms": 19900
+			}
+		],
+		"phase6_first_lock_ms": 6900,
+		"phase6_last_lock_ms": 22400,
+		"phase7_duration_ms": 800,
+		"phase8_duration_ms": 6700,
+		"phase8_peak_ms": 2700,
+		"phase9_duration_ms": 1800,
+		"phase10_duration_ms": 1200,
+		"phase10_terminal_fade_start_ms": 500
+	},
+	"pages": [
+		{
+			"route": "/",
+			"command_label": "whoami",
+			"show_in_menu": true,
+			"sort": 1,
+			"seo_title": "Jonathan About | Software Engineer",
+			"seo_description": "Jonathan About ~ Software Engineer ~ Data/MLOps Engineering · Web Development. Skills, projects, education and connect."
+		},
+		{
+			"route": "/skills",
+			"command_label": "skills",
+			"show_in_menu": true,
+			"sort": 2,
+			"seo_title": "Skills | Jonathan About",
+			"seo_description": "Jonathan About ~ Software Engineer ~ Skills in scripting and automation, web development, data and orchestration, DevOps and cloud, data science and AI."
+		},
+		{
+			"route": "/projects",
+			"command_label": "projects",
+			"show_in_menu": true,
+			"sort": 3,
+			"seo_title": "Projects | Jonathan About",
+			"seo_description": "Jonathan About ~ Software Engineer ~ Projects, with their descriptions, websites and source code."
+		},
+		{
+			"route": "/education",
+			"command_label": "education",
+			"show_in_menu": true,
+			"sort": 4,
+			"seo_title": "Education | Jonathan About",
+			"seo_description": "Jonathan About ~ Software Engineer ~ Education in data engineering, data science & AI and web development."
+		},
+		{
+			"route": "/contact",
+			"command_label": "contact",
+			"show_in_menu": true,
+			"sort": 5,
+			"seo_title": "Contact | Jonathan About",
+			"seo_description": "Jonathan About ~ Software Engineer ~ Connect on LinkedIn, GitHub, CodePen, the Knowledge Base, X or WhatsApp, by phone or by email."
+		},
+		{
+			"route": "/legal",
+			"command_label": "legal",
+			"show_in_menu": false,
+			"sort": 6,
+			"seo_title": "Legal | Jonathan About",
+			"seo_description": "Jonathan About ~ Legal notice, privacy policy and terms of use of www.jonathan-about.com."
+		}
+	],
+	"skill_groups": [
+		{
+			"category": "Scripting & Automation",
+			"matrix_alias": "Agent Smith",
+			"sort": 1,
+			"skills": [
+				{
+					"name": "Ansible",
+					"sort": 1
+				},
+				{
+					"name": "Python",
+					"sort": 2
+				},
+				{
+					"name": "Shell",
+					"sort": 3
+				}
+			]
+		},
+		{
+			"category": "Web Development",
+			"matrix_alias": "The Matrix",
+			"sort": 2,
+			"skills": [
+				{
+					"name": "CSS",
+					"sort": 1
+				},
+				{
+					"name": "HTML",
+					"sort": 2
+				},
+				{
+					"name": "JavaScript",
+					"sort": 3
+				},
+				{
+					"name": "PHP",
+					"sort": 4
+				}
+			]
+		},
+		{
+			"category": "Data & Orchestration",
+			"matrix_alias": "Zion",
+			"sort": 3,
+			"skills": [
+				{
+					"name": "Apache Airflow",
+					"sort": 1
+				},
+				{
+					"name": "Apache Spark",
+					"sort": 2
+				},
+				{
+					"name": "SQL",
+					"sort": 3
+				}
+			]
+		},
+		{
+			"category": "DevOps & Cloud",
+			"matrix_alias": "Neo",
+			"sort": 4,
+			"skills": [
+				{
+					"name": "Docker",
+					"sort": 1
+				},
+				{
+					"name": "GitHub Actions",
+					"sort": 2
+				},
+				{
+					"name": "Google Cloud Platform",
+					"sort": 3
+				},
+				{
+					"name": "Kubernetes",
+					"sort": 4
+				}
+			]
+		},
+		{
+			"category": "Data Science & AI",
+			"matrix_alias": "The Oracle",
+			"sort": 5,
+			"skills": [
+				{
+					"name": "Keras",
+					"sort": 1
+				},
+				{
+					"name": "Matplotlib",
+					"sort": 2
+				},
+				{
+					"name": "MLflow",
+					"sort": 3
+				},
+				{
+					"name": "NumPy",
+					"sort": 4
+				},
+				{
+					"name": "Pandas",
+					"sort": 5
+				},
+				{
+					"name": "scikit-learn",
+					"sort": 6
+				},
+				{
+					"name": "TensorFlow",
+					"sort": 7
+				}
+			]
+		}
+	],
+	"projects": [
+		{
+			"slug": "suretbon",
+			"title": "SûrEtBon",
+			"description": "SûrEtBon merges the results of official health checks on France's restaurants with their Google Maps and TripAdvisor ratings.",
+			"website_url": "https://www.suretbon.org",
+			"github_url": "https://github.com/SurEtBon",
+			"ascii_logo": "              ------              \n        ###+######+#####-        \n     .#######+-....-+######+     \n   .####+####...-+...-#######+   \n  +#+##+####..-####+..++#######+  \n #########+#...-##+...+#########- \n.+####+######-.......####+##+#+##.\n###-......-+####+-####++++-...+#++\n###-..++++....+#++##+.....--..-###\n##+-..+####+....##+...-####...####\n##+#+..-#####-..--..-####+...+####\n.###+#....-#+#+....+####...-#####.\n -#####+-................+##+#### \n  +########+###...####+###+#####  \n    +##########-..###+####+###+    \n      +#+#######..##########+      \n         -###+#####+#####-         \n               .---               ",
+			"sort": 1,
+			"seo_title": "SûrEtBon | Jonathan About",
+			"seo_description": "SûrEtBon merges the results of official health checks on France's restaurants with their Google Maps and TripAdvisor ratings."
+		}
+	],
+	"education": [
+		{
+			"school": "Le Wagon",
+			"degree": "Professional qualification",
+			"field_of_study": "Data Engineering",
+			"start_month": "2024-10",
+			"end_month": "2024-11"
+		},
+		{
+			"school": "Le Wagon",
+			"degree": "Professional qualification",
+			"field_of_study": "Data Science & AI",
+			"start_month": "2024-04",
+			"end_month": "2024-06"
+		},
+		{
+			"school": "SUPDEWEB",
+			"degree": "Bachelor",
+			"field_of_study": "Web Development",
+			"start_month": "2013-10",
+			"end_month": "2016-06"
+		}
+	],
+	"contact_links": [
+		{
+			"label": "LinkedIn",
+			"url": "https://www.linkedin.com/in/jonathan-about/",
+			"sort": 1
+		},
+		{
+			"label": "GitHub",
+			"url": "https://github.com/j-about",
+			"sort": 2
+		},
+		{
+			"label": "CodePen",
+			"url": "https://codepen.io/j_about",
+			"sort": 3
+		},
+		{
+			"label": "Knowledge Base",
+			"url": "https://knowledge.jonathan-about.com/",
+			"sort": 4
+		},
+		{
+			"label": "X (Twitter)",
+			"url": "https://x.com/JonathanAbout",
+			"sort": 5
+		},
+		{
+			"label": "Phone",
+			"url": "tel:+33183644580",
+			"sort": 6
+		},
+		{
+			"label": "WhatsApp",
+			"url": "https://wa.me/message/AMR3AYZ6HBKIN1",
+			"sort": 7
+		},
+		{
+			"label": "Email",
+			"url": "mailto:contact@jonathan-about.com",
+			"sort": 8
+		}
+	],
+	"legal_sections": [
+		{
+			"slug": "legal-notice",
+			"title": "Legal notice",
+			"body": "### Website owner\n\n- Name: Jonathan About\n- Address: 11 RUE DU FAUBOURG SAINT MARTIN, 75010, PARIS, FRANCE\n- Email: [contact@jonathan-about.com](mailto:contact@jonathan-about.com)\n- Phone: [+33183644580](tel:+33183644580)\n- RCS: 835137456 R.C.S. Paris\n- SIREN: 835137456\n\n### Hosting provider\n\n- Company: OVH (SAS)\n- Address: 2 RUE KELLERMANN, 59100 ROUBAIX, FRANCE\n- Phone: [+33972101007](tel:+33972101007)",
+			"sort": 1
+		},
+		{
+			"slug": "privacy-policy",
+			"title": "Privacy policy",
+			"body": "### Data controller\n\nJonathan About\n\n### Personal data\n\nThis website does not collect or process personal data directly.\n\n### Third-party services\n\nGoogle Tag Manager is used to load other third-party services for statistics, marketing, and/or other purposes. See Cookies below for details.\n\n### Cookies\n\nCookie details are available in the consent banner (Details tab). You may withdraw consent at any time.\n\n### Your rights\n\nFor questions regarding third-party data processing, refer to their respective privacy policies.",
+			"sort": 2
+		},
+		{
+			"slug": "terms-of-use",
+			"title": "Terms of use",
+			"body": "### Purpose\n\nThis website is a personal and professional portfolio presenting the skills, projects, and experience of its owner.\n\n### Intellectual property\n\nThe source code of this website is published under the MIT License at [github.com/j-about/www.jonathan-about.com](https://github.com/j-about/www.jonathan-about.com). Unless otherwise stated, all other content (texts, images, ASCII art, personal information) is the property of the website owner, and its reproduction without prior written consent is prohibited.\n\n### Liability\n\nThe owner strives for accuracy but cannot guarantee the completeness or currentness of information. External links are provided for convenience; the owner is not responsible for third-party content.\n\n### Applicable law\n\nThese terms are governed by French law. Any dispute shall be subject to the exclusive jurisdiction of the courts of Paris, France.",
+			"sort": 3
+		}
+	]
+}
