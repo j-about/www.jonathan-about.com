@@ -1,0 +1,285 @@
+/**
+ * Types of the content model, generated from the versioned Directus schema
+ * (apps/directus/sync/directus/default/schema) by `pnpm types:generate`.
+ * The CI fails when this file differs from what the command produces.
+ */
+
+import type { DirectusFile } from '@directus/sdk';
+
+/** Links shown on /contact. */
+export interface ContactLink {
+	/** ID */
+	id: number;
+	/** Order */
+	sort: number | null;
+	/** Label */
+	label: string;
+	/** URL. https:// link, tel: link in E.164 (tel:+33183644580) or mailto: link. */
+	url: string;
+}
+
+/** Shown on /education, most recent first. */
+export interface Education {
+	/** ID */
+	id: number;
+	/** School */
+	school: string;
+	/** Degree */
+	degree: string;
+	/** Field of study */
+	field_of_study: string;
+	/** Start month */
+	start_month: string;
+	/** End month. Leave empty while it is ongoing. */
+	end_month: string | null;
+}
+
+/** Texts and timings of the intro sequence. All times are in milliseconds. */
+export interface IntroSettings {
+	/** ID */
+	id: number;
+	/** Title. Name shown in phase 3. Empty: the profile name in capitals. */
+	title_text: string | null;
+	/** Traced number. Number traced in phase 6. Empty: the profile phone in international format. */
+	traced_number: string | null;
+	/** Dive digit index. Position of the digit the camera dives into, counting digits only and starting at 0. Empty: the last digit. */
+	dive_digit_index: number | null;
+	/** Phase 1 duration. Rain columns start from the top edge until full density. */
+	phase1_duration_ms: number;
+	/** Phase 2 duration. Full digital rain. */
+	phase2_duration_ms: number;
+	/** Phase 3 duration. Trails fade, the name resolves, holds and drops out. */
+	phase3_duration_ms: number;
+	/** Trails faded at. Offset from the start of phase 3. */
+	phase3_trail_fade_end_ms: number;
+	/** First letter appears at. Offset from the start of phase 3. */
+	phase3_letters_in_start_ms: number;
+	/** Last letter appears at. Offset from the start of phase 3. */
+	phase3_letters_in_end_ms: number;
+	/** Letters start dropping out at. Offset from the start of phase 3; the letters are gone at the end of the phase. */
+	phase3_letters_out_start_ms: number;
+	/** Phase 4 duration. Black screen with the blinking cursor. */
+	phase4_duration_ms: number;
+	/** Cursor blink half period. Time the cursor stays on (and then off). */
+	cursor_blink_half_period_ms: number;
+	/** Boot messages. Phase 5 lasts as long as these messages: typing time plus hold time of each. */
+	boot_messages: IntroSettingsBootMessagesItem[];
+	/** Phase 6 duration. Digit grid while the number is traced. */
+	phase6_duration_ms: number;
+	/** Phase 6 cuts. Hard cuts to closer framings, as offsets from the start of phase 6, in increasing order. */
+	phase6_cuts: IntroSettingsPhase6CutsItem[];
+	/** First digit locks at. Offset from the start of phase 6. */
+	phase6_first_lock_ms: number;
+	/** Last digit locks at. Offset from the start of phase 6. */
+	phase6_last_lock_ms: number;
+	/** Phase 7 duration. Extreme close-up on the dive digit. */
+	phase7_duration_ms: number;
+	/** Phase 8 duration. Dive into the digit. */
+	phase8_duration_ms: number;
+	/** Tunnel peak at. Offset from the start of phase 8 of the brightness peak. */
+	phase8_peak_ms: number;
+	/** Phase 9 duration. Black. */
+	phase9_duration_ms: number;
+	/** Phase 10 duration. Point of light, bloom and terminal fade-in. */
+	phase10_duration_ms: number;
+	/** Terminal fades in from. Offset from the start of phase 10. */
+	phase10_terminal_fade_start_ms: number;
+}
+
+export interface IntroSettingsBootMessagesItem {
+	/** Text */
+	text: string;
+	/** Interval per character (ms) */
+	char_interval_ms: number;
+	/** Hold (ms) */
+	hold_ms: number;
+}
+
+export interface IntroSettingsPhase6CutsItem {
+	/** Offset (ms) */
+	offset_ms: number;
+}
+
+/** Legal notice, privacy policy and terms of use, shown on /legal. */
+export interface LegalSection {
+	/** ID */
+	id: number;
+	/** Order */
+	sort: number | null;
+	/** Title */
+	title: string;
+	/** Slug. Anchor of the section on /legal, for example privacy-policy. */
+	slug: string;
+	/** Body. Markdown: paragraphs, headings, lists, links, emphasis and inline code. */
+	body: string;
+}
+
+/** Pages of the website: menu and search engine metadata. */
+export interface Page {
+	/** ID */
+	id: number;
+	/** Order */
+	sort: number | null;
+	/** Route. Path of the page, for example /skills. The home page is /. */
+	route: string;
+	/** Command. Menu button and typed command, for example skills. */
+	command_label: string;
+	/** Show in menu */
+	show_in_menu: boolean;
+	/** SEO title. Browser tab and search result title (70 characters max). */
+	seo_title: string;
+	/** SEO description. Search result and share description (160 characters max). */
+	seo_description: string;
+	/** Share image. Optional. Replaces the default share image for this page. JPEG, PNG or WebP, 5 MB max. */
+	share_image: string | DirectusFile<ContentSchema> | null;
+}
+
+/** Who you are: name, title, expertise and contact details. */
+export interface Profile {
+	/** ID */
+	id: number;
+	/** Full name. Shown on the home page and in the intro (in capitals). */
+	full_name: string;
+	/** Job title. Shown under your name. */
+	job_title: string;
+	/** Areas of expertise. One entry per area, in display order. Drag to reorder. */
+	expertise: ProfileExpertiseItem[];
+	/** Phone. International E.164 format, for example +33183644580. Used for the intro’s traced number. */
+	phone: string;
+	/** Email */
+	email: string;
+}
+
+export interface ProfileExpertiseItem {
+	/** Label */
+	label: string;
+}
+
+/** Projects listed on /projects, each with its own page. */
+export interface Project {
+	/** ID */
+	id: number;
+	/** Order */
+	sort: number | null;
+	/** Title */
+	title: string;
+	/** Slug. Last part of the page URL: /projects/<slug>. */
+	slug: string;
+	/** Description. Markdown: paragraphs, headings, lists, links, emphasis and inline code. */
+	description: string;
+	/** Website */
+	website_url: string | null;
+	/** GitHub */
+	github_url: string | null;
+	/** ASCII logo. Monospace art; spaces are kept exactly. */
+	ascii_logo: string | null;
+	/** SEO title */
+	seo_title: string;
+	/** SEO description */
+	seo_description: string;
+}
+
+/** SEO defaults, tracking, security and interface texts. */
+export interface SiteSettings {
+	/** ID */
+	id: number;
+	/** Site name. Used for social cards and structured data. */
+	site_name: string;
+	/** Default title. Title of pages without their own SEO title (70 characters max). */
+	default_title: string;
+	/** Default description. Shown by search engines and social networks (160 characters max). */
+	default_description: string;
+	/** Default share image. JPEG, PNG or WebP, 5 MB max. Cropped to 1200 × 630. */
+	default_share_image: string | DirectusFile<ContentSchema> | null;
+	/** X creator handle */
+	x_creator: string;
+	/** Google Tag Manager container ID. Leave empty to load neither Google Tag Manager nor Cookiebot. */
+	gtm_container_id: string | null;
+	/** Cookiebot domain group ID. Leave empty to load neither Cookiebot nor Google Tag Manager. */
+	cookiebot_id: string | null;
+	/** Additional allowed origins. One HTTPS origin per line, added to the Content-Security-Policy for the tags you configure in Google Tag Manager. */
+	csp_extra_origins: string | null;
+	/** Connect button */
+	ui_gate_connect: string;
+	/** Skip intro button */
+	ui_skip_intro: string;
+	/** Skip link. Link that lets keyboard users jump to the content. */
+	ui_skip_link: string;
+	/** Previous screen */
+	ui_previous: string;
+	/** Next screen */
+	ui_next: string;
+	/** Sound toggle */
+	ui_sound: string;
+	/** Replay */
+	ui_replay: string;
+	/** Legal link */
+	ui_legal: string;
+	/** Cookie settings link */
+	ui_cookie_settings: string;
+	/** Command line placeholder */
+	ui_command_placeholder: string;
+	/** Command help. Output of the help command: one line per built-in command. */
+	ui_command_help: SiteSettingsUiCommandHelpItem[];
+	/** Command not found message. Answer to an unknown command, also used on the 404 page. */
+	ui_not_found: string;
+	/** Suggestions heading */
+	ui_suggestions: string;
+}
+
+export interface SiteSettingsUiCommandHelpItem {
+	/** Command */
+	command: 'help' | 'ls' | 'cd' | 'cat' | 'whoami' | 'contact' | 'legal' | 'clear' | 'replay' | 'sound';
+	/** Description */
+	description: string;
+}
+
+/** Groups shown on /skills, each with its category and its Matrix alias. */
+export interface SkillGroup {
+	/** ID */
+	id: number;
+	/** Order */
+	sort: number | null;
+	/** Category. Real category name, shown first. */
+	category: string;
+	/** Matrix alias. Secondary tag shown after the category. */
+	matrix_alias: string;
+	/** Skills. Skills of this group, in display order. */
+	skills: (number | Skill)[];
+}
+
+/** Skills, each in a group. */
+export interface Skill {
+	/** ID */
+	id: number;
+	/** Order */
+	sort: number | null;
+	/** Name */
+	name: string;
+	/** Group */
+	skill_group: number | SkillGroup;
+}
+
+/** Schema of the content collections, in the shape `@directus/sdk` expects. */
+export interface ContentSchema {
+	contact_links: ContactLink[];
+	education: Education[];
+	intro_settings: IntroSettings;
+	legal_sections: LegalSection[];
+	pages: Page[];
+	profile: Profile;
+	projects: Project[];
+	site_settings: SiteSettings;
+	skill_groups: SkillGroup[];
+	skills: Skill[];
+}
+
+/** Singleton collections of the content model. */
+export const SINGLETON_COLLECTIONS = ['intro_settings', 'profile', 'site_settings'] as const;
+
+/** Collections of the content model that hold several items. */
+export const LIST_COLLECTIONS = ['contact_links', 'education', 'legal_sections', 'pages', 'projects', 'skill_groups', 'skills'] as const;
+
+export type SingletonCollection = (typeof SINGLETON_COLLECTIONS)[number];
+export type ListCollection = (typeof LIST_COLLECTIONS)[number];
+export type ContentCollection = SingletonCollection | ListCollection;

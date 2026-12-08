@@ -17,7 +17,9 @@
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"typecheck": "pnpm -r --parallel run typecheck",
-		"test": "pnpm -r run test"
+		"test": "pnpm -r run test",
+		"types:generate": "pnpm --filter @jonathan-about/directus types:generate",
+		"types:check": "pnpm --filter @jonathan-about/directus types:check"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
