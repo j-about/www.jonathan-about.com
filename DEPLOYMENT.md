@@ -1,0 +1,433 @@
+# Deployment
+
+How `www.jonathan-about.com` runs in production on Dokploy: every concrete value of the deployment
+contract, the Dokploy settings to enter, the environment variables, the release flow, the
+operations procedures and the manual steps. On concrete values (names, versions, ports, paths,
+variable names, health-check and update parameters, volume names) this file is the reference.
+
+## Departures from the contract
+
+Each entry gives the contract text, the value this repository uses and the evidence. Anything not
+listed here matches the contract.
+
+| Contract                                                                                                         | Value used                                                                                                                                                                                                               | Evidence                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The settings that switch off every API surface the project does not use (for example GraphQL, WebSockets, MCP)" | GraphQL cannot be switched off: `GRAPHQL_INTROSPECTION=false` hides the schema, and since the Public policy grants no permission, `/graphql` answers nothing to anonymous requests. Every other surface is switched off. | `@directus/env` defaults of Directus 12.7.0 define `GRAPHQL_INTROSPECTION` and no variable that disables `/graphql`; an anonymous introspection query on the built image answers `400`.                                                              |
+| "Dokploy's Swarm settings declare the same check" as the `HEALTHCHECK` of each Dockerfile                        | The Swarm health check JSON has every field of the `HEALTHCHECK` except `StartInterval`, which Docker takes from the image (2 seconds).                                                                                  | Dokploy validates the field with a strict schema that accepts `Test`, `Interval`, `Timeout`, `StartPeriod` and `Retries` only (DeepWiki, `Dokploy/dokploy`, `HealthCheckSwarmSchema`); Docker fills a missing start interval from the image's check. |
+
+## Services
+
+One Dokploy project, `jonathan-about`, with one environment, `production`, and three services of
+one replica each. The names below are the names requested at creation; Dokploy may add a suffix to
+an `appName`, and a service's internal hostname is its actual `appName`. Wherever this file writes
+an internal hostname (`DB_HOST`, `DIRECTUS_INTERNAL_URL`, `REVALIDATE_URL`), use the actual one.
+
+| Name                      | Kind                       | Source                                                   | Internal port | Liveness                            |
+| ------------------------- | -------------------------- | -------------------------------------------------------- | ------------- | ----------------------------------- |
+| `jonathan-about-db`       | Dokploy-managed PostgreSQL | `postgres:18.7-trixie`                                   | 5432          | managed by Dokploy                  |
+| `jonathan-about-directus` | Application, Dockerfile    | `apps/directus/Dockerfile`, build context the repository | 8055          | ready marker and `GET /server/ping` |
+| `jonathan-about-web`      | Application, Dockerfile    | `apps/web/Dockerfile`, build context the repository      | 3000          | `GET /healthz`                      |
+
+The website also answers `GET /readyz` (Directus reachable) for monitoring. It is never a
+container health check, so a Directus outage never restarts the website.
+
+Create the services in this order: the database, then Directus, then the website. Directus must be
+healthy before the website's first deployment, so that the website starts with content in its
+cache.
+
+## `jonathan-about-db`
+
+A Dokploy PostgreSQL database:
+
+| Setting           | Value                                                                            |
+| ----------------- | -------------------------------------------------------------------------------- |
+| Name              | `jonathan-about-db`                                                              |
+| Docker image      | `postgres:18.7-trixie`                                                           |
+| Database name     | `directus`                                                                       |
+| Database user     | `directus`                                                                       |
+| Database password | generated by the deployment session; the same value as `DB_PASSWORD` of Directus |
+| External port     | none: the database is reachable only on the internal network                     |
+
+PostgreSQL 18 is the most recent major version Directus 12.7.0 supports; the local stack runs the
+same image, `postgres:18.7-trixie`, pinned by digest in `compose.yaml`. Dokploy manages its data
+volume and its backups.
+
+## `jonathan-about-directus`
+
+### Build
+
+| Setting             | Value                            |
+| ------------------- | -------------------------------- |
+| Provider            | GitHub                           |
+| Repository          | `j-about/www.jonathan-about.com` |
+| Branch              | `master`                         |
+| Build type          | Dockerfile                       |
+| Docker file         | `apps/directus/Dockerfile`       |
+| Docker context path | `.`                              |
+| Docker build stage  | empty (the final stage)          |
+| Autodeploy          | off: GitHub Actions deploys      |
+
+The image is `directus/directus:12.7.0` pinned by digest, with the Studio extensions built in a
+Node.js 26.14.0 stage, the startup runtime, the versioned configuration and the seed. Its build
+needs no secret and no build argument.
+
+### Environment
+
+The variables are listed in [Environment variables](#environment-variables). The image sets the
+hardening variables listed there as "image"; they are not entered in Dokploy.
+
+### Mount
+
+| Type   | Volume name                       | Mount path          |
+| ------ | --------------------------------- | ------------------- |
+| Volume | `jonathan-about-directus-uploads` | `/directus/uploads` |
+
+### Domains
+
+| Host                          | Path | Container port | HTTPS | Certificate   |
+| ----------------------------- | ---- | -------------- | ----- | ------------- |
+| `directus.jonathan-about.com` | `/`  | 8055           | on    | Let's Encrypt |
+
+Plus one domain for each alias of [Domains and redirects](#domains-and-redirects), with the same
+settings.
+
+### Swarm settings
+
+Health check (durations in nanoseconds). The start period, 300 seconds, covers the longest
+legitimate startup: two minutes of waiting for the startup lock while another container starts, two
+minutes of server start, then the configuration and the seed. A first boot on an empty database
+takes 12 to 15 seconds locally ([`docs/measurements.md`](./docs/measurements.md)).
+
+```json
+{
+	"Test": [
+		"CMD",
+		"node",
+		"-e",
+		"require('node:fs').accessSync('/tmp/directus-startup-complete');fetch('http://127.0.0.1:'+(process.env.PORT||8055)+'/server/ping',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+	],
+	"Interval": 10000000000,
+	"Timeout": 5000000000,
+	"StartPeriod": 300000000000,
+	"Retries": 3
+}
+```
+
+Update config:
+
+```json
+{
+	"Parallelism": 1,
+	"Delay": 0,
+	"FailureAction": "rollback",
+	"Monitor": 30000000000,
+	"MaxFailureRatio": 0,
+	"Order": "start-first"
+}
+```
+
+Rollback config:
+
+```json
+{
+	"Parallelism": 1,
+	"Delay": 0,
+	"FailureAction": "pause",
+	"Monitor": 30000000000,
+	"MaxFailureRatio": 0,
+	"Order": "start-first"
+}
+```
+
+With `start-first`, Swarm starts the new container while the old one keeps serving, and stops the
+old one once the new one is healthy. A new container that is not healthy at the end of the start
+period, or that fails within 30 seconds after, rolls the service back to the previous image. The
+startup lock makes the two containers of a release run their configuration and seed one after the
+other.
+
+## `jonathan-about-web`
+
+### Build
+
+| Setting             | Value                            |
+| ------------------- | -------------------------------- |
+| Provider            | GitHub                           |
+| Repository          | `j-about/www.jonathan-about.com` |
+| Branch              | `master`                         |
+| Build type          | Dockerfile                       |
+| Docker file         | `apps/web/Dockerfile`            |
+| Docker context path | `.`                              |
+| Docker build stage  | empty (the final stage)          |
+| Autodeploy          | off: GitHub Actions deploys      |
+
+### Environment
+
+See [Environment variables](#environment-variables).
+
+### Mount
+
+None: the content cache lives in the process memory.
+
+### Domains
+
+| Host                     | Path | Container port | HTTPS | Certificate   |
+| ------------------------ | ---- | -------------- | ----- | ------------- |
+| `www.jonathan-about.com` | `/`  | 3000           | on    | Let's Encrypt |
+
+Plus one domain for each alias of [Domains and redirects](#domains-and-redirects), with the same
+settings.
+
+### Swarm settings
+
+Health check:
+
+```json
+{
+	"Test": [
+		"CMD",
+		"node",
+		"-e",
+		"fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+	],
+	"Interval": 10000000000,
+	"Timeout": 5000000000,
+	"StartPeriod": 30000000000,
+	"Retries": 3
+}
+```
+
+Update config and rollback config: the same JSON objects as for Directus.
+
+## Environment variables
+
+Real values exist only in Dokploy, and locally in the git-ignored `.env` that `scripts/stack.sh`
+writes. Each application has a `.env.example` that lists its variables with no real value:
+[`apps/directus/.env.example`](./apps/directus/.env.example) and
+[`apps/web/.env.example`](./apps/web/.env.example). Secrets generated by the deployment session
+are 32 random bytes written as 64 lowercase hexadecimal characters, so that no quoting can alter
+them (for example `openssl rand -hex 32`).
+
+"Set by" is one of: **generated** (the deployment session generates the value), **contract** (the
+deployment session enters the value shown), **actual hostname** (the deployment session enters the
+value with the service's actual `appName`), **Jonathan**, or **image** (set by the Dockerfile; not
+entered in Dokploy).
+
+### `jonathan-about-directus`
+
+| Variable                                        | Purpose                                                                                  | Value or example                                | Secret | Identical to                             | Set by          |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------- | ------ | ---------------------------------------- | --------------- |
+| `SECRET`                                        | Signing secret of access tokens and sessions.                                            | 64 hexadecimal characters                       | yes    |                                          | generated       |
+| `PUBLIC_URL`                                    | Public origin of Directus.                                                               | `https://directus.jonathan-about.com`           | no     |                                          | contract        |
+| `DB_CLIENT`                                     | Database driver.                                                                         | `pg`                                            | no     |                                          | contract        |
+| `DB_HOST`                                       | Internal hostname of the database.                                                       | `jonathan-about-db`                             | no     |                                          | actual hostname |
+| `DB_PORT`                                       | Database port.                                                                           | `5432`                                          | no     |                                          | contract        |
+| `DB_DATABASE`                                   | Database name.                                                                           | `directus`                                      | no     | database name of `jonathan-about-db`     | contract        |
+| `DB_USER`                                       | Database user.                                                                           | `directus`                                      | no     | database user of `jonathan-about-db`     | contract        |
+| `DB_PASSWORD`                                   | Database password.                                                                       | 64 hexadecimal characters                       | yes    | database password of `jonathan-about-db` | generated       |
+| `ADMIN_EMAIL`                                   | Administrator account created by the first bootstrap.                                    | `contact@jonathan-about.com`                    | no     |                                          | contract        |
+| `ADMIN_PASSWORD`                                | Password of that account, read only on an empty database; removed after the first login. | 64 hexadecimal characters                       | yes    |                                          | generated       |
+| `IP_TRUST_PROXY`                                | Trusts exactly the one reverse-proxy hop (Traefik) in front of Directus.                 | `1`                                             | no     |                                          | contract        |
+| `STORAGE_LOCATIONS`                             | Storage of uploaded files.                                                               | `local`                                         | no     |                                          | contract        |
+| `STORAGE_LOCAL_ROOT`                            | Directory of uploaded files: the mounted volume.                                         | `/directus/uploads`                             | no     |                                          | contract        |
+| `CONTENT_SECURITY_POLICY_DIRECTIVES__FRAME_SRC` | Lets the Studio frame the website for preview.                                           | `https://www.jonathan-about.com`                | no     | `SITE_URL` of the website                | contract        |
+| `PREVIEW_BASE_URL`                              | Origin of the Studio's preview links.                                                    | `https://www.jonathan-about.com`                | no     | `SITE_URL` of the website                | contract        |
+| `PREVIEW_TOKEN`                                 | Token of the preview links, `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}/<path>`.   | 64 hexadecimal characters                       | yes    | `PREVIEW_TOKEN` of the website           | generated       |
+| `SITE_READER_TOKEN`                             | Static token of the `site-reader` user, created or updated at every start.               | 64 hexadecimal characters                       | yes    | `DIRECTUS_TOKEN` of the website          | generated       |
+| `REVALIDATE_URL`                                | Cache invalidation endpoint the flow calls.                                              | `http://jonathan-about-web:3000/api/revalidate` | no     |                                          | actual hostname |
+| `REVALIDATE_TOKEN`                              | Bearer token of the cache invalidation calls.                                            | 64 hexadecimal characters                       | yes    | `REVALIDATE_TOKEN` of the website        | generated       |
+| `FLOWS_ENV_ALLOW_LIST`                          | Variables the flow may read.                                                             | `REVALIDATE_URL,REVALIDATE_TOKEN`               | no     |                                          | contract        |
+| `LICENSE_KEY`                                   | Directus licence key. Unset until the Open Innovation Grant key arrives.                 | unset                                           | yes    |                                          | Jonathan        |
+| `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA`             | Lets one start apply destructive schema changes (see [Operations](#operations)).         | `false`                                         | no     |                                          | contract        |
+| `NODE_ENV`                                      | Production mode.                                                                         | `production`                                    | no     |                                          | image           |
+| `LOG_STYLE`                                     | One JSON object per log line.                                                            | `raw`                                           | no     |                                          | image           |
+| `EXTENSIONS_PATH`                               | Directory of the Studio extensions.                                                      | `/directus/extensions`                          | no     |                                          | image           |
+| `EXTENSIONS_MUST_LOAD`                          | Refuses to start when an extension does not load.                                        | `true`                                          | no     |                                          | image           |
+| `EXTENSIONS_AUTO_RELOAD`                        | No extension reload at runtime.                                                          | `false`                                         | no     |                                          | image           |
+| `GRAPHQL_INTROSPECTION`                         | Hides the GraphQL schema.                                                                | `false`                                         | no     |                                          | image           |
+| `WEBSOCKETS_ENABLED`                            | Switches WebSockets off.                                                                 | `false`                                         | no     |                                          | image           |
+| `MCP_ENABLED`                                   | Switches the MCP server off.                                                             | `false`                                         | no     |                                          | image           |
+| `MCP_OAUTH_ENABLED`                             | Switches MCP OAuth off.                                                                  | `false`                                         | no     |                                          | image           |
+| `AI_ENABLED`                                    | Switches the AI features off.                                                            | `false`                                         | no     |                                          | image           |
+| `OPENAPI_ENABLED`                               | Switches the OpenAPI specification endpoint off.                                         | `false`                                         | no     |                                          | image           |
+| `TUS_ENABLED`                                   | Switches resumable uploads off.                                                          | `false`                                         | no     |                                          | image           |
+| `METRICS_ENABLED`                               | Switches the metrics endpoint off.                                                       | `false`                                         | no     |                                          | image           |
+| `CORS_ENABLED`                                  | Accepts cross-origin requests from no origin.                                            | `false`                                         | no     |                                          | image           |
+| `HSTS_ENABLED`                                  | Sends `Strict-Transport-Security`.                                                       | `true`                                          | no     |                                          | image           |
+| `SESSION_COOKIE_SECURE`                         | Session cookie over HTTPS only.                                                          | `true`                                          | no     |                                          | image           |
+| `REFRESH_TOKEN_COOKIE_SECURE`                   | Refresh token cookie over HTTPS only.                                                    | `true`                                          | no     |                                          | image           |
+| `FILES_MIME_TYPE_ALLOW_LIST`                    | File types the Studio accepts.                                                           | `image/jpeg,image/png,image/webp`               | no     |                                          | image           |
+| `FILES_MAX_UPLOAD_SIZE`                         | Largest accepted upload.                                                                 | `5mb`                                           | no     |                                          | image           |
+
+Credentials of the configuration and seed: none in the environment. The startup runtime gives the
+`Configuration sync` service account (no e-mail, no password, administrator access through its own
+policy) a random token that exists only while a container starts, through the database connection,
+and suspends the account again afterwards. It takes a Studio seat only during a start; see
+[`docs/architecture.md`](./docs/architecture.md#service-account-and-studio-seats). `site-reader`,
+authenticated by `SITE_READER_TOKEN`, can read the website collections and files and takes no
+Studio seat.
+
+### `jonathan-about-web`
+
+| Variable                | Purpose                                                                  | Value or example                      | Secret | Identical to                    | Set by          |
+| ----------------------- | ------------------------------------------------------------------------ | ------------------------------------- | ------ | ------------------------------- | --------------- |
+| `NODE_ENV`              | Production mode.                                                         | `production`                          | no     |                                 | contract        |
+| `PORT`                  | Port the server listens on.                                              | `3000`                                | no     |                                 | contract        |
+| `SITE_URL`              | Canonical origin of the website.                                         | `https://www.jonathan-about.com`      | no     | `PREVIEW_BASE_URL` of Directus  | contract        |
+| `DIRECTUS_INTERNAL_URL` | Directus on the internal network, for content, files and readiness.      | `http://jonathan-about-directus:8055` | no     |                                 | actual hostname |
+| `DIRECTUS_PUBLIC_URL`   | Public origin of Directus: the only origin allowed to frame the website. | `https://directus.jonathan-about.com` | no     | `PUBLIC_URL` of Directus        | contract        |
+| `DIRECTUS_TOKEN`        | Static token of `site-reader`.                                           | 64 hexadecimal characters             | yes    | `SITE_READER_TOKEN` of Directus | generated       |
+| `REVALIDATE_TOKEN`      | Bearer token expected on `POST /api/revalidate`.                         | 64 hexadecimal characters             | yes    | `REVALIDATE_TOKEN` of Directus  | generated       |
+| `PREVIEW_TOKEN`         | Token expected on `/api/preview/<token>/<path>`.                         | 64 hexadecimal characters             | yes    | `PREVIEW_TOKEN` of Directus     | generated       |
+
+The Google Tag Manager container ID and the Cookiebot ID are content: Jonathan enters them in the
+Studio's site settings.
+
+## Domains and redirects
+
+| Service                   | Canonical host                | Aliases                                                                                                                                                                                                                         |
+| ------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jonathan-about-web`      | `www.jonathan-about.com`      | `jonathan-about.com`, `jonathanabout.com`, `www.jonathanabout.com`, `jonathan-about.fr`, `www.jonathan-about.fr`, `jonathanabout.fr`, `www.jonathanabout.fr`                                                                    |
+| `jonathan-about-directus` | `directus.jonathan-about.com` | `www.directus.jonathan-about.com`, `directus.jonathanabout.com`, `www.directus.jonathanabout.com`, `directus.jonathan-about.fr`, `www.directus.jonathan-about.fr`, `directus.jonathanabout.fr`, `www.directus.jonathanabout.fr` |
+
+Every host, canonical or alias, is a Dokploy domain of its service with HTTPS and a Let's Encrypt
+certificate; Dokploy redirects HTTP to HTTPS. Each service has one Dokploy redirect, created with
+**Permanent** checked, which Dokploy turns into a Traefik `redirectRegex` middleware. Traefik
+matches the expression against the full request URL and answers `301` to `GET` requests and `308`
+to the other methods, path and query preserved.
+
+Website (`jonathan-about-web`), permanent:
+
+```text
+^https?://(?:jonathan-about\.com|(?:www\.)?jonathan-about\.fr|(?:www\.)?jonathanabout\.(?:com|fr))(?::\d+)?(/.*)?$
+```
+
+```text
+https://www.jonathan-about.com${1}
+```
+
+Directus (`jonathan-about-directus`), permanent:
+
+```text
+^https?://(?:www\.directus\.jonathan-about\.com|(?:www\.)?directus\.jonathan-about\.fr|(?:www\.)?directus\.jonathanabout\.(?:com|fr))(?::\d+)?(/.*)?$
+```
+
+```text
+https://directus.jonathan-about.com${1}
+```
+
+Each block is one Dokploy field: the regex, then the replacement. The expressions are defined in
+[`tools/ops/src/redirects.ts`](./tools/ops/src/redirects.ts), and
+`tools/ops/test/redirects.test.ts` proves that each one maps every alias, over both schemes, with and
+without a port, path and query included, and never matches its canonical host, the other service's
+hosts or lookalike hosts. `tools/ops/test/deployment-doc.test.ts` checks that this file shows the
+same expressions.
+
+### DNS
+
+Every host above needs an `A` record (and an `AAAA` record if the server has IPv6) that points to
+the Dokploy server. Dokploy cannot create DNS records; the deployment session lists the missing
+ones.
+
+## Release flow
+
+Dokploy autodeploy is off for both applications; GitHub Actions deploys.
+
+On every push to `master`, the `CI` workflow ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))
+runs formatting, linting, type checks, tests, both image builds with a vulnerability scan, the
+end-to-end suite against `compose.yaml`, the dependency audit and secret scanning. CodeQL runs in
+its own workflow and never blocks a deployment.
+
+When every job has passed, the `deploy` job runs `node tools/ops/src/deploy/cli.ts`
+([`tools/ops/src/deploy`](./tools/ops/src/deploy)):
+
+1. For each application, Directus first, it reads the last successful GitHub deployment of the
+   application's environment (`jonathan-about-directus` or `jonathan-about-web`).
+2. It deploys the application when there is none, or when one of its Docker build inputs changed
+   since that commit: its app directory, `packages/`, `package.json`, `pnpm-lock.yaml`,
+   `pnpm-workspace.yaml`, `tsconfig.base.json` and `.dockerignore`. A commit older than the deployed
+   one is never deployed.
+3. It creates a GitHub deployment, then calls `POST ${DOKPLOY_URL}/api/application.deploy` with the
+   header `x-api-key` and a description unique to the workflow run attempt.
+4. It reads `GET ${DOKPLOY_URL}/api/deployment.all?applicationId=…` every 10 seconds until the
+   Dokploy deployment with that description is `done`, `error` or `cancelled`, for at most
+   30 minutes for Directus and 20 minutes for the website. These timeouts cover the image build
+   on the server, the queue, and Directus's 300-second start period.
+5. It marks the GitHub deployment `success` only when Dokploy reports `done`; otherwise `failure`
+   (Dokploy reported `error` or `cancelled`) or `error` (timeout, API error). The website is
+   deployed only after Directus succeeded or did not need a deployment.
+
+Two deploy jobs never run at once (concurrency group `deploy-production`). Dokploy's deployment
+log stays in Dokploy: the CI log, which is public, shows only statuses.
+
+Dokploy reports a deployment as `done` once it has built the image and updated the Swarm service.
+Swarm then replaces the container with the `start-first` order and rolls back on a failed health
+check, as configured in the Swarm settings above.
+
+### Repository settings
+
+| Kind     | Name                              | Value                                                   |
+| -------- | --------------------------------- | ------------------------------------------------------- |
+| Secret   | `DOKPLOY_API_KEY`                 | a Dokploy API key                                       |
+| Variable | `DOKPLOY_URL`                     | the HTTPS origin of the Dokploy panel                   |
+| Variable | `DOKPLOY_DIRECTUS_APPLICATION_ID` | the Dokploy application ID of `jonathan-about-directus` |
+| Variable | `DOKPLOY_WEB_APPLICATION_ID`      | the Dokploy application ID of `jonathan-about-web`      |
+
+Until all four exist, the deploy job prints the notice "Deployment skipped" with the missing names
+and succeeds. `DOKPLOY_URL` must use `https`, so that the API key never travels in clear.
+
+### Dependency updates
+
+Dependabot ([`.github/dependabot.yml`](./.github/dependabot.yml)) opens grouped pull requests for
+npm packages, GitHub Actions and container images every Monday. It never proposes the pinned
+versions: Node.js, TypeScript, React, Vue.js, Three.js, Directus and the `@directus/*` packages,
+pnpm, the base images `node` and `directus/directus`, and a new PostgreSQL major version.
+
+## Operations
+
+- **Logs.** Both containers write one JSON object per line on standard output, without personal
+  data or secrets.
+- **Outbound HTTPS.** Directus needs outbound HTTPS for licence validation and telemetry.
+- **Destructive schema changes.** A start refuses a schema change that would drop or alter stored
+  data and logs each one (`Destructive schema change`). A release that intends them sets
+  `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA=true` for that deployment only; the container then applies
+  them and logs each applied change. Set it back to `false` afterwards. The deployment session never
+  sets it.
+- **Licence.** Without `LICENSE_KEY`, Directus runs on the Core tier: at most 25 collections,
+  5 flows and 3 Studio seats, and custom permission rules are ignored. The project uses 10
+  collections, 1 flow and 1 seat (2 while a container starts), and no custom permission rule.
+  Directus's licensing notes for version 12 say: "Custom permission rules — custom rules on access
+  policies will be ignored", and its access control guide defines them: "Custom permissions provide
+  more granularity than 'all' or 'none'. They impact what items and fields a user can access, and
+  have permission-level validation and presets." (sources: `directus/docs`,
+  `content/releases/3.breaking-changes/3.version-12.md` and
+  `content/guides/03.auth/2.access-control.md`). In the Directus 12.7.0 code
+  (`license/entitlements/lib/custom-permission-rules-enabled.js`), a permission is a custom rule
+  unless its fields are `*` and it has no item permissions, validation or presets; every permission
+  of this project has that form.
+
+### Administrator recovery without e-mail
+
+Directus has no SMTP configured, so a forgotten password cannot be reset by e-mail. In the Dokploy
+UI, open a terminal in the running container of `jonathan-about-directus` (shell `sh`, user
+`node`, working directory `/directus`) and run:
+
+```bash
+node /directus/cli.js users passwd --email contact@jonathan-about.com --password 'NEW-PASSWORD'
+```
+
+The command prints `Password is updated for user <id>`. It was checked on the image of this
+repository (Directus 12.7.0): after it, the new password signs in and the old one is refused.
+Choose a long random password, sign in, and clear the terminal.
+
+## Manual steps for Jonathan
+
+1. Create a Dokploy API key, store it as the `DOKPLOY_API_KEY` repository secret, and set the three
+   repository variables with the values the deployment session reports.
+2. Create the missing DNS records.
+3. Sign in to Directus with the bootstrap password stored in Dokploy, change it, then remove
+   `ADMIN_PASSWORD` from the Directus environment.
+4. Enter the Google Tag Manager container ID and the Cookiebot ID in the site settings, in the
+   Studio.
+5. Check that the hosting provider named in the legal notice is the one that actually hosts the
+   Dokploy server.
+6. When the Open Innovation Grant key arrives, set `LICENSE_KEY` and redeploy Directus.
