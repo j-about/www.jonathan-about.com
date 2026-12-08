@@ -41,7 +41,7 @@ Single checklist of the definition of done. Each item has a status (`todo`, `in 
 | --- | ----------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------- |
 | 1.1 | Repository layout of the deployment contract                            | in progress | `apps/directus`, `packages/shared`, `compose.yaml`                                            |
 | 1.2 | `LICENSE` (MIT, Jonathan About)                                         | done        | `LICENSE` (from the repository's initial commit)                                              |
-| 1.3 | `README.md`                                                             | todo        |                                                                                               |
+| 1.3 | `README.md`                                                             | in progress | `README.md` (website sections pending the website)                                            |
 | 1.4 | `DEPLOYMENT.md` complete                                                | in progress | `DEPLOYMENT.md`; `tools/ops/test/deployment-doc.test.ts` (website values pending the website) |
 | 2.1 | One command generates `.env` and starts the stack                       | in progress | `scripts/stack.sh`; `tools/ops/test/stack-script.test.ts` (website service pending)           |
 | 2.2 | Every page renders the seeded content                                   | todo        |                                                                                               |

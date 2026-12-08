@@ -1,0 +1,132 @@
+# www.jonathan-about.com
+
+The portfolio of Jonathan About, software engineer in Paris (data/MLOps engineering and web
+development). The website opens with a cinematic intro, then works as a terminal-styled website of
+several pages: skills, projects, education, contact and legal notice. Every text, link and timing
+is content managed in a self-hosted [Directus](https://directus.io) backed by PostgreSQL, so that
+no content change needs a code change or a redeployment.
+
+The intro is an unaffiliated homage to the opening title sequence of the 1999 film _The Matrix_.
+This project is not affiliated with, endorsed or sponsored by the film's makers or rights holders,
+and it contains no footage, audio, title treatment, logo or typeface from the film: the sequence is
+recreated with original code, open-licensed fonts and synthesised sound, with Jonathan's name in
+place of the title.
+
+## Repository
+
+| Path                | Content                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `apps/directus`     | The Directus image: Dockerfile, versioned schema and configuration, content seed and startup runtime.                |
+| `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.   |
+| `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                       |
+| `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                          |
+| `packages/intro`    | The interface of the intro engine: content, options, clock, renderer and controller.                                 |
+| `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins. |
+| `tools/share-image` | The renderer of the seed's default share image.                                                                      |
+| `scripts/stack.sh`  | The local stack command.                                                                                             |
+| `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                        |
+| `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                        |
+| `docs/`             | Architecture, content model, seed mapping, typography, sound, measurements and progress.                             |
+
+## Prerequisites
+
+- To run the local stack: Docker Engine with the Compose plugin (`docker compose`), Bash, and the
+  `od` and `tr` utilities that macOS and Linux ship.
+- To develop: Node.js 26.14.0 (`.node-version`) and pnpm 12.26.0 (`packageManager` in
+  `package.json`). Node.js 26 no longer bundles Corepack: install pnpm with
+  `npm install --global pnpm@12.26.0`.
+
+## Local stack
+
+From a clean clone, one command generates the git-ignored `.env` with random local secrets, builds
+the Directus image and starts PostgreSQL and Directus (configuration applied, seed imported), then
+waits until every service is healthy:
+
+```bash
+scripts/stack.sh
+```
+
+| Service         | URL                         |
+| --------------- | --------------------------- |
+| Directus Studio | http://localhost:8055/admin |
+
+Sign in to the Studio with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`.
+
+| Command                  | Effect                                                                  |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `scripts/stack.sh`       | Same as `scripts/stack.sh up`.                                          |
+| `scripts/stack.sh up`    | Writes `.env` if needed, builds the images, starts the stack and waits. |
+| `scripts/stack.sh env`   | Writes `.env`, or adds the variables it lacks, without starting.        |
+| `scripts/stack.sh logs`  | Follows the logs of every service.                                      |
+| `scripts/stack.sh down`  | Stops the stack and keeps its data.                                     |
+| `scripts/stack.sh reset` | Stops the stack and deletes its data (database and uploads).            |
+
+`.env` is never overwritten: delete it to generate new secrets, together with `scripts/stack.sh
+reset`, because the database keeps the first password. Change `DIRECTUS_PORT` in `.env` to publish
+Directus on another port.
+
+## Development
+
+```bash
+npm install --global pnpm@12.26.0
+pnpm install
+```
+
+`pnpm install` also installs the Git pre-commit hook (Lefthook), which runs Biome on the staged files
+and Gitleaks on the staged changes.
+
+| Script                                                       | Effect                                                                                 |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `pnpm format`                                                | Formats every file with Biome.                                                         |
+| `pnpm lint`                                                  | Checks formatting and lint rules with Biome.                                           |
+| `pnpm lint:fix`                                              | Applies Biome's safe fixes.                                                            |
+| `pnpm typecheck`                                             | Type-checks every package with TypeScript 7.0.2.                                       |
+| `pnpm test`                                                  | Runs the unit and component tests of every package.                                    |
+| `pnpm types:generate`                                        | Regenerates the content types of `packages/shared` from the versioned schema.          |
+| `pnpm types:check`                                           | Fails when the generated content types differ from the versioned schema.               |
+| `pnpm --filter @jonathan-about/directus sync:pull`           | Exports the configuration of the local Directus into `apps/directus/sync`.             |
+| `pnpm --filter @jonathan-about/directus test:integration`    | Runs the Docker integration tests of the Directus image (build it first).              |
+| `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.      |
+| `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.         |
+| `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs. |
+
+### Changing the Directus configuration
+
+Change collections, fields, permissions, flows or settings in the Studio of the local stack, then
+export them with `sync:pull` (it needs an administrator token in `DIRECTUS_LOCAL_TOKEN`), and
+regenerate the content types:
+
+```bash
+DIRECTUS_LOCAL_TOKEN=<token> pnpm --filter @jonathan-about/directus sync:pull
+pnpm types:generate
+```
+
+Every Directus container applies the versioned configuration when it starts, and refuses changes
+that would destroy data unless `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA=true`; see
+[`docs/architecture.md`](./docs/architecture.md).
+
+## Continuous integration and deployment
+
+Every push to `master` runs the `CI` workflow: formatting, linting, type checks, tests, the Directus
+image build with a vulnerability scan, the dependency audit, secret scanning and the Directus
+integration tests. When it passes, its deploy job releases the changed applications to Dokploy;
+until the Dokploy repository settings exist, it skips with a notice. CodeQL scans the code in a
+separate workflow, and Dependabot proposes grouped updates that never touch the pinned versions.
+[`DEPLOYMENT.md`](./DEPLOYMENT.md) describes the production setup and the release flow.
+
+## Documentation
+
+- [`docs/architecture.md`](./docs/architecture.md): services, Directus image, startup sequence,
+  configuration and seed.
+- [`docs/content-model.md`](./docs/content-model.md): collections, fields, access and flow.
+- [`docs/seed-mapping.md`](./docs/seed-mapping.md): how the previous content became the seed.
+- [`docs/typography.md`](./docs/typography.md) and [`docs/sound.md`](./docs/sound.md): fonts and
+  sound.
+- [`docs/measurements.md`](./docs/measurements.md): measured timings.
+- [`docs/PROGRESS.md`](./docs/PROGRESS.md): the checklist of the definition of done.
+
+## Licence
+
+[MIT](./LICENSE), copyright Jonathan About. The fonts in `packages/fonts/files` keep their own
+licences, shipped next to them: SIL Open Font License 1.1 for Courier Prime and BIZ UDGothic,
+Apache License 2.0 for Kosugi Maru.
