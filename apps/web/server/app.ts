@@ -4,9 +4,9 @@
  *
  * Every response gets the security headers of `security-headers.server.ts`.
  * Express answers the health endpoints and, in production, the files of
- * `build/client` (hashed files under `/assets/` are immutable); the site
- * router answers everything else: resource endpoints, route data and
- * documents.
+ * `build/client` (hashed files under `/assets/` are immutable; precompressed
+ * variants are preferred, see `app/server/static.server.ts`); the site router
+ * answers everything else: resource endpoints, route data and documents.
  * Logs are JSON lines on standard output. On `SIGTERM` or `SIGINT` the server
  * stops accepting connections, lets running requests finish for up to ten
  * seconds, then exits.
@@ -17,7 +17,6 @@
  */
 
 import { createServer, type Server } from 'node:http';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { constants as zlibConstants } from 'node:zlib';
 import compression from 'compression';
@@ -40,6 +39,7 @@ import { createLogger, errorFields, type Logger, loggablePath } from '../app/ser
 import type { ServerServices } from '../app/server/scope.server.ts';
 import { SECURITY_HEADERS } from '../app/server/security-headers.server.ts';
 import { createSiteRouter, type SiteRouterFactory } from '../app/server/site.server.ts';
+import { clientFiles } from '../app/server/static.server.ts';
 
 /** Timeout of each content request to Directus, in milliseconds. */
 const DIRECTUS_TIMEOUT_MS = 5_000;
@@ -194,37 +194,10 @@ export type StartOptions =
 	| { readonly kind: 'build'; readonly clientDirectory: string }
 	| DevelopmentClient;
 
-/**
- * Files of the client build: hashed files under `/assets/` are immutable, the
- * others are cached for an hour.
- */
-function clientFiles(clientDirectory: string): express.Router {
-	const router = express.Router();
-	router.use(
-		'/assets',
-		express.static(join(clientDirectory, 'assets'), {
-			immutable: true,
-			maxAge: '1y',
-			index: false,
-			redirect: false,
-			setHeaders: setNonDocumentPolicy,
-		}),
-	);
-	router.use(
-		express.static(clientDirectory, {
-			maxAge: '1h',
-			index: false,
-			redirect: false,
-			setHeaders: setNonDocumentPolicy,
-		}),
-	);
-	return router;
-}
-
 async function buildClient(clientDirectory: string): Promise<BuildClient> {
 	return {
 		kind: 'build',
-		files: clientFiles(clientDirectory),
+		files: await clientFiles(clientDirectory),
 		scripts: documentScripts(await readClientManifest(clientDirectory)),
 	};
 }

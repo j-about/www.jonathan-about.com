@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { precompress } from './vite-plugins/precompress.ts';
 import { serverOnlyGuard } from './vite-plugins/server-only.ts';
 
 /**
@@ -7,7 +8,8 @@ import { serverOnlyGuard } from './vite-plugins/server-only.ts';
  *
  * - client: `app/entry.client.tsx` and what it imports, hashed under
  *   `build/client/assets/`, with the manifest the server reads the
- *   document's scripts from (`build/client/.vite/manifest.json`);
+ *   document's scripts from (`build/client/.vite/manifest.json`) and the
+ *   precompressed variants of each text file;
  * - ssr: `server/app.ts`, the Express application that serves the client
  *   files and renders the documents, written to `build/server/index.js`. npm
  *   dependencies stay external and are installed as production
@@ -56,5 +58,5 @@ export default defineConfig({
 			}
 		},
 	},
-	plugins: [react(), serverOnlyGuard()],
+	plugins: [react(), serverOnlyGuard(), precompress()],
 });
