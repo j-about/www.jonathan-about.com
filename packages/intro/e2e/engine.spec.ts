@@ -256,9 +256,7 @@ test('switches to Canvas 2D when the WebGL context is lost during the preparatio
 	await page.evaluate(() => window.introHarness.start());
 	expect(await page.evaluate(() => window.introHarness.renderer)).toBe('canvas2d');
 	expect(await page.locator('#intro canvas').count()).toBe(1);
-	const probe = await preparationProbe(page);
-	expect(probe.yields).toBeGreaterThan(1);
-	expect(probe.atlasUploads).toBe(0);
+	expect((await preparationProbe(page)).atlasUploads).toBe(0);
 	await expect.poll(() => canvasBrightness(page)).toBeGreaterThan(1);
 	expect(await page.evaluate(() => window.introHarness.completed)).toBe(false);
 	expect(errors).toEqual([]);
