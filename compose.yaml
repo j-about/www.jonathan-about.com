@@ -59,6 +59,27 @@ services:
       - directus-uploads:/directus/uploads
     restart: unless-stopped
 
+  jonathan-about-web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: jonathan-about-web:local
+    depends_on:
+      jonathan-about-directus:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      SITE_URL: http://localhost:${WEB_PORT:-3000}
+      DIRECTUS_INTERNAL_URL: http://jonathan-about-directus:8055
+      DIRECTUS_PUBLIC_URL: http://localhost:${DIRECTUS_PORT:-8055}
+      DIRECTUS_TOKEN: ${SITE_READER_TOKEN:?SITE_READER_TOKEN is not set}
+      REVALIDATE_TOKEN: ${REVALIDATE_TOKEN:?REVALIDATE_TOKEN is not set}
+      PREVIEW_TOKEN: ${PREVIEW_TOKEN:?PREVIEW_TOKEN is not set}
+    ports:
+      - 127.0.0.1:${WEB_PORT:-3000}:3000
+    restart: unless-stopped
+
 volumes:
   db-data:
   directus-uploads:

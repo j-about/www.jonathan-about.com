@@ -6,6 +6,7 @@
 | ------------------------- | ----------------------------------------------------------- | ---- | ----------------------------------- |
 | `jonathan-about-db`       | `postgres:18.7-trixie`, pinned by digest                    | 5432 | `pg_isready`                        |
 | `jonathan-about-directus` | `apps/directus/Dockerfile`, from `directus/directus:12.7.0` | 8055 | ready marker and `GET /server/ping` |
+| `jonathan-about-web`      | `apps/web/Dockerfile`, from `node:26.14.0-slim`             | 3000 | `GET /healthz`                      |
 
 The local stack (`compose.yaml`) and the production deployment run the same images. PostgreSQL
 keeps its data in a volume mounted at `/var/lib/postgresql`; Directus keeps uploaded files in a
@@ -279,3 +280,14 @@ the `Person` and the `WebSite`. Error pages and preview pages are `noindex`.
   exits with status 1. `apps/web/.env.example` documents each variable.
 - On `SIGTERM` or `SIGINT` the server stops accepting connections, closes idle keep-alive
   connections, lets running requests finish for up to ten seconds, then exits.
+
+### Image
+
+`apps/web/Dockerfile` has two stages. The build stage installs pnpm 12.26.0 explicitly (Node.js 26
+no longer bundles Corepack), installs the website's workspace dependencies with the frozen
+lockfile, builds the application and assembles its production dependencies with
+`pnpm deploy --prod`. The runtime stage, from the same `node:26.14.0-slim` image pinned by digest,
+holds `build/` and the production `node_modules` only, runs as the unprivileged `node` user with
+`NODE_ENV=production`, exposes port 3000 and checks `/healthz` with Node's `fetch`. The image
+contains no secret; configuration comes from the environment. In `compose.yaml` the service
+`jonathan-about-web` starts once Directus is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
