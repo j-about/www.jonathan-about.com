@@ -75,6 +75,12 @@ const GRILLE_TRIAD = 1 / 14;
 /** Triad width on screen, in CSS pixels, over which the grille becomes visible. */
 const GRILLE_VISIBLE_FROM_PX = 5;
 const GRILLE_VISIBLE_TO_PX = 12;
+/** Triad width over which the grille fades out again, as the dive enlarges it past the screen. */
+const GRILLE_HIDDEN_FROM_PX = 48;
+const GRILLE_HIDDEN_TO_PX = 140;
+/** Dive progress over which the number fades out as the camera passes through the ring. */
+const DIVE_NUMBER_FADE_FROM = 0.45;
+const DIVE_NUMBER_FADE_TO = 0.9;
 /** Largest offset of the red and blue channels (RGB fringing), in CSS pixels. */
 const MAX_FRINGE_PX = 3;
 /** Glow strengths. */
@@ -598,7 +604,9 @@ export class FrameComposer {
 	#composeGrille(list: DisplayList): void {
 		const camera = this.#camera;
 		const triadPx = camera.scale * GRILLE_TRIAD;
-		const amount = smoothstep(GRILLE_VISIBLE_FROM_PX, GRILLE_VISIBLE_TO_PX, triadPx);
+		const amount =
+			smoothstep(GRILLE_VISIBLE_FROM_PX, GRILLE_VISIBLE_TO_PX, triadPx) *
+			(1 - smoothstep(GRILLE_HIDDEN_FROM_PX, GRILLE_HIDDEN_TO_PX, triadPx));
 		list.grille.amount = amount;
 		list.grille.triadPx = triadPx;
 		list.grille.originX = this.#screenX(0);
@@ -609,8 +617,11 @@ export class FrameComposer {
 		const trace = this.plan.trace;
 		if (this.#options.dive) {
 			writeDive(trace, timeMs, this.#camera, this.#dive);
-			this.#composeNumber(timeMs, list, 1);
-			this.#composeGrille(list);
+			const opacity = 1 - smoothstep(DIVE_NUMBER_FADE_FROM, DIVE_NUMBER_FADE_TO, this.#dive.entry);
+			if (opacity > 0) {
+				this.#composeNumber(timeMs, list, opacity);
+				this.#composeGrille(list);
+			}
 			list.tunnel = this.#dive;
 			return;
 		}

@@ -47,6 +47,9 @@ in vec4 vGlow;
 out vec4 outColor;
 
 const float EDGE = ${EDGE};
+/* Share of the phosphor colour in each stripe, and the gain that keeps the mean brightness. */
+const float GRILLE_CHROMA = 0.15;
+const float GRILLE_GAIN = 1.6;
 
 float coverageAt(vec2 uv, float width) {
 	return smoothstep(EDGE - width, EDGE + width, texture(uAtlas, uv).r);
@@ -72,9 +75,12 @@ void main() {
 	if (uGrille > 0.0) {
 		vec2 pixel = gl_FragCoord.xy / uPixelRatio;
 		float phase = (pixel.x - uGrilleOrigin) / uTriadPx;
-		vec3 mask = vec3(stripe(phase, 0.0), stripe(phase, 1.0 / 3.0), stripe(phase, 2.0 / 3.0));
+		vec3 stripes = vec3(stripe(phase, 0.0), stripe(phase, 1.0 / 3.0), stripe(phase, 2.0 / 3.0));
+		/* Each stripe lights the whole colour, tinted towards its phosphor, so the hue stays green. */
+		float lit = stripes.r + stripes.g + stripes.b;
+		vec3 tint = mix(vec3(lit), stripes * 3.0, GRILLE_CHROMA);
 		float scan = 0.78 + 0.22 * cos(pixel.y / (uTriadPx * 0.5) * 6.2831853);
-		color = mix(color, color * mask * 2.4 * scan, uGrille);
+		color = mix(color, color * tint * GRILLE_GAIN * scan, uGrille);
 	}
 	outColor = vec4(color * vColor.a, 1.0);
 }
@@ -127,7 +133,9 @@ void main() {
 
 	/* Vertical phosphor stripes of the ring, extruded along the tube. */
 	float lane = ellipse.x / radius * STRIPES;
-	float stripe = pow(0.5 + 0.5 * cos(lane * TAU), 3.0);
+	/* Stripes narrower than a pixel blend to their mean (5/16) instead of aliasing. */
+	float resolved = clamp(1.5 - fwidth(lane) * 2.0, 0.0, 1.0);
+	float stripe = mix(0.3125, pow(0.5 + 0.5 * cos(lane * TAU), 3.0), resolved);
 	float lanePhase = fract(sin(floor(lane) * 12.9898) * 43758.5453) * TAU;
 	float streak = 0.85 + 0.15 * sin(depth * 3.0 - uTravel * 7.5 + lanePhase);
 

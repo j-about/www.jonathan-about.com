@@ -303,7 +303,8 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 		);
 	}
 
-	#largeDigit(char: string, x: number, y: number, em: number): void {
+	/** Draws a digit larger than the sheets as text, with a glow when it belongs to the number. */
+	#largeDigit(char: string, x: number, y: number, em: number, glow: boolean): void {
 		const context = this.#context;
 		const size = Math.round(em);
 		if (size !== this.#largeFontSize) {
@@ -313,7 +314,14 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 		context.font = this.#largeFont;
 		context.textAlign = 'center';
 		context.textBaseline = 'alphabetic';
+		if (glow) {
+			context.shadowColor = this.#traceFill;
+			context.shadowBlur = em * GLOW_BLUR * this.#pixelRatio * 0.5;
+		}
 		context.fillText(char, x, y + (CAP_HEIGHT_EM.trace * em) / 2);
+		if (glow) {
+			context.shadowBlur = 0;
+		}
 	}
 
 	render(list: DisplayList): void {
@@ -364,7 +372,7 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 				if (em > TRACE_SHEET_EM) {
 					context.globalAlpha = Math.min(1, locked ? alpha : green / typicalGreen);
 					context.fillStyle = this.#traceFill;
-					this.#largeDigit(traceChars[glyph] ?? '', x, y, em);
+					this.#largeDigit(traceChars[glyph] ?? '', x, y, em, locked);
 					continue;
 				}
 				const sheet = locked ? this.#numberSheet : this.#gridSheet;

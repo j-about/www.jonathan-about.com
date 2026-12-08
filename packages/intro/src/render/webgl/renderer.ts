@@ -138,7 +138,8 @@ export class WebGlFrameRenderer implements FrameRenderer {
 
 		this.#texture = atlasTexture(new Uint8Array(1), 1, 1);
 
-		this.#glyphGeometry.setIndex([0, 1, 2, 2, 1, 3]);
+		/* Counter-clockwise once y points down on screen, so that the quads face the camera. */
+		this.#glyphGeometry.setIndex([0, 2, 1, 2, 3, 1]);
 		this.#glyphGeometry.setAttribute(
 			'position',
 			new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), 3),
@@ -215,6 +216,10 @@ export class WebGlFrameRenderer implements FrameRenderer {
 	#ensureCapacity(capacity: number): void {
 		if (capacity <= this.#capacity) {
 			return;
+		}
+		if (this.#capacity > 0) {
+			/* Releases the GPU buffers of the smaller attributes; the geometry uploads again on use. */
+			this.#glyphGeometry.dispose();
 		}
 		const create = (): InstancedBufferAttribute => {
 			const attribute = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);

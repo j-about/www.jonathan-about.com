@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_CONTENT } from '../fixtures/seed-content.ts';
 import { TRACE_COLUMN_PITCH, TRACE_ROW_PITCH, TRACE_START_DIGIT_HEIGHT } from '../layout.ts';
-import { DESKTOP, phaseSpan, seedPlan } from './test-support.ts';
+import { DESKTOP, PHONE, phaseSpan, seedPlan } from './test-support.ts';
 import {
 	createDiveState,
 	createTraceCamera,
@@ -86,6 +86,14 @@ describe('framing and cuts (phase 6)', () => {
 	it('ends phase 6 with digits about 40 % of the picture high', () => {
 		writeGridCamera(plan.trace, phase6.endMs - 1, camera);
 		expect(camera.scale / DESKTOP.height).toBeCloseTo(TRACE_END_DIGIT_HEIGHT, 2);
+	});
+
+	it('measures the end size against a 4:3 frame on portrait screens', () => {
+		const phone = seedPlan(PHONE);
+		const phoneCamera = createTraceCamera();
+		writeGridCamera(phone.trace, phaseSpan(phone, 6).endMs - 1, phoneCamera);
+		const frameHeight = (PHONE.width * 3) / 4;
+		expect(phoneCamera.scale / frameHeight).toBeCloseTo(TRACE_END_DIGIT_HEIGHT, 2);
 	});
 
 	it('tightens continuously within a shot and jumps closer at every cut', () => {

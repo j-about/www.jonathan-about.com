@@ -28,6 +28,13 @@ import { easeInOutCubic, easeInQuad, lerp, progress, smoothstep, spreadTimes } f
 
 /** Digit height at the end of phase 6, as a fraction of the screen height. */
 export const TRACE_END_DIGIT_HEIGHT = 0.4;
+/**
+ * Narrowest width-to-height ratio of the frame the end digit height refers
+ * to: on taller screens (phones in portrait) it is measured against
+ * `width / FRAME_MIN_ASPECT` instead of the height, so that the last shots
+ * still show several digits side by side.
+ */
+const FRAME_MIN_ASPECT = 4 / 3;
 /** Share of the phase 6 zoom spent as a continuous push-in; the rest jumps at the cuts. */
 const PUSH_IN_SHARE = 0.35;
 /** Screen position of the dive digit at the end of phase 6, as fractions of the screen. */
@@ -132,7 +139,8 @@ export function createTracePlan(
 	const boundaries = [phase6.startMs, ...cuts, phase6.endMs];
 	const shotCount = boundaries.length - 1;
 	const logStart = Math.log(1 / layout.startFrameHeight);
-	const logEnd = Math.log(TRACE_END_DIGIT_HEIGHT);
+	const frameShare = Math.min(1, screen.width / FRAME_MIN_ASPECT / Math.max(1, screen.height));
+	const logEnd = Math.log(TRACE_END_DIGIT_HEIGHT * frameShare);
 	const totalLog = Math.max(0, logEnd - logStart);
 	const duration = Math.max(1, phase6.endMs - phase6.startMs);
 	const pushShare = cuts.length === 0 ? 1 : PUSH_IN_SHARE;
