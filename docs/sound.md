@@ -224,9 +224,10 @@ CHROMIUM_EXECUTABLE_PATH=/path/to/chromium pnpm --filter @jonathan-about/sound t
 pnpm --filter @jonathan-about/sound test:browser:container
 ```
 
-The container script installs PulseAudio with a null sink before running the tests: the image has
-no audio output, and Firefox keeps an `AudioContext` suspended when no output exists (Chromium and
-WebKit fall back to a silent output on their own).
+The container script installs PulseAudio with a null sink before running the tests: the image has no
+audio output, and Firefox keeps an `AudioContext` suspended when no output exists (Chromium and
+WebKit fall back to a silent output on their own). `scripts/playwright-audio.sh` does this, then
+runs the tests as the user of the host, so that the files they write belong to that user.
 
 ## Harness
 

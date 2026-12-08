@@ -25,7 +25,7 @@ place of the title.
 | `packages/studio`   | Code shared by the Studio extensions: Studio language, terminal face, reduced motion and build tooling.                                                |
 | `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins.                                   |
 | `tools/share-image` | The renderer of the seed's default share image.                                                                                                        |
-| `scripts/stack.sh`  | The local stack command.                                                                                                                               |
+| `scripts/`          | The local stack command (`stack.sh`), the secret scan of the pre-commit hook and the Playwright image runner.                                          |
 | `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                                                          |
 | `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                                                          |
 | `docs/`             | Architecture, content model, seed mapping, Studio extensions, typography, sound, intro, accessibility, security, measurements, decisions and progress. |

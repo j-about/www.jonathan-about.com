@@ -441,7 +441,8 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   `pnpm --filter @jonathan-about/web test:e2e:container` (`e2e/container.sh`) runs the four Firefox
   and WebKit projects in `mcr.microsoft.com/playwright:v1.65.2-noble` (pinned by digest), on the
   host's network against the same stack, with PulseAudio on a null sink so that Firefox can start
-  an audio context.
+  an audio context, and as the user of the host (`scripts/playwright-audio.sh`), who keeps owning
+  the test results.
 - The functional tests cover the pages and HTTP answers, preview and revalidation, the gate (once
   per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript), the page
   change (at most 400 ms, completed by a click or a key, none with reduced motion), screens (every

@@ -8,8 +8,9 @@
 # - The repository is mounted at its own path so that every link of
 #   node_modules resolves as on the host; E2E_ENV_FILE, when it names a file
 #   outside the repository, is mounted at its own path too.
-# - The image has no audio output, and Firefox only starts an AudioContext
-#   when one exists, so PulseAudio is installed and started with a null sink.
+# - `scripts/playwright-audio.sh` gives the container an audio output, which
+#   Firefox needs to start an AudioContext, and runs the tests as the user of
+#   the host, who keeps owning the files they write.
 # - The stack tests stop and start containers: they run on the host only.
 set -euo pipefail
 
@@ -40,13 +41,8 @@ done
 docker run --rm --init --ipc=host --network host \
 	"${volumes[@]}" \
 	"${environment[@]}" \
+	--env "HOST_UID=$(id -u)" \
+	--env "HOST_GID=$(id -g)" \
 	--workdir "$web_dir" \
 	"$image" \
-	bash -euo pipefail -c '
-		apt-get update >/dev/null 2>&1 || true
-		DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends pulseaudio >/dev/null
-		pulseaudio --daemonize --exit-idle-time=-1 2>/dev/null
-		pactl load-module module-null-sink sink_name=null >/dev/null
-		pactl set-default-sink null
-		node ./node_modules/@playwright/test/cli.js test "$@"
-	' bash "${projects[@]}" "$@"
+	"$repository_dir/scripts/playwright-audio.sh" "${projects[@]}" "$@"
