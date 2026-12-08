@@ -9,8 +9,8 @@
  * the copyright, version, trademark and licence names, and no OpenType layout
  * tables: every character maps to one glyph of the shared advance width, which
  * is all a character grid or a glyph atlas needs. TrueType hinting is removed:
- * only Windows applies it, and it makes the terminal file 70 % larger
- * (22.5 kB instead of 13.2 kB).
+ * only Windows applies it, and it would make the terminal file 70 % larger
+ * (22.5 kB with hinting, 13.2 kB without).
  *
  * The build stops when an original font lacks a requested code point, when a
  * subset does not map exactly the requested code points with the shared
