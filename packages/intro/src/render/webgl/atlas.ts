@@ -6,6 +6,12 @@
  * characters and a filled block for the cursor; large cells hold the trace
  * characters, which are drawn up to more than half the screen height. Each
  * glyph is centred in its cell on the middle of its cap height.
+ *
+ * The atlas is built in steps of one cell each (rasterising the glyph,
+ * computing its distance field and copying it into the shared texel array),
+ * so that the build can run in time slices (see `time-slicing.ts`). The
+ * layout of the cells is fixed before the first step, and every step writes
+ * only its own cell.
  */
 import { rainFont, terminalFont, traceFont } from '@jonathan-about/fonts';
 import type { ResolvedContent } from '../../content.ts';
@@ -13,9 +19,9 @@ import { isMirroredRainGlyph, RAIN_GLYPHS } from '../../sequencer/glyphs.ts';
 import type { RingGeometry } from '../../sequencer/trace.ts';
 import { CAP_HEIGHT_EM } from '../display-list.ts';
 import {
-	createRasterContext,
 	type GlyphStyle,
 	measureRing,
+	type RasterContextFactory,
 	rasterizeGlyph,
 	solidCoverage,
 } from '../raster.ts';
@@ -61,8 +67,15 @@ interface Placement {
 	readonly cell: number;
 }
 
-/** Rasterises every glyph the content needs and returns the atlas. */
-export function buildGlyphAtlas(doc: Document, resolved: ResolvedContent): GlyphAtlas {
+/**
+ * Steps that build the atlas of every glyph the content needs, one cell per
+ * step; the last step returns the atlas. `createContext` provides the two
+ * canvases the glyphs are rasterised in, one per cell size.
+ */
+export function* glyphAtlasSteps(
+	createContext: RasterContextFactory,
+	resolved: ResolvedContent,
+): Generator<void, GlyphAtlas, undefined> {
 	const smallCount = RAIN_GLYPHS.length + resolved.terminalCharacters.length + 1;
 	const smallPerRow = Math.floor(ATLAS_WIDTH / SMALL_CELL);
 	const largePerRow = Math.floor(ATLAS_WIDTH / LARGE_CELL);
@@ -108,25 +121,33 @@ export function buildGlyphAtlas(doc: Document, resolved: ResolvedContent): Glyph
 		};
 	};
 
-	const small = createRasterContext(doc, SMALL_CELL, SMALL_CELL);
+	const small = createContext(SMALL_CELL, SMALL_CELL);
 	const rainStyle: GlyphStyle = {
 		stack: rainFont.stack,
 		emPx: SMALL_EM,
 		capHeightEm: CAP_HEIGHT_EM.rain,
 	};
-	const rain = RAIN_GLYPHS.map((char, index) => {
+	const rain: AtlasEntry[] = [];
+	for (const [index, char] of RAIN_GLYPHS.entries()) {
 		const coverage = rasterizeGlyph(small, char, rainStyle, SMALL_CELL, isMirroredRainGlyph(index));
-		return write(nextSmall(), computeSdf(coverage, SMALL_CELL, SMALL_CELL, SMALL_RADIUS), SMALL_EM);
-	});
+		rain.push(
+			write(nextSmall(), computeSdf(coverage, SMALL_CELL, SMALL_CELL, SMALL_RADIUS), SMALL_EM),
+		);
+		yield;
+	}
 	const terminalStyle: GlyphStyle = {
 		stack: terminalFont.stack,
 		emPx: SMALL_EM,
 		capHeightEm: CAP_HEIGHT_EM.terminal,
 	};
-	const terminal = resolved.terminalCharacters.map((char) => {
+	const terminal: AtlasEntry[] = [];
+	for (const char of resolved.terminalCharacters) {
 		const coverage = rasterizeGlyph(small, char, terminalStyle, SMALL_CELL, false);
-		return write(nextSmall(), computeSdf(coverage, SMALL_CELL, SMALL_CELL, SMALL_RADIUS), SMALL_EM);
-	});
+		terminal.push(
+			write(nextSmall(), computeSdf(coverage, SMALL_CELL, SMALL_CELL, SMALL_RADIUS), SMALL_EM),
+		);
+		yield;
+	}
 	const solidField = computeSdf(
 		solidCoverage(SMALL_CELL, SOLID_INSET),
 		SMALL_CELL,
@@ -134,21 +155,26 @@ export function buildGlyphAtlas(doc: Document, resolved: ResolvedContent): Glyph
 		SMALL_RADIUS,
 	);
 	const solid = write(nextSmall(), solidField, 1);
+	yield;
 
-	const large = createRasterContext(doc, LARGE_CELL, LARGE_CELL);
+	const large = createContext(LARGE_CELL, LARGE_CELL);
 	const traceStyle: GlyphStyle = {
 		stack: traceFont.stack,
 		emPx: LARGE_EM,
 		capHeightEm: CAP_HEIGHT_EM.trace,
 	};
 	let ring: RingGeometry | null = null;
-	const trace = resolved.traceCharacters.map((char) => {
+	const trace: AtlasEntry[] = [];
+	for (const char of resolved.traceCharacters) {
 		const coverage = rasterizeGlyph(large, char, traceStyle, LARGE_CELL, false);
 		if (char === '0') {
 			ring = measureRing(coverage, LARGE_CELL, traceStyle);
 		}
-		return write(nextLarge(), computeSdf(coverage, LARGE_CELL, LARGE_CELL, LARGE_RADIUS), LARGE_EM);
-	});
+		trace.push(
+			write(nextLarge(), computeSdf(coverage, LARGE_CELL, LARGE_CELL, LARGE_RADIUS), LARGE_EM),
+		);
+		yield;
+	}
 
 	return {
 		width: ATLAS_WIDTH,

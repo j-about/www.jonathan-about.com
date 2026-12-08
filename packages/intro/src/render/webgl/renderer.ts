@@ -39,7 +39,9 @@ import {
 	KIND_TRACE,
 } from '../display-list.ts';
 import type { FrameRenderer } from '../frame-renderer.ts';
-import { type AtlasEntry, buildGlyphAtlas, type GlyphAtlas } from './atlas.ts';
+import { createRasterContext } from '../raster.ts';
+import { runToEnd } from '../time-slicing.ts';
+import { type AtlasEntry, type GlyphAtlas, glyphAtlasSteps } from './atlas.ts';
 import {
 	bloomFragmentShader,
 	fullscreenVertexShader,
@@ -244,7 +246,9 @@ export class WebGlFrameRenderer implements FrameRenderer {
 
 	/** Rasterises the glyph atlas once the faces are loaded; returns the measured ring of the zero. */
 	prepare(doc: Document, resolved: ResolvedContent): RingGeometry | null {
-		const atlas = buildGlyphAtlas(doc, resolved);
+		const atlas = runToEnd(
+			glyphAtlasSteps((width, height) => createRasterContext(doc, width, height), resolved),
+		);
 		const previous = this.#texture;
 		this.#texture = atlasTexture(atlas.data, atlas.width, atlas.height);
 		const uniform = this.#glyphMaterial.uniforms.uAtlas;
