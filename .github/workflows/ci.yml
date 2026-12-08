@@ -54,6 +54,10 @@ jobs:
         run: pnpm --filter @jonathan-about/share-image check
       - name: Unit and component tests
         run: pnpm test
+      - name: Website build
+        run: pnpm --filter @jonathan-about/web build
+      - name: JavaScript budget of each page
+        run: pnpm --filter @jonathan-about/web bundle-size
 
   audit:
     name: Dependency audit
