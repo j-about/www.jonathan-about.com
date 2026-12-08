@@ -10,7 +10,7 @@
 		".": "./src/index.ts",
 		"./components": "./src/components.ts",
 		"./testing": "./src/testing.ts",
-		"./rollup": "./src/rollup/inline-font-plugin.ts"
+		"./rollup": "./src/rollup/index.ts"
 	},
 	"bin": {
 		"vue-tsc6": "./bin/vue-tsc6.ts"
