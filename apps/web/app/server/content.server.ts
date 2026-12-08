@@ -41,6 +41,7 @@ import { type CacheCell, ContentCache } from './cache.server.ts';
 import { parseExtraOrigins } from './csp.server.ts';
 import type { DirectusGateway } from './directus.server.ts';
 import { ContentUnavailableError, DirectusRequestError } from './errors.server.ts';
+import { toIntroContent } from './intro.server.ts';
 import type { Logger } from './log.server.ts';
 import { parseSafeMarkdown } from './markdown.server.ts';
 import { mediaVersion } from './media.server.ts';
@@ -340,7 +341,7 @@ export function toLegalSections(
 export function createContentLoaders(gateway: DirectusGateway, logger: Logger) {
 	return {
 		async layout(): Promise<LayoutContent> {
-			const [settings, profile, pages] = await Promise.all([
+			const [settings, profile, pages, intro] = await Promise.all([
 				gateway.request(
 					readSingleton('site_settings', {
 						fields: ['*', { default_share_image: [...FILE_FIELDS] }],
@@ -353,11 +354,14 @@ export function createContentLoaders(gateway: DirectusGateway, logger: Logger) {
 						limit: -1,
 					}),
 				),
+				gateway.request(readSingleton('intro_settings', { fields: ['*'] })),
 			]);
+			const profileContent = toProfileContent(profile);
 			return {
 				site: toSiteContent(settings, logger),
-				profile: toProfileContent(profile),
+				profile: profileContent,
 				pages: toPageEntries(pages),
+				intro: toIntroContent(intro, profileContent, logger),
 			};
 		},
 		async skillGroups(): Promise<SkillGroupContent[]> {

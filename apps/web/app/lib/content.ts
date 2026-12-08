@@ -4,6 +4,7 @@
  * been validated and every Markdown field parsed into the safe subset.
  */
 
+import type { IntroContent } from '@jonathan-about/intro';
 import type { SiteSettingsUiCommandHelpItem } from '@jonathan-about/shared/content';
 import type { SafeLink } from './links.ts';
 import type { SafeMarkdown } from './markdown.ts';
@@ -75,12 +76,14 @@ export interface PageEntry {
 	readonly shareImage: MediaFile | null;
 }
 
-/** Content every page needs: settings, profile and pages, loaded together. */
+/** Content every page needs: settings, profile, pages and intro, loaded together. */
 export interface LayoutContent {
 	readonly site: SiteContent;
 	readonly profile: ProfileContent;
 	/** Pages the website renders, in menu order. */
 	readonly pages: readonly PageEntry[];
+	/** Texts and timing of the intro; `null` when the settings cannot make an intro. */
+	readonly intro: IntroContent | null;
 }
 
 export interface SkillContent {

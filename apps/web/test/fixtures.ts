@@ -82,6 +82,7 @@ export const LAYOUT: LayoutContent = {
 		email: 'jane@example.com',
 	},
 	pages: PAGES,
+	intro: null,
 };
 
 export const SKILL_GROUPS: readonly SkillGroupContent[] = [
