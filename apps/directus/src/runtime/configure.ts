@@ -48,6 +48,14 @@ export function previewBaseUrl(environment: RuntimeEnvironment): string {
 	return `${environment.previewBaseUrl}/api/preview/${environment.previewToken}`;
 }
 
+/**
+ * URLs the Visual Editor module opens: the home page through the preview
+ * entry point, which puts the framed website in preview mode.
+ */
+export function visualEditorUrls(environment: RuntimeEnvironment): { url: string }[] {
+	return [{ url: `${previewBaseUrl(environment)}/` }];
+}
+
 interface PushResult {
 	readonly stdout: string;
 }
@@ -174,6 +182,13 @@ export async function applyConfiguration(options: ConfigureOptions): Promise<voi
 		await rm(workingDirectory, { recursive: true, force: true });
 	}
 
-	await client.request(updateSettings({ preview_base_url: previewBaseUrl(environment) }));
-	logger.info('Environment settings injected', { settings: ['preview_base_url'] });
+	await client.request(
+		updateSettings({
+			preview_base_url: previewBaseUrl(environment),
+			visual_editor_urls: visualEditorUrls(environment),
+		}),
+	);
+	logger.info('Environment settings injected', {
+		settings: ['preview_base_url', 'visual_editor_urls'],
+	});
 }

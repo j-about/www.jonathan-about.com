@@ -35,7 +35,57 @@
       "mcp_prompts_collection": null,
       "mcp_system_prompt": null,
       "mcp_system_prompt_enabled": true,
-      "module_bar": null,
+      "module_bar": [
+        {
+          "enabled": true,
+          "id": "content",
+          "type": "module"
+        },
+        {
+          "enabled": true,
+          "id": "visual",
+          "type": "module"
+        },
+        {
+          "enabled": true,
+          "id": "users",
+          "type": "module"
+        },
+        {
+          "enabled": true,
+          "id": "files",
+          "type": "module"
+        },
+        {
+          "enabled": true,
+          "id": "insights",
+          "type": "module"
+        },
+        {
+          "enabled": true,
+          "id": "flows",
+          "type": "module"
+        },
+        {
+          "enabled": false,
+          "id": "deployments",
+          "type": "module"
+        },
+        {
+          "enabled": true,
+          "icon": "help",
+          "id": "docs",
+          "name": "$t:documentation",
+          "type": "link",
+          "url": "https://directus.com/docs"
+        },
+        {
+          "enabled": true,
+          "id": "settings",
+          "locked": true,
+          "type": "module"
+        }
+      ],
       "org_name": null,
       "product_updates": null,
       "project_color": "#1E7A3C",

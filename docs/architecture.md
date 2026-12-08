@@ -73,7 +73,9 @@ Every container start runs the same sequence, in `apps/directus/src/runtime/star
      presets, settings and translations, so that anything changed in the Studio outside the
      versioned files is reverted; every applied change is logged;
    - injects the settings that differ between environments: the Preview Base URL,
-     `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}`, used by the collections' preview links.
+     `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}`, used by the collections' preview links,
+     and the Visual Editor URL, the same entry point for the home page (see
+     [`decisions/0002-visual-editing.md`](./decisions/0002-visual-editing.md)).
 7. **Seed.** Each content unit (a collection, or skill groups with their skills) is imported at most
    once, in one request that Directus runs in one transaction. A marker row in
    `jonathan_about.seed_markers` records it, so content deleted in the Studio never comes back and
