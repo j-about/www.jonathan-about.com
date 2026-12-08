@@ -31,6 +31,17 @@ overrides:
   # provides its type declarations, so the workspace's TypeScript 7 satisfies it.
   "@volar/typescript>typescript:peer": <7 || 7.0.2
   "@volar/language-service>typescript:peer": <7 || 7.0.2
+  # Releases that fix security advisories of transitive development
+  # dependencies whose parents still require the vulnerable releases:
+  # - Lighthouse CI only calls `Launcher.getInstallations()`, which the
+  #   chrome-launcher release of Lighthouse itself provides without rimraf 3
+  #   and glob 7;
+  # - js-beautify loads glob, and editorconfig loads minimatch, only in its
+  #   command-line interface; both use `globSync`, `Minimatch` and `escape`,
+  #   which the fixed major releases keep.
+  "@lhci/cli>chrome-launcher": 1.2.3
+  "js-beautify>glob": 15.0.3
+  "editorconfig@3.0.2>minimatch": 11.0.12
 
 # Releases pnpm installs although they are younger than its minimum release age.
 minimumReleaseAgeExclude:
@@ -39,3 +50,5 @@ minimumReleaseAgeExclude:
   - "@intlify/message-compiler@11.4.27"
   - "@intlify/shared@11.4.27"
   - vue-i18n@11.4.27
+  - glob@15.0.3
+  - minimatch@11.0.12

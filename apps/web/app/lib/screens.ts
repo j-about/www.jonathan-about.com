@@ -1,0 +1,230 @@
+/**
+ * Screens of the terminal: the output of a page split into parts that each
+ * fit the output area, so that the terminal never scrolls.
+ *
+ * The server renders every block of the output (`data-block`, see
+ * `components/Terminal.tsx`). In the browser, `measureBlocks` reads where each
+ * block sits with every block shown, `planScreens` groups the blocks into
+ * screens, and `showScreen` hides the blocks of the other screens:
+ *
+ * - A block marked `data-keep-with-next` (a heading) always starts the same
+ *   screen as the block that follows it, and blocks laid out side by side
+ *   (the columns of a grid) stay together.
+ * - Hidden blocks stay in the accessibility tree, visually hidden, so screen
+ *   readers can read the whole page; focusing something on another screen
+ *   shows that screen (`screenOf`).
+ * - When a group of blocks does not fit on a screen on its own (large zoom,
+ *   very small screens, user text-spacing overrides), the page is not split:
+ *   it scrolls vertically and nothing is ever clipped.
+ */
+
+/** Vertical extent of a block, relative to the output area's content. */
+export interface BlockBox {
+	readonly top: number;
+	readonly bottom: number;
+	/**
+	 * Bottom of the block's margin box, `bottom` when absent. A screen's last
+	 * block keeps its bottom margin, which counts in the height of the screen.
+	 */
+	readonly marginBoxBottom?: number;
+	/** Whether the block starts the same screen as the block after it. */
+	readonly keepWithNext: boolean;
+}
+
+/** A screen: the blocks from `start` up to, not including, `end`. */
+export interface Screen {
+	readonly start: number;
+	readonly end: number;
+}
+
+export type ScreenPlan =
+	| { readonly mode: 'fit'; readonly screens: readonly Screen[] }
+	/** A group of blocks is taller than the output area: the page scrolls. */
+	| { readonly mode: 'scroll' };
+
+/** Tolerance of measurements, in CSS pixels, for sub-pixel layout. */
+const EPSILON = 0.5;
+
+/** Attribute of a block or container hidden because it is on another screen. */
+export const HIDDEN_ATTRIBUTE = 'data-screen-hidden';
+
+/** Attribute of the first block of the visible screen and of its containers. */
+export const START_ATTRIBUTE = 'data-screen-start';
+
+/** Groups of consecutive blocks that must share a screen: `[start, end)` ranges. */
+function groupBlocks(blocks: readonly BlockBox[]): Screen[] {
+	const groups: Screen[] = [];
+	let start = 0;
+	let bottom = Number.NEGATIVE_INFINITY;
+	for (let index = 0; index < blocks.length; index += 1) {
+		const block = blocks[index];
+		if (block === undefined) {
+			continue;
+		}
+		const previous = blocks[index - 1];
+		const sameRow = index > start && block.top < bottom - EPSILON;
+		const keptWithPrevious = previous?.keepWithNext === true;
+		if (index > start && !sameRow && !keptWithPrevious) {
+			groups.push({ start, end: index });
+			start = index;
+			bottom = Number.NEGATIVE_INFINITY;
+		}
+		bottom = Math.max(bottom, block.bottom);
+	}
+	if (blocks.length > 0) {
+		groups.push({ start, end: blocks.length });
+	}
+	return groups;
+}
+
+/**
+ * Splits blocks into screens of at most `available` pixels. Each screen
+ * takes as many whole groups as fit, from the top of its first block to the
+ * bottom of the margin box of its last; a screen's first block loses its
+ * top margin when it is shown.
+ */
+export function planScreens(blocks: readonly BlockBox[], available: number): ScreenPlan {
+	if (blocks.length === 0) {
+		return { mode: 'fit', screens: [{ start: 0, end: 0 }] };
+	}
+	const groups = groupBlocks(blocks);
+	const bottomOf = (group: Screen): number => {
+		let bottom = Number.NEGATIVE_INFINITY;
+		for (let index = group.start; index < group.end; index += 1) {
+			const block = blocks[index];
+			bottom = Math.max(bottom, block?.marginBoxBottom ?? block?.bottom ?? bottom);
+		}
+		return bottom;
+	};
+	const screens: Screen[] = [];
+	let current: { start: number; end: number; top: number } | null = null;
+	for (const group of groups) {
+		const top = blocks[group.start]?.top ?? 0;
+		const bottom = bottomOf(group);
+		if (bottom - top > available + EPSILON) {
+			return { mode: 'scroll' };
+		}
+		if (current !== null && bottom - current.top <= available + EPSILON) {
+			current.end = group.end;
+			continue;
+		}
+		if (current !== null) {
+			screens.push({ start: current.start, end: current.end });
+		}
+		current = { start: group.start, end: group.end, top };
+	}
+	if (current !== null) {
+		screens.push({ start: current.start, end: current.end });
+	}
+	return { mode: 'fit', screens };
+}
+
+/** Index of the screen holding block `block`, or `-1`. */
+export function screenOf(plan: ScreenPlan, block: number): number {
+	if (plan.mode === 'scroll') {
+		return -1;
+	}
+	return plan.screens.findIndex((screen) => block >= screen.start && block < screen.end);
+}
+
+/** `value` within `[0, count - 1]`. */
+export function clampScreen(value: number, count: number): number {
+	return Math.min(Math.max(0, Math.trunc(value)), Math.max(0, count - 1));
+}
+
+/** Screen number of a `page` search parameter (from 1), or 1 when absent or invalid. */
+export function parsePageParameter(value: string | null): number {
+	if (value === null || !/^[0-9]{1,6}$/.test(value)) {
+		return 1;
+	}
+	return Math.max(1, Number(value));
+}
+
+/** `search` with `page` set to `screen` (from 1), or removed for the first screen. */
+export function withPageParameter(search: string, screen: number): string {
+	const parameters = new URLSearchParams(search);
+	if (screen <= 1) {
+		parameters.delete('page');
+	} else {
+		parameters.set('page', String(screen));
+	}
+	const value = parameters.toString();
+	return value === '' ? '' : `?${value}`;
+}
+
+/** Blocks of `output`, in document order. */
+export function outputBlocks(output: HTMLElement): HTMLElement[] {
+	return Array.from(output.querySelectorAll<HTMLElement>('[data-block]'));
+}
+
+/** Shows every block of `output`, as before splitting. */
+export function showAllBlocks(output: HTMLElement): void {
+	for (const element of output.querySelectorAll(`[${HIDDEN_ATTRIBUTE}], [${START_ATTRIBUTE}]`)) {
+		element.removeAttribute(HIDDEN_ATTRIBUTE);
+		element.removeAttribute(START_ATTRIBUTE);
+	}
+}
+
+/** Positions of `blocks` relative to the top of `output`'s content; every block must be shown. */
+export function measureBlocks(output: HTMLElement, blocks: readonly HTMLElement[]): BlockBox[] {
+	const origin = output.getBoundingClientRect().top - output.scrollTop;
+	return blocks.map((block) => {
+		const box = block.getBoundingClientRect();
+		const margin = Number.parseFloat(getComputedStyle(block).marginBottom);
+		return {
+			top: box.top - origin,
+			bottom: box.bottom - origin,
+			marginBoxBottom: box.bottom - origin + (Number.isFinite(margin) ? Math.max(margin, 0) : 0),
+			keepWithNext: block.hasAttribute('data-keep-with-next'),
+		};
+	});
+}
+
+/** Elements between `element` (excluded) and `root` (excluded). */
+function containersOf(element: HTMLElement, root: HTMLElement): HTMLElement[] {
+	const containers: HTMLElement[] = [];
+	let parent = element.parentElement;
+	while (parent !== null && parent !== root) {
+		containers.push(parent);
+		parent = parent.parentElement;
+	}
+	return containers;
+}
+
+/**
+ * Shows the blocks of `screen` and hides the others, with the containers
+ * that hold no visible block.
+ */
+export function showScreen(
+	output: HTMLElement,
+	blocks: readonly HTMLElement[],
+	screen: Screen,
+): void {
+	showAllBlocks(output);
+	const visibleContainers = new Set<HTMLElement>();
+	blocks.forEach((block, index) => {
+		if (index >= screen.start && index < screen.end) {
+			for (const container of containersOf(block, output)) {
+				visibleContainers.add(container);
+			}
+		}
+	});
+	blocks.forEach((block, index) => {
+		if (index >= screen.start && index < screen.end) {
+			return;
+		}
+		block.setAttribute(HIDDEN_ATTRIBUTE, '');
+		for (const container of containersOf(block, output)) {
+			if (!visibleContainers.has(container)) {
+				container.setAttribute(HIDDEN_ATTRIBUTE, '');
+			}
+		}
+	});
+	const first = blocks[screen.start];
+	if (first !== undefined) {
+		first.setAttribute(START_ATTRIBUTE, '');
+		for (const container of containersOf(first, output)) {
+			container.setAttribute(START_ATTRIBUTE, '');
+		}
+	}
+}

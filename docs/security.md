@@ -1,0 +1,184 @@
+# Security of the website
+
+This document covers `apps/web`, the public website: its response headers, its
+Content-Security-Policy, the secrets it holds and how it treats content from Directus. The
+Directus hardening is described in [`architecture.md`](./architecture.md).
+
+## Headers of every response
+
+Set by the Express application (`apps/web/server/app.ts`, values in
+`app/server/security-headers.server.ts`) before any route runs:
+
+| Header                      | Value                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (two years)                                     |
+| `X-Content-Type-Options`    | `nosniff`                                                                             |
+| `Referrer-Policy`           | `strict-origin-when-cross-origin`                                                     |
+| `Permissions-Policy`        | every listed feature disabled, except `autoplay` and `fullscreen` for the site itself |
+
+`Permissions-Policy` disables `accelerometer`, `browsing-topics`, `camera`, `display-capture`,
+`encrypted-media`, `geolocation`, `gyroscope`, `magnetometer`, `microphone`, `midi`, `payment`,
+`picture-in-picture`, `publickey-credentials-get`, `screen-wake-lock`, `sync-xhr`, `usb` and
+`xr-spatial-tracking`. `autoplay=(self)` keeps the intro's sound possible after the visitor's
+gesture; `fullscreen=(self)` is unused today and costs nothing.
+
+Express's `X-Powered-By` header is disabled. Browsers ignore HSTS over plain HTTP, so the header is
+harmless on the local stack.
+
+## Content-Security-Policy
+
+Every response carries a policy, set per response:
+
+- **HTML documents** get the document policy below, with a nonce created for that request
+  (16 random bytes, base64) by `getLoadContext` in `server/app.ts`. It is set by the root route's
+  middleware (`app/server/response-headers.server.ts`), which builds it with
+  `app/server/csp.server.ts`.
+- **Everything else** (static files, the media proxy, `sitemap.xml`, `robots.txt`, the API, health
+  endpoints, route data) gets
+  `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`.
+
+### Document policy
+
+| Directive         | Sources                                                                        |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `default-src`     | `'self'`                                                                       |
+| `script-src`      | `'nonce-<nonce>'` `'strict-dynamic'` `https:` `'unsafe-inline'`                |
+| `style-src`       | `'self'` `'unsafe-inline'`, Tag Manager preview origins                        |
+| `img-src`         | `'self'`, Cookiebot, Google tag and Tag Manager preview origins, extra origins |
+| `font-src`        | `'self'`, Tag Manager preview origins                                          |
+| `connect-src`     | `'self'`, Cookiebot and Google tag origins, extra origins                      |
+| `frame-src`       | `'self'`, Cookiebot and Tag Manager origins, extra origins                     |
+| `frame-ancestors` | `DIRECTUS_PUBLIC_URL` only                                                     |
+| `form-action`     | `'self'`                                                                       |
+| `base-uri`        | `'none'`                                                                       |
+| `object-src`      | `'none'`                                                                       |
+| (flag)            | `upgrade-insecure-requests` when `SITE_URL` is HTTPS                           |
+
+**Scripts.** Only scripts that carry the response's nonce run. `'strict-dynamic'` extends that
+trust to the scripts a trusted script loads: the React Router modules imported by the nonced
+module script, and Cookiebot, Google Tag Manager and the tags Tag Manager loads once a nonced
+script inserts them. Browsers that support `'strict-dynamic'` ignore `https:` and `'unsafe-inline'`, which only
+keep older browsers working. In development (`NODE_ENV=development`) the policy adds
+`'unsafe-eval'`, which React uses for its development warnings.
+
+**Styles.** `'unsafe-inline'` is needed by the inline `style` attributes React renders (the width
+of an ASCII logo), by Cookiebot's banner and by the Directus Visual Editor overlay. Styles cannot
+run code.
+
+**Frames.** `frame-ancestors` names the Directus Studio alone, so that Live Preview and the Visual
+Editor can frame the website and no other site can.
+
+### Third-party origins
+
+Tracking (Cookiebot, and Google Tag Manager with Google Analytics 4) is enabled only when
+`site_settings.gtm_container_id` and `site_settings.cookiebot_id` are both set and valid; the
+pages then show the cookie settings button. The vendors' origins are in the policy at all times,
+so that setting the IDs needs no release.
+
+| Vendor                   | Directive     | Origins                                                                                                                                                                                     |
+| ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cookiebot                | `connect-src` | `https://consent.cookiebot.com`, `https://consentcdn.cookiebot.com`, `https://consent.cookiebot.eu`, `https://consentcdn.cookiebot.eu`                                                      |
+| Cookiebot                | `frame-src`   | `https://consentcdn.cookiebot.com`, `https://consentcdn.cookiebot.eu`                                                                                                                       |
+| Cookiebot                | `img-src`     | `https://imgsct.cookiebot.com`, `https://imgsct.cookiebot.eu`                                                                                                                               |
+| Google tag (GTM, GA4)    | `connect-src` | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.com`, `https://*.google.fr`, `https://*.g.doubleclick.net`, `https://pagead2.googlesyndication.com` |
+| Google tag (GTM, GA4)    | `img-src`     | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.com`, `https://*.google.fr`, `https://*.g.doubleclick.net`                                          |
+| Google Tag Manager       | `frame-src`   | `https://www.googletagmanager.com` (the `noscript` frame)                                                                                                                                   |
+| Tag Manager preview mode | `style-src`   | `https://www.googletagmanager.com`, `https://tagmanager.google.com`, `https://fonts.googleapis.com`                                                                                         |
+| Tag Manager preview mode | `img-src`     | `https://ssl.gstatic.com`, `https://www.gstatic.com`                                                                                                                                        |
+| Tag Manager preview mode | `font-src`    | `https://fonts.gstatic.com`, `data:`                                                                                                                                                        |
+
+Sources:
+
+- Cookiebot, developer documentation, "Cookiebot and Content Security Policy": the `.com` and
+  `.eu` consent and CDN hosts, the `imgsct` tracking pixel host. The Cookiebot scripts themselves
+  are loaded by a nonced script and need no `script-src` entry.
+- Google Tag Platform, "Use Tag Manager with a Content Security Policy" (security guides): the
+  nonce-aware Tag Manager snippet, the Google Analytics 4 `img-src` and `connect-src` hosts, the
+  Google Ads and Google signals hosts (`*.g.doubleclick.net`, `pagead2.googlesyndication.com`),
+  and the preview mode hosts. Google lists `https://*.google.<TLD>` for every country domain; the
+  policy names `google.com` and `google.fr`, the domains of the site's visitors. A visitor reaching
+  Google through another country domain loses the signals beacon, never page content.
+
+### Extra origins
+
+`site_settings.csp_extra_origins` adds origins to `connect-src`, `img-src` and `frame-src`, one per
+line, for tags added in Tag Manager later. Only HTTPS origins without path, query, wildcard or
+keyword are accepted (`https://host` or `https://host:port`, with a dot in the host); any other
+line is ignored and logged as a count, never as a value, so that a typing mistake never widens the
+policy. Extra origins never reach `script-src`: scripts are trusted only through the nonce.
+
+### Nonce for inline scripts
+
+Components that render an inline script read the response's nonce with `useNonce()` or render it
+with `<InlineScript code={…} />` (`app/lib/nonce.tsx`). The code of an inline script is a constant
+of the application; content from Directus or from the request never goes into one. Values a script
+needs are passed in `data-` attributes of the script element and read from
+`document.currentScript`, so React escapes them as attribute values. Two such scripts start
+`<head>`: the gate decision (`app/lib/gate.ts`, first visits only) and the consent and analytics
+loader with the Cookiebot and Tag Manager IDs (`app/lib/tracking.ts`, only when both IDs are set),
+which also puts its nonce on the two scripts it inserts so that Tag Manager can pass it on to
+custom HTML tags. The nonce is
+also published in `<meta property="csp-nonce">`, where Vite's module preload helper reads it for
+the `<link rel="modulepreload">` elements of lazily loaded chunks. In the browser, scripts added
+after hydration need no nonce: they are loaded by trusted scripts (`'strict-dynamic'`).
+
+## Secrets
+
+| Variable           | Use                                                               | Handling                                                                                                  |
+| ------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `DIRECTUS_TOKEN`   | static token of the read-only `site-reader` user                  | sent only to `DIRECTUS_INTERNAL_URL` from the server; never in a page, a URL the browser sees or a log    |
+| `REVALIDATE_TOKEN` | bearer token of `POST /api/revalidate`, sent by the Directus flow | compared in constant time (SHA-256 digests, `timingSafeEqual`); 401 with `WWW-Authenticate` otherwise     |
+| `PREVIEW_TOKEN`    | path segment of `/api/preview/<token>/<path>`                     | compared in constant time; a wrong token is a plain 404; the segment is replaced by `[token]` in the logs |
+
+The three tokens are 32 random bytes written as 64 lowercase hexadecimal characters. The server
+refuses to start when one is missing or malformed and logs the names of the invalid variables,
+never their values. They come from the environment only (Docker secrets or Compose variables), not
+from files in the image.
+
+## Preview mode
+
+`GET /api/preview/<token>/<path>` with the right token sets the `ja_preview` cookie and redirects
+to `/<path>` on the website itself (anything that would leave the origin resolves to a site path).
+The cookie:
+
+- holds an expiry time and an HMAC-SHA256 of it keyed with `PREVIEW_TOKEN`, never the token
+  itself, so rotating the token ends every preview session;
+- is `HttpOnly`, `SameSite=Lax`, `Path=/`, lives one hour (`Max-Age=3600`) and is `Secure` when
+  `SITE_URL` is HTTPS.
+
+A request with a valid cookie reads content straight from Directus, bypassing the cache, and is
+answered with `Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow` and
+`<meta name="robots" content="noindex, nofollow">`. In preview mode only, elements carry the
+`data-directus` attributes of the Visual Editor (see
+[`decisions/0002-visual-editing.md`](./decisions/0002-visual-editing.md)).
+
+## Content from Directus
+
+Content is untrusted, even though only Jonathan edits it:
+
+- **Links** (`contact_links.url`, `projects.website_url`, `projects.github_url`, links in Markdown)
+  are rendered only when their URL uses a scheme allowed for the field (`https:`, `tel:` in E.164,
+  `mailto:`; site paths and fragments in Markdown) and contains no whitespace, control character,
+  backslash, quote or angle bracket, and no credentials. `projects.github_url` must be on
+  `github.com`. Anything else (`javascript:`, `data:`, protocol-relative URLs) is dropped; the item
+  is logged by ID.
+- **Markdown** is parsed on the server into a fixed subset (paragraphs, headings, lists, links,
+  emphasis, inline code, line breaks) and rendered as React elements. Raw HTML is shown as text,
+  images become their alternative text, and no HTML string from content reaches the page.
+- **JSON-LD** is serialised with `<`, `>`, `&`, U+2028 and U+2029 escaped, so content can never
+  close its script element.
+- **Slugs, months and tracking IDs** are checked against the patterns of the content model.
+
+## Media proxy
+
+`/media/<file id>/<version>` serves only files that the served content references
+(`site_settings.default_share_image`, `pages.share_image`), through the `share` transformation
+preset, with the read token. Any other ID is a 404, so the proxy cannot be used to read other
+files. The upstream response is reduced to the image bytes, their type (JPEG, PNG or WebP only)
+and length; Directus headers are not forwarded.
+
+## Logs
+
+The server writes JSON lines (`level`, `time`, `msg`, `component: "web"`). Requests are logged with
+method, path without query string, status and duration. Logs never contain tokens, cookies, IP
+addresses, user agents, query strings or content values.

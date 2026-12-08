@@ -14,20 +14,21 @@ place of the title.
 
 ## Repository
 
-| Path                | Content                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `apps/directus`     | The Directus image: Dockerfile, Studio extensions, versioned schema and configuration, content seed and startup runtime. |
-| `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.       |
-| `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                           |
-| `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                              |
-| `packages/intro`    | The intro engine: sequencer, Three.js, Canvas 2D and still renderers, development harness and browser tests.             |
-| `packages/studio`   | Code shared by the Studio extensions: Studio language, terminal face, reduced motion and build tooling.                  |
-| `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins.     |
-| `tools/share-image` | The renderer of the seed's default share image.                                                                          |
-| `scripts/stack.sh`  | The local stack command.                                                                                                 |
-| `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                            |
-| `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                            |
-| `docs/`             | Architecture, content model, seed mapping, Studio extensions, typography, sound, intro, measurements and progress.       |
+| Path                | Content                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web`          | The public website: React Router, server-side rendered on Node.js, with its Dockerfile and browser tests.                                              |
+| `apps/directus`     | The Directus image: Dockerfile, Studio extensions, versioned schema and configuration, content seed and startup runtime.                               |
+| `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.                                     |
+| `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                                                         |
+| `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                                                            |
+| `packages/intro`    | The intro engine: sequencer, Three.js, Canvas 2D and still renderers, development harness and browser tests.                                           |
+| `packages/studio`   | Code shared by the Studio extensions: Studio language, terminal face, reduced motion and build tooling.                                                |
+| `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins.                                   |
+| `tools/share-image` | The renderer of the seed's default share image.                                                                                                        |
+| `scripts/stack.sh`  | The local stack command.                                                                                                                               |
+| `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                                                          |
+| `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                                                          |
+| `docs/`             | Architecture, content model, seed mapping, Studio extensions, typography, sound, intro, accessibility, security, measurements, decisions and progress. |
 
 ## Prerequisites
 
@@ -40,8 +41,8 @@ place of the title.
 ## Local stack
 
 From a clean clone, one command generates the git-ignored `.env` with random local secrets, builds
-the Directus image and starts PostgreSQL and Directus (configuration applied, Studio extensions
-loaded, seed imported), then waits until every service is healthy:
+the images and starts PostgreSQL, Directus (configuration applied, Studio extensions loaded, seed
+imported) and the website, then waits until every service is healthy:
 
 ```bash
 scripts/stack.sh
@@ -50,8 +51,11 @@ scripts/stack.sh
 | Service         | URL                         |
 | --------------- | --------------------------- |
 | Directus Studio | http://localhost:8055/admin |
+| Website         | http://localhost:3000       |
 
-Sign in to the Studio with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`.
+Sign in to the Studio with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`. A text changed and saved
+in the Studio shows on the website within seconds: a Directus flow purges the website's content
+cache.
 
 | Command                  | Effect                                                                  |
 | ------------------------ | ----------------------------------------------------------------------- |
@@ -63,8 +67,8 @@ Sign in to the Studio with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`.
 | `scripts/stack.sh reset` | Stops the stack and deletes its data (database and uploads).            |
 
 `.env` is never overwritten: delete it to generate new secrets, together with `scripts/stack.sh
-reset`, because the database keeps the first password. Change `DIRECTUS_PORT` in `.env` to publish
-Directus on another port.
+reset`, because the database keeps the first password. Change `DIRECTUS_PORT` or `WEB_PORT` in
+`.env` to publish the services on other ports.
 
 ## Development
 
@@ -94,6 +98,12 @@ and Gitleaks on the staged changes.
 | `pnpm --filter @jonathan-about/intro harness`                | Serves the intro's development harness on http://127.0.0.1:4318/.                                                  |
 | `pnpm --filter @jonathan-about/intro test:browser:container` | Runs the intro's Chromium tests in the Playwright image and rewrites its screenshots.                              |
 | `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs.                             |
+| `pnpm --filter @jonathan-about/web dev`                      | Serves the website with hot reload, reading `apps/web/.env` (see `apps/web/.env.example`).                         |
+| `pnpm --filter @jonathan-about/web build`                    | Builds the website; `start` serves the build.                                                                      |
+| `pnpm --filter @jonathan-about/web test:e2e`                 | Runs the website's browser tests in Chromium against a running stack ([details](./docs/architecture.md#tests)).    |
+| `pnpm --filter @jonathan-about/web test:e2e:container`       | Runs them in Firefox and WebKit in the Playwright image.                                                           |
+| `pnpm --filter @jonathan-about/web bundle-size`              | Measures the JavaScript each page loads, after a build, against the budget.                                        |
+| `pnpm --filter @jonathan-about/web lighthouse`               | Audits the pages and the gate of a running website with Lighthouse CI.                                             |
 
 ### Changing the Directus configuration
 
@@ -132,7 +142,11 @@ setup and the release flow.
   sound.
 - [`docs/intro.md`](./docs/intro.md): the intro engine, its screenshots, flashes, frame times and
   bundle.
+- [`docs/accessibility.md`](./docs/accessibility.md): how the website meets WCAG 2.2 AA, and the
+  manual keyboard and screen-reader checklist.
+- [`docs/security.md`](./docs/security.md): headers, Content Security Policy, tokens and preview.
 - [`docs/measurements.md`](./docs/measurements.md): measured timings and sizes.
+- [`docs/decisions/`](./docs/decisions/): the decision records (framework, visual editing).
 - [`docs/PROGRESS.md`](./docs/PROGRESS.md): the checklist of the definition of done.
 
 ## Licence

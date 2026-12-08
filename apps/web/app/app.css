@@ -1,0 +1,756 @@
+/*
+ * Terminal look of the website: one monospace face, phosphor green on black,
+ * no light theme. Colours are the TERMINAL_COLOURS of @jonathan-about/shared:
+ * text #79FDAD on #000000 (16.5:1), secondary text in the glow colour
+ * #3EB15D (7.7:1), focus and emphasis in the cursor colour #B2F7D9.
+ *
+ * The CRT texture (phosphor glow, vignette, scanlines) is a fixed layer
+ * behind the text: it only touches the black background, so it never lowers
+ * the contrast of the text, and it never moves.
+ */
+
+@import "@jonathan-about/fonts/fonts.css";
+
+:root {
+	--colour-background: #000000;
+	--colour-text: #79fdad;
+	--colour-glow: #3eb15d;
+	--colour-cursor: #b2f7d9;
+	--font-terminal: "Courier Prime", "Courier New", Courier, monospace;
+	--text-glow: 0 0 0.3em rgb(62 177 93 / 0.55);
+	--line: 1.5em;
+	--gutter: 1rem;
+	color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	background-color: var(--colour-background);
+	color: var(--colour-text);
+	font-family: var(--font-terminal);
+	font-weight: 400;
+	font-synthesis-weight: none;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100dvh;
+	font-size: 1rem;
+	line-height: 1.5;
+	text-shadow: var(--text-glow);
+	overflow-wrap: break-word;
+}
+
+body::before {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background:
+		repeating-linear-gradient(to bottom, rgb(0 0 0 / 0) 0 2px, rgb(0 0 0 / 0.45) 2px 3px),
+		radial-gradient(ellipse at center, rgb(0 0 0 / 0) 55%, rgb(0 0 0 / 0.85) 100%),
+		radial-gradient(ellipse at center, rgb(62 177 93 / 0.09), rgb(62 177 93 / 0) 75%);
+}
+
+@media (max-width: 26rem) {
+	:root {
+		--gutter: 0.5rem;
+	}
+
+	body {
+		font-size: 0.875rem;
+	}
+}
+
+/* Resets without specificity, so that every rule below overrides them. */
+
+:where(h1, h2, h3, h4, h5, h6, p, ul, ol, pre) {
+	margin: 0;
+	font-size: 1em;
+	font-weight: 400;
+}
+
+:where(ul, ol) {
+	padding: 0;
+	list-style: none;
+}
+
+strong,
+b {
+	font-weight: 400;
+}
+
+pre,
+code {
+	font-family: inherit;
+}
+
+::selection {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+a {
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+:where(.entries, .toc, .suggestions, .links, .contact-links, .command-link) a {
+	display: inline-block;
+	min-height: 24px;
+}
+
+a:hover {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+:focus-visible {
+	outline: 2px solid var(--colour-cursor);
+	outline-offset: 2px;
+}
+
+.skip-link {
+	position: absolute;
+	top: -10em;
+	left: var(--gutter);
+	z-index: 1;
+	padding: 0 1ch;
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-decoration: none;
+	text-shadow: none;
+}
+
+.skip-link:focus {
+	top: var(--gutter);
+}
+
+/*
+ * Terminal window: the main area grows, the console (command line and
+ * status bar) sits at the bottom.
+ *
+ * With scripting, the window is exactly one viewport high and the output
+ * area takes the height left between the prompt line and the menu; the
+ * client splits the output into screens of that height. The output scrolls
+ * on its own until the split, and the whole page scrolls when the client
+ * marks the window `data-screens="scroll"` (a block taller than a screen),
+ * so content is never clipped. Without scripting the page scrolls as a
+ * document.
+ */
+
+.terminal {
+	display: flex;
+	flex-direction: column;
+	min-height: 100dvh;
+}
+
+.screen,
+.console {
+	width: 100%;
+	max-width: calc(80ch + 2 * var(--gutter));
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+}
+
+.screen {
+	display: flex;
+	flex-direction: column;
+	flex: 1 0 auto;
+	padding-block: var(--gutter);
+}
+
+.screen:focus {
+	outline: none;
+}
+
+@media (scripting: enabled) {
+	.terminal:not([data-screens="scroll"]) {
+		height: 100dvh;
+		min-height: 0;
+	}
+
+	.terminal:not([data-screens="scroll"]) .screen {
+		flex: 1 1 0;
+		min-height: 0;
+	}
+
+	.terminal:not([data-screens="scroll"]) .output {
+		position: relative;
+		flex: 1 1 0;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-gutter: stable;
+		scrollbar-width: thin;
+		scrollbar-color: var(--colour-glow) var(--colour-background);
+	}
+
+	/* While the client measures the blocks: the width of a split output. */
+	.terminal[data-screens="measure"] .output {
+		overflow-y: hidden;
+	}
+}
+
+/* Blocks of the other screens: out of sight, still read by screen readers. */
+
+[data-screen-hidden] {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+[data-screen-start] {
+	margin-top: 0;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.prompt-path {
+	color: var(--colour-glow);
+}
+
+.output {
+	margin-top: var(--line);
+}
+
+/*
+ * One blank line between the blocks of the output, of a section and of a
+ * Markdown document; none between a section heading and what follows it.
+ */
+
+:where(.output, .output section, .markdown) > :where(* + *) {
+	margin-top: var(--line);
+}
+
+:where(.output section, .markdown) > :where(h2, h3, h4, h5, h6) + * {
+	margin-top: 0;
+}
+
+:where(.entries) > :where(li + li) {
+	margin-top: var(--line);
+}
+
+/* Headings are marked with capitals, never with weight. */
+
+h1,
+h2 {
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+h1.name {
+	letter-spacing: 0.5em;
+}
+
+h1.verbatim {
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+h3,
+h4,
+h5,
+h6 {
+	color: var(--colour-cursor);
+}
+
+h3::before {
+	content: "## " / "";
+	color: var(--colour-glow);
+}
+
+.tag {
+	color: var(--colour-glow);
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+em::before,
+em::after {
+	content: "_" / "";
+}
+
+strong {
+	color: var(--colour-cursor);
+}
+
+strong::before,
+strong::after {
+	content: "**" / "";
+}
+
+code {
+	color: var(--colour-cursor);
+}
+
+code::before,
+code::after {
+	content: "`" / "";
+}
+
+/* Lists. */
+
+.expertise li::before {
+	content: "> " / "";
+	color: var(--colour-glow);
+}
+
+.columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(26ch, 100%), 1fr));
+	column-gap: 2ch;
+}
+
+.columns li::before,
+.toc li::before,
+.suggestions li::before,
+.links li::before {
+	content: "- " / "";
+	color: var(--colour-glow);
+}
+
+.dates,
+.detail,
+.address {
+	color: var(--colour-glow);
+}
+
+/* Contact links: label and address side by side when they fit, stacked otherwise. */
+
+.contact-links {
+	container-type: inline-size;
+}
+
+.contact-links li {
+	display: grid;
+	grid-template-columns: 1fr;
+}
+
+.contact-links .address {
+	padding-left: 2ch;
+}
+
+@container (min-width: 56ch) {
+	.contact-links li {
+		grid-template-columns: 18ch 1fr;
+		column-gap: 2ch;
+	}
+
+	.contact-links .address {
+		padding-left: 0;
+	}
+}
+
+:where(.markdown) :where(ul) {
+	padding-left: 2ch;
+	list-style: "- " outside;
+}
+
+:where(.markdown) :where(ol) {
+	padding-left: 4ch;
+	list-style: decimal outside;
+}
+
+:where(.markdown) :where(li)::marker {
+	color: var(--colour-glow);
+}
+
+/* ASCII logo: shrinks to the width of the screen, never scrolls. */
+
+.ascii-logo {
+	container-type: inline-size;
+}
+
+.ascii-logo pre {
+	font-size: min(1em, 100cqi / (var(--ascii-columns, 80) * 0.6));
+	line-height: 1.15;
+	white-space: pre;
+	overflow: hidden;
+}
+
+/* Buttons: menu entries, status bar controls. */
+
+.button {
+	display: inline-block;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: none;
+	line-height: max(1.5em, 24px);
+	text-shadow: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+	color: var(--colour-glow);
+	cursor: default;
+}
+
+.button[aria-current="page"] {
+	background-color: var(--colour-glow);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+.button:focus-visible,
+.button:hover:not(:disabled, [aria-disabled="true"]) {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+.link-button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+	text-shadow: inherit;
+	cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+.menu {
+	flex: none;
+	margin-top: var(--line);
+}
+
+.menu ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 2ch;
+}
+
+/* Console: command line above the status bar. */
+
+.console {
+	flex: none;
+	padding-block: 0.25em 0.5em;
+	border-top: 1px solid var(--colour-glow);
+}
+
+.completions ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 2ch;
+}
+
+.command-row {
+	display: flex;
+	align-items: baseline;
+	gap: 1ch;
+}
+
+.command-row .prompt-path {
+	flex: none;
+}
+
+/* Narrow windows keep the working directory only, so the command has room. */
+@media (max-width: 30em) {
+	.command-row .prompt-host {
+		display: none;
+	}
+}
+
+.command-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: max(1em, 16px);
+	line-height: 1.5;
+	text-shadow: inherit;
+	caret-color: var(--colour-cursor);
+}
+
+.command-input::placeholder {
+	color: var(--colour-glow);
+	opacity: 1;
+}
+
+.status-bar {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 2ch;
+}
+
+.status-group {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 2ch;
+}
+
+/* Transcript of the commands typed on the page. */
+
+.transcript > * + * {
+	margin-top: var(--line);
+}
+
+.help-line {
+	display: grid;
+	grid-template-columns: minmax(0, 16ch) minmax(0, 1fr);
+	column-gap: 2ch;
+}
+
+.help-command {
+	color: var(--colour-cursor);
+}
+
+/* Targets of at least 24 px (see the rules of links and buttons), and 44 px on touch screens. */
+
+@media (pointer: coarse) {
+	.button {
+		min-width: 44px;
+		line-height: 44px;
+	}
+
+	.link-button,
+	:where(.entries, .toc, .suggestions, .links, .contact-links, .command-link) a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.command-input {
+		min-height: 44px;
+	}
+}
+
+/*
+ * Gate and intro: a black layer over the terminal while <html> carries
+ * data-gate. The terminal stays laid out underneath, hidden from sight and
+ * from assistive technologies.
+ */
+
+.gate {
+	display: none;
+}
+
+html[data-gate] .gate {
+	display: block;
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	background-color: var(--colour-background);
+}
+
+html[data-gate] .terminal {
+	visibility: hidden;
+}
+
+html[data-gate] body {
+	overflow: hidden;
+}
+
+.gate-stage {
+	position: absolute;
+	inset: 0;
+}
+
+.gate-connect {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 1ch;
+	padding: var(--gutter);
+}
+
+.gate-cursor {
+	display: inline-block;
+	width: 1ch;
+	height: 1.2em;
+	background-color: var(--colour-cursor);
+	box-shadow: 0 0 0.4em rgb(62 177 93 / 0.6);
+	animation: cursor-blink 660ms linear 7;
+}
+
+/* About 1.5 Hz, and still after 7 periods (4.6 s), under the 5 s of WCAG 2.2.2. */
+@keyframes cursor-blink {
+	0%,
+	49.9% {
+		opacity: 1;
+	}
+
+	50%,
+	100% {
+		opacity: 0;
+	}
+}
+
+.gate-controls {
+	position: absolute;
+	inset: auto 0 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 2ch;
+	padding: var(--gutter);
+}
+
+.gate .button:not(:hover, :focus-visible) {
+	background-color: var(--colour-background);
+}
+
+.gate-skip {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gate-cursor {
+		animation: none;
+	}
+}
+
+/*
+ * Cookiebot's consent banner and dialog in the terminal costume. Cookiebot
+ * injects its own stylesheet with specific selectors, which these rules
+ * override. Its floating "renew consent" widget is hidden: the status bar
+ * has the cookie settings button.
+ */
+
+/* biome-ignore-start lint/complexity/noImportantStyles: Cookiebot's own stylesheet is injected after this one with selectors of the same weight. */
+#CybotCookiebotDialog,
+#CybotCookiebotDialog * {
+	font-family: var(--font-terminal) !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	text-shadow: none !important;
+}
+
+#CybotCookiebotDialog {
+	border: 1px solid var(--colour-glow) !important;
+	background-color: var(--colour-background) !important;
+	color: var(--colour-text) !important;
+	letter-spacing: 0 !important;
+}
+
+#CybotCookiebotDialog h2,
+#CybotCookiebotDialog label,
+#CybotCookiebotDialog p,
+#CybotCookiebotDialog div,
+#CybotCookiebotDialog span,
+#CybotCookiebotDialog td,
+#CybotCookiebotDialog th {
+	color: var(--colour-text) !important;
+}
+
+#CybotCookiebotDialog a {
+	color: var(--colour-cursor) !important;
+}
+
+#CybotCookiebotDialog button,
+#CybotCookiebotDialog .CybotCookiebotDialogBodyButton {
+	border: 1px solid var(--colour-text) !important;
+	background-color: var(--colour-background) !important;
+	color: var(--colour-text) !important;
+}
+
+#CybotCookiebotDialog button:hover,
+#CybotCookiebotDialog button:focus-visible,
+#CybotCookiebotDialog #CybotCookiebotDialogBodyButtonAccept,
+#CybotCookiebotDialog #CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll {
+	background-color: var(--colour-text) !important;
+	color: var(--colour-background) !important;
+}
+
+#CybotCookiebotDialog input[type="checkbox"] {
+	accent-color: var(--colour-text);
+}
+
+#CybotCookiebotDialog .CybotCookiebotDialogBodyLevelButtonSlider {
+	background-color: var(--colour-glow) !important;
+}
+
+#CybotCookiebotDialog input:checked + .CybotCookiebotDialogBodyLevelButtonSlider {
+	background-color: var(--colour-text) !important;
+}
+
+#CybotCookiebotDialog :focus-visible {
+	outline: 2px solid var(--colour-cursor) !important;
+	outline-offset: 2px;
+}
+
+#CookiebotWidget {
+	display: none !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: end of the Cookiebot overrides. */
+
+/* Effects off when the reader asks for more contrast or forced colours. */
+
+@media (prefers-contrast: more) {
+	body {
+		text-shadow: none;
+	}
+
+	body::before {
+		content: none;
+	}
+}
+
+@media (forced-colors: active) {
+	body {
+		text-shadow: none;
+	}
+
+	body::before {
+		content: none;
+	}
+
+	.button:disabled,
+	.button[aria-disabled="true"] {
+		color: GrayText;
+	}
+}

@@ -84,8 +84,11 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 				(await readItems(stack, container, '/users', stack.secrets.siteReaderToken)).status,
 			).toBe(403);
 
-			const settings = await stack.sql('SELECT preview_base_url FROM directus_settings');
-			expect(settings).toEqual([`http://localhost:3000/api/preview/${stack.secrets.previewToken}`]);
+			const settings = await stack.sql(
+				"SELECT preview_base_url, visual_editor_urls->0->>'url' FROM directus_settings",
+			);
+			const previewUrl = `http://localhost:3000/api/preview/${stack.secrets.previewToken}`;
+			expect(settings).toEqual([`${previewUrl}\t${previewUrl}/`]);
 
 			await expectNoSecretInLogs(stack, container);
 			await stack.stop(container);

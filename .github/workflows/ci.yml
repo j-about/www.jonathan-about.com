@@ -41,7 +41,7 @@ jobs:
       - name: Formatting and linting
         run: pnpm exec biome ci .
       - name: Shell scripts
-        run: shellcheck scripts/*.sh packages/*/e2e/*.sh
+        run: shellcheck scripts/*.sh packages/*/e2e/*.sh apps/*/e2e/*.sh apps/*/scripts/*.sh
       - name: Workflows
         run: docker run --rm --volume "${PWD}:/repo" --workdir /repo "${ACTIONLINT_IMAGE}" -color
       - name: Type checks

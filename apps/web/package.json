@@ -1,0 +1,58 @@
+{
+	"name": "@jonathan-about/web",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Public website: server-rendered terminal pages, content cache, preview, media proxy and security headers.",
+	"license": "MIT",
+	"type": "module",
+	"files": [
+		"build"
+	],
+	"scripts": {
+		"dev": "node --env-file-if-exists=.env server/dev.ts",
+		"build": "react-router build",
+		"start": "node build/server/index.js",
+		"typegen": "react-router typegen",
+		"typecheck": "react-router typegen && tsc -p tsconfig.json",
+		"test": "vitest run",
+		"test:e2e": "playwright test",
+		"test:e2e:container": "e2e/container.sh",
+		"bundle-size": "node scripts/bundle-size.ts",
+		"lighthouse": "scripts/lighthouse.sh"
+	},
+	"dependencies": {
+		"@directus/sdk": "27.2.0",
+		"@react-router/express": "8.5.3",
+		"@react-router/node": "8.5.3",
+		"compression": "1.8.2",
+		"express": "5.3.0",
+		"isbot": "5.2.5",
+		"mdast-util-from-markdown": "2.1.0",
+		"react": "catalog:",
+		"react-dom": "catalog:",
+		"react-router": "8.5.3"
+	},
+	"devDependencies": {
+		"@axe-core/playwright": "4.14.1",
+		"@directus/visual-editing": "2.1.0",
+		"@jonathan-about/fonts": "workspace:*",
+		"@jonathan-about/intro": "workspace:*",
+		"@jonathan-about/shared": "workspace:*",
+		"@jonathan-about/sound": "workspace:*",
+		"@lhci/cli": "0.16.1",
+		"@playwright/test": "1.65.2",
+		"@react-router/dev": "8.5.3",
+		"@testing-library/dom": "10.4.2",
+		"@testing-library/react": "16.3.3",
+		"@types/compression": "1.8.1",
+		"@types/express": "5.0.6",
+		"@types/mdast": "4.0.4",
+		"@types/node": "26.6.11",
+		"@types/react": "19.3.3",
+		"@types/react-dom": "19.3.0",
+		"happy-dom": "21.0.4",
+		"typescript": "catalog:",
+		"vite": "8.4.1",
+		"vitest": "5.1.2"
+	}
+}

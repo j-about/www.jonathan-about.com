@@ -6,6 +6,7 @@
 | ------------------------- | ----------------------------------------------------------- | ---- | ----------------------------------- |
 | `jonathan-about-db`       | `postgres:18.7-trixie`, pinned by digest                    | 5432 | `pg_isready`                        |
 | `jonathan-about-directus` | `apps/directus/Dockerfile`, from `directus/directus:12.7.0` | 8055 | ready marker and `GET /server/ping` |
+| `jonathan-about-web`      | `apps/web/Dockerfile`, from `node:26.14.0-slim`             | 3000 | `GET /healthz`                      |
 
 The local stack (`compose.yaml`) and the production deployment run the same images. PostgreSQL
 keeps its data in a volume mounted at `/var/lib/postgresql`; Directus keeps uploaded files in a
@@ -22,6 +23,10 @@ volume mounted at `/directus/uploads`.
 | `apps/directus/sync/`        | Versioned configuration in the Environment Sync format.                                   |
 | `apps/directus/seed/`        | Content seed and default share image.                                                     |
 | `apps/directus/test/`        | Tests: `unit`, Docker `integration`, and Studio browser tests in `studio`.                |
+| `apps/web/`                  | Website: React Router application, Node server, Dockerfile.                               |
+| `apps/web/app/server/`       | Server-only modules: environment, Directus, cache, CSP, preview, media, SEO, logs.        |
+| `apps/web/test/`             | Unit and component tests (Vitest); `apps/web/e2e/`: browser tests (Playwright).           |
+| `apps/web/scripts/`          | Bundle size per page and Lighthouse CI audits; `apps/web/lighthouse/`: their settings.    |
 | `packages/shared/`           | Generated content types and the intro timeline, shared by the website and the extensions. |
 | `packages/studio/`           | Shared by the Studio extensions: language, terminal face, Rollup plugins, `vue-tsc6`.     |
 | `compose.yaml`               | Local stack.                                                                              |
@@ -72,7 +77,9 @@ Every container start runs the same sequence, in `apps/directus/src/runtime/star
      presets, settings and translations, so that anything changed in the Studio outside the
      versioned files is reverted; every applied change is logged;
    - injects the settings that differ between environments: the Preview Base URL,
-     `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}`, used by the collections' preview links.
+     `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}`, used by the collections' preview links,
+     and the Visual Editor URL, the same entry point for the home page (see
+     [`decisions/0002-visual-editing.md`](./decisions/0002-visual-editing.md)).
 7. **Seed.** Each content unit (a collection, or skill groups with their skills) is imported at most
    once, in one request that Directus runs in one transaction. A marker row in
    `jonathan_about.seed_markers` records it, so content deleted in the Studio never comes back and
@@ -155,3 +162,310 @@ removed from the settings, because they are injected at startup. After a schema 
 per collection, repeater item interfaces, dropdown choices as string unions, relations as the
 `@directus/sdk` expects them, and `ContentSchema`, the schema type of the SDK client. The website,
 the extensions and the runtime import these types from `@jonathan-about/shared`.
+
+## Website
+
+`apps/web` is the public website: a React Router 8 application in framework mode, rendered on the
+server by an Express 5 server on Node.js 26 (see
+[`decisions/0001-web-framework.md`](./decisions/0001-web-framework.md)). Every page is complete
+HTML without JavaScript; after hydration, page changes happen in the browser without reloading the
+document.
+
+### Routes
+
+| Path                            | Answer                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| `/`                             | `whoami`: name, job title, expertise                                       |
+| `/skills`                       | skill groups, category first and Matrix alias as a secondary tag           |
+| `/projects`, `/projects/<slug>` | project list; project page with its ASCII logo, description and links      |
+| `/education`                    | education entries, most recent first                                       |
+| `/contact`                      | contact links                                                              |
+| `/legal`                        | legal notice, privacy policy and terms of use, each an anchored section    |
+| any other path                  | 404 "command not found" with the closest commands                          |
+| `/sitemap.xml`, `/robots.txt`   | canonical URLs of every page and project; crawl rules and sitemap location |
+| `/media/<id>/<version>`         | share images, proxied from Directus (below)                                |
+| `POST /api/revalidate`          | cache invalidation webhook (below)                                         |
+| `/api/preview/<token>/<path>`   | preview entry point (below)                                                |
+| `/healthz`, `/readyz`           | health endpoints (below)                                                   |
+
+Every page is a terminal window: a skip link, the prompt line `jonathan@about:~$ <command>`, the
+output, the menu of the pages marked `show_in_menu`, and the console at the bottom with the command
+line and the status bar; the labels come from `site_settings`. The output is a sequence of blocks:
+every element marked `data-block` is one block, blocks never nest, and headings
+(`data-keep-with-next`) stay with the block that follows.
+
+### Interactive terminal
+
+The root layout renders the terminal window once (`TerminalFrame`, `app/components/Terminal.tsx`)
+and keeps it across client-side navigation and error pages; each page renders only its prompt line
+and output (`TerminalPage`). Without JavaScript every link still works and the page scrolls as a
+document.
+
+**Screens.** With scripting, the window is one viewport high (`100dvh`) and the output area takes
+the height left between the prompt line and the menu. After hydration the client measures every
+block and splits the output into screens (`app/lib/screens.ts`, `app/lib/use-screens.ts`): a screen
+takes whole blocks while they fit, a heading starts the same screen as the block after it, and
+blocks side by side (grid columns) stay together. The blocks of the other screens are visually
+hidden, positioned out of the flow but still in the accessibility tree, so a screen reader reads
+the whole page; when focus moves to something on another screen, that screen is shown. The
+server renders the same layout, so the split moves nothing on the first screen. While the client
+measures, the output area has no scroll bar, as once split, and a screen ends below the bottom
+margin of its last block, so a shown screen never scrolls. The split is computed again, at the next
+frame, when the window, the output area, a shown block or the fonts change size and when the
+content changes; the size changes that showing a screen causes are ignored. When one group of
+blocks is taller than the output area (zoom of 200 % or more, very small screens, user
+text-spacing overrides), splitting stops: the window gets `data-screens="scroll"`
+and the page scrolls vertically. Until the split, the output area scrolls on its own, so nothing
+is ever clipped.
+
+Screens are changed with the status bar's previous and next buttons, Page Up and Page Down, and the
+arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address
+(absent on the first screen, clamped to the available screens), updated with
+`history.replaceState`; a fragment (`/legal#privacy-policy`) shows the screen of its target. The
+canonical URL and the sitemap never carry `page`, and a navigation that changes only `page` does
+not load the page's data again (`shouldRevalidate`, `app/lib/revalidation.ts`). Page changes
+announce the document title, and screen changes "Screen n of m", in a polite live region.
+
+**Page change.** On a client-side navigation the command of the new prompt line types itself
+(20 ms per character, at most 200 ms), then the output prints from the top in 180 ms
+(`app/lib/typing.ts`), with a typing tick of the sound engine per character. The new page is in the
+DOM from the start: the animation only reveals it with a clip path. A click, tap or key press
+completes it at once, and it does not run with reduced motion. Focus moves to the main area unless
+it is already there (a menu link) or in the command line.
+
+**Command line.** The text field of the console (`app/components/CommandLine.tsx`) runs `help`,
+`ls`, `cd`, `cat`, `whoami`, `contact`, `legal`, `clear`, `replay` and `sound [on|off]`
+(`app/lib/commands.ts`). Tab completes command names and the arguments of `cd`, `cat` and `sound`
+and lists the candidates as buttons; Up and Down browse the commands typed so far, kept for the
+life of the document. Commands that open a page navigate like the menu; the others print below the
+page's output, after an echo of the prompt, and the terminal shows its last screen. `help` prints
+`site_settings.ui_command_help`, and an unknown command prints `<command>: <ui_not_found>`, then
+`ui_suggestions` and up to three of the closest commands (edit distance with transpositions) as
+links or buttons. `clear` empties the output until the next page. Every command is also a visible
+link or button, so typing is never required. In windows narrower than 30em the console's prompt
+keeps the working directory only (`~$`), so the field has room.
+
+**Targets.** Buttons and links of lists are at least 24 px high, and 44 px on touch screens
+(`pointer: coarse`); the command field uses a 16 px font at least, so that mobile browsers do not
+zoom into it.
+
+### Gate and intro
+
+A visitor's first page of a browser session starts with the gate: a black screen with a blinking
+block cursor, `[ <ui_gate_connect> ]` (Enter), `<ui_skip_intro>` (Escape) and the sound toggle
+(`app/components/Gate.tsx`, `app/lib/experience.tsx`). Whatever the landing page, the page itself
+is the server-rendered document underneath:
+
+- The server renders the gate only for browsers without the `ja_intro=seen` session cookie, never
+  for crawlers (`isbot`) or in preview mode (`app/server/gate.server.ts`).
+- A nonced inline script at the top of `<head>` (`GATE_SCRIPT`, `app/lib/gate.ts`) checks the
+  cookie again before first paint and sets `data-gate` on `<html>`; only then does the stylesheet
+  show the gate and hide the terminal (`visibility: hidden`), so content never flashes before the
+  gate. Without JavaScript the attribute is never set and the page shows as it is. Until
+  hydration, the script records clicks on the gate's buttons and Enter or Escape, and the gate
+  replays the last of them.
+- Connecting or skipping sets the session cookie (no expiry, `SameSite=Lax`, `Secure` over HTTPS),
+  so the gate shows once per browser session.
+
+Connecting unlocks the sound engine and plays the power-on thump, then starts the intro through
+the intro host (`app/lib/intro-host.ts`). The host loads the engine of `@jonathan-about/intro`
+through an injected loader (`INTRO_LOADER`, `app/lib/intro-loader.ts`), at idle priority as soon
+as the gate is interactive, or when the intro starts if it has not arrived; a failed load is tried
+again on the next start. The intro renders into an empty element under the `Skip intro` button and
+the sound toggle, which stay visible and focusable from the first frame to the last; Escape skips
+too. When the engine completes or is skipped, when no loader is configured, when there is no intro
+content, or when loading or starting fails, the layer is removed, the hum starts (unless sound is
+off), focus moves to the page and its title is announced. `replay` (status bar and command line)
+plays the intro again over the page, with its sounds; it is disabled when there is no intro to
+play. With reduced motion the engine gets `reducedMotion: true`; `?fps` passes `showFps`.
+
+The intro content comes from `intro_settings` and the profile, resolved on the server
+(`app/server/intro.server.ts`): the title is `title_text` or the profile's full name in capitals,
+the traced number is `traced_number` or the profile's E.164 phone in display form
+(`+33 1 83 64 45 80`: calling code, then the national number in pairs, a single leading digit when
+odd, `app/lib/phone.ts`), the dive digit is `dive_digit_index` when it names a digit, or the last
+digit, and the timing is `introTimingFromContent` checked by `computeIntroTimeline`. Settings that
+cannot make an intro are logged and leave the website without one.
+
+### Sound
+
+The sound engine of `@jonathan-about/sound` is created once per document (`app/lib/sound.ts`), so
+the hum survives client-side navigation. Any click or key press unlocks it; nothing plays before.
+On a page shown without the gate, the hum is requested at hydration and starts with the first
+interaction, so after a reload it resumes on the next click or key press. Audio is suspended while
+the tab is hidden, and with reduced motion only the thump and the hum play. The sound toggle (in
+the gate and the status bar) is a button with `aria-pressed`, labelled by `ui_sound` and followed by
+a visible `on` or `off`; the choice is stored in `localStorage` (`ja:sound`, on by default). The
+server renders the default state and the client corrects it after hydration.
+
+### Consent and analytics
+
+When `site_settings` holds both a Google Tag Manager container ID and a Cookiebot ID, `<head>`
+starts with one nonced inline script (`TRACKING_SCRIPT`, `app/lib/tracking.ts`) that reads the IDs
+from its `data-` attributes and, in this order, sets the Google Consent Mode v2 defaults
+(`ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` denied, waiting 500 ms
+for an update), inserts Cookiebot's `uc.js` and then Tag Manager's `gtm.js`. Both inserted scripts
+are ordered (`async = false`), so Cookiebot runs first and updates the consent state when the
+visitor decides; Tag Manager only fires the tags configured in it, and those that need consent
+wait for it. While either ID is empty, neither script is rendered and the status bar has no cookie
+settings button. The button calls `Cookiebot.renew()`, which reopens the banner; if Cookiebot did
+not load, it opens the legal page. The stylesheet restyles Cookiebot's banner as part of the
+terminal (monospace, phosphor green on black, square corners, no shadow) and hides Cookiebot's
+floating widget, which the status bar replaces.
+
+### Request flow
+
+1. Express sets the security headers ([`security.md`](./security.md)), starts the request log
+   line and compresses the response (Brotli or gzip).
+2. `/healthz` and `/readyz` are answered by Express. Files of `build/client` are served by Express;
+   hashed files under `/assets/` are cached for a year as `immutable`, the others for an hour.
+3. Everything else goes to the React Router request handler. `getLoadContext` creates the
+   request's CSP nonce, checks the preview cookie and gives the routes a content reader that
+   reads each resource at most once per request.
+4. The root route's middleware sets the Content-Security-Policy, `Cache-Control` (documents are
+   `private, no-cache`), the preview headers and `Retry-After` on 503 responses.
+5. `entry.server.tsx` streams the HTML with `renderToPipeableStream`, with the nonce on every
+   inline script. Crawlers get the whole document at once (`onAllReady`).
+
+Server-only code lives in `*.server.ts` modules and in `server/`; the client build refuses to
+bundle them. The production build is `build/client` (static files) and `build/server/index.js`, a
+bundle of `server/app.ts` that starts the server when Node runs it. `pnpm --filter
+@jonathan-about/web dev` runs the same server with Vite in middleware mode.
+
+### Content and cache
+
+The server reads Directus at `DIRECTUS_INTERNAL_URL` with `@directus/sdk`, typed with
+`ContentSchema`, and the static token of the read-only `site-reader` user (`DIRECTUS_TOKEN`). Each
+request to Directus times out after five seconds. Content is validated before it is cached (see
+"Content from Directus" in [`security.md`](./security.md)).
+
+Content is cached in the server's memory, one entry per resource (layout: settings, profile,
+pages and intro settings; skill groups; projects; education; contact links; legal sections), with
+stale-while-revalidate semantics:
+
+- an entry younger than five minutes is served as is;
+- an older entry is still served, and one background reload starts; a failed reload keeps the old
+  entry, so the website stays online while Directus is down;
+- after a failed load, no request waits for Directus again for five seconds;
+- when nothing is cached and Directus cannot be reached (for example after a restart while
+  Directus is down), pages answer with a static 503 page and `Retry-After: 30`.
+
+### Revalidation
+
+The Directus flow "Invalidate website cache" calls `POST /api/revalidate` on every content change,
+with `Authorization: Bearer <REVALIDATE_TOKEN>` and the body `{"event": …, "collection": …}`. The
+token is compared in constant time; the body is only logged. Every cache entry is marked invalid:
+the next request for it waits for a fresh load from Directus, and falls back to the invalid entry
+only if that load fails. Answers: 204 on success, 401 with a wrong or missing token, 400 for a body
+that is not a JSON object, 413 above 4 KB, 405 for other methods.
+
+### Preview
+
+Directus Live Preview opens `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}/<path>`. With the
+right token the website sets a signed, one-hour `ja_preview` cookie and redirects to `/<path>`; a
+wrong token is a 404. While the cookie is valid, pages read Directus directly, bypassing the cache,
+and are marked `noindex`. The Directus Visual Editor frames the same entry point; in preview mode
+the elements carry the attributes it needs (see
+[`decisions/0002-visual-editing.md`](./decisions/0002-visual-editing.md)).
+
+### Media
+
+Share images are served at `/media/<file id>/<version>`. The website proxies
+`/assets/<id>?key=share` of Directus (the `share` transformation preset, 1200 × 630 JPEG) with the
+read token. Only files referenced by served content are known: `site_settings.default_share_image`
+and `pages.share_image`; any other ID is a 404. The version is the file's `modified_on` timestamp
+(`uploaded_on` when it was never modified) in base 36, so the URL changes with the file and
+responses are cached for a year as `immutable`; an outdated version is redirected (307) to the
+current URL.
+
+### SEO
+
+Each page has its title and description (`pages`, `projects`, with the `site_settings` defaults),
+a canonical URL on `SITE_URL`, Open Graph and X card tags (`twitter:creator` from
+`site_settings.x_creator`) and the share image through `/media`. The home page carries JSON-LD for
+the `Person` and the `WebSite`. Error pages and preview pages are `noindex`.
+
+### Health, logs and shutdown
+
+- `GET /healthz` answers 200 while the process serves requests; it never calls Directus. The image's
+  health check uses it.
+- `GET /readyz` answers 200 when Directus answers `GET /server/ping` within two seconds, 503
+  otherwise.
+- Logs are JSON lines on standard output with the keys of the Directus logs (`level` as a pino
+  number, `time`, `msg`) and `component: "web"`: one line per request (method, path without query
+  string, status, duration; health checks at debug level), content load failures, revalidations
+  and preview starts. They never contain tokens, cookies, IP addresses, user agents, query strings
+  or content values.
+- The environment is validated at startup (`NODE_ENV`, `PORT`, `SITE_URL`,
+  `DIRECTUS_INTERNAL_URL`, `DIRECTUS_PUBLIC_URL`, `DIRECTUS_TOKEN`, `REVALIDATE_TOKEN`,
+  `PREVIEW_TOKEN`); every invalid variable is reported by name, never by value, and the process
+  exits with status 1. `apps/web/.env.example` documents each variable.
+- On `SIGTERM` or `SIGINT` the server stops accepting connections, closes idle keep-alive
+  connections, lets running requests finish for up to ten seconds, then exits.
+
+### Image
+
+`apps/web/Dockerfile` has two stages. The build stage installs pnpm 12.26.0 explicitly (Node.js 26
+no longer bundles Corepack), installs the website's workspace dependencies with the frozen
+lockfile, builds the application and assembles its production dependencies with
+`pnpm deploy --prod`. The runtime stage, from the same `node:26.14.0-slim` image pinned by digest,
+holds `build/` and the production `node_modules` only, runs as the unprivileged `node` user with
+`NODE_ENV=production`, exposes port 3000 and checks `/healthz` with Node's `fetch`. The image
+contains no secret; configuration comes from the environment. In `compose.yaml` the service
+`jonathan-about-web` starts once Directus is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
+
+### Tests
+
+- `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
+  CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation, commands and
+  completion, screens, page change, intro content, intro host with a fake engine, gate) and the
+  component tests of the page outputs and the terminal (Vitest, happy-dom).
+- `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
+  running Compose stack. They read the stack's environment file (the repository's `.env`, or the
+  file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
+  the containers with `docker compose` (project `E2E_COMPOSE_PROJECT` when it is not the default,
+  files `E2E_COMPOSE_FILE` when they are not `compose.yaml` alone). The tests start with the
+  session cookie that marks the intro as seen, except those of the gate, and fail on any uncaught
+  error of a page (`e2e/support/fixtures.ts`).
+- Browser matrix (`apps/web/playwright.config.ts`): Chromium, Firefox and WebKit, each on a 1280x800
+  desktop and on a phone (Pixel 7 for Chromium and Firefox, iPhone 15 for WebKit; Firefox has no
+  mobile mode, so its phone project has the Pixel 7's viewport, scale and touch screen only). Every
+  functional test runs in all six projects. `E2E_BROWSERS` limits the browser projects to those
+  installed, and `CHROMIUM_EXECUTABLE_PATH` selects a Chromium binary.
+  `pnpm --filter @jonathan-about/web test:e2e:container` (`e2e/container.sh`) runs the four Firefox
+  and WebKit projects in `mcr.microsoft.com/playwright:v1.65.2-noble` (pinned by digest), on the
+  host's network against the same stack, with PulseAudio on a null sink so that Firefox can start
+  an audio context.
+- The functional tests cover the pages and HTTP answers, preview and revalidation, the gate (once
+  per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript), the page
+  change (at most 400 ms, completed by a click or a key, none with reduced motion), screens (every
+  page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 % zoom, with no
+  clipped block and no scrolling inside a screen; `?page`; keys; focus; fragments; resizing; text
+  spacing), the command line, sound (no audio context before an interaction, one context across
+  pages, suspended while hidden, the stored preference), consent with fake IDs set through the
+  Directus API and both services stubbed with Playwright routing, keyboard use, and axe-core (WCAG
+  2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page, the gate and the
+  transcript. The accessibility design and the manual checks with screen readers are in
+  [`accessibility.md`](./accessibility.md).
+- `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
+  page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
+- The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
+  stale content and the 503 page (with axe at 1280x800 and 390x844), then starts Directus again.
+
+### Performance
+
+- `pnpm --filter @jonathan-about/web bundle-size` (`scripts/bundle-size.ts`), after a build, sums
+  for each page route the Brotli and gzip sizes of the JavaScript loaded with the document (entry,
+  root and page modules, their static imports and the route manifest) and fails when a page is over
+  100 kB of Brotli-compressed JavaScript. Modules loaded on demand (visual editing in the preview,
+  the intro engine) are not counted.
+- `pnpm --filter @jonathan-about/web lighthouse [base URL]` (`scripts/lighthouse.sh`) runs Lighthouse
+  CI (`@lhci/cli`) on an emulated phone with Lighthouse's default mobile throttling (simulated slow
+  4G: 150 ms round trip, 1.6 Mbit/s, CPU slowed down 4 times): every page of the sitemap with the
+  intro marked as seen (`lighthouse/content.json`), then the gate (`lighthouse/gate.json`). Each
+  page runs three times and the median run must reach a score of at least 95 in performance,
+  accessibility, best practices and SEO, a largest contentful paint under 2 s, a cumulative layout
+  shift under 0.05 and a total blocking time under 200 ms, the lab proxy for interaction to next
+  paint. The user agent is a phone's without the Lighthouse token, so the website serves the gate
+  and streams as to visitors. Reports stay in `.lighthouseci/`; nothing is uploaded.
+- Results are in [`measurements.md`](./measurements.md#website).
