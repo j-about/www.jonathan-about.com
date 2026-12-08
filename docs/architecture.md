@@ -25,6 +25,7 @@ volume mounted at `/directus/uploads`.
 | `apps/web/`                  | Website: React Router application, Node server, Dockerfile.                               |
 | `apps/web/app/server/`       | Server-only modules: environment, Directus, cache, CSP, preview, media, SEO, logs.        |
 | `apps/web/test/`             | Unit and component tests (Vitest); `apps/web/e2e/`: browser tests (Playwright).           |
+| `apps/web/scripts/`          | Bundle size per page and Lighthouse CI audits; `apps/web/lighthouse/`: their settings.    |
 | `packages/shared/`           | Generated content types and the intro timeline, shared by the website and the extensions. |
 | `compose.yaml`               | Local stack.                                                                              |
 
@@ -448,3 +449,21 @@ contains no secret; configuration comes from the environment. In `compose.yaml` 
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
   stale content and the 503 page (with axe at 1280x800 and 390x844), then starts Directus again.
+
+### Performance
+
+- `pnpm --filter @jonathan-about/web bundle-size` (`scripts/bundle-size.ts`), after a build, sums
+  for each page route the Brotli and gzip sizes of the JavaScript loaded with the document (entry,
+  root and page modules, their static imports and the route manifest) and fails when a page is over
+  100 kB of Brotli-compressed JavaScript. Modules loaded on demand (visual editing in the preview,
+  the intro engine) are not counted.
+- `pnpm --filter @jonathan-about/web lighthouse [base URL]` (`scripts/lighthouse.sh`) runs Lighthouse
+  CI (`@lhci/cli`) on an emulated phone with Lighthouse's default mobile throttling (simulated slow
+  4G: 150 ms round trip, 1.6 Mbit/s, CPU slowed down 4 times): every page of the sitemap with the
+  intro marked as seen (`lighthouse/content.json`), then the gate (`lighthouse/gate.json`). Each
+  page runs three times and the median run must reach a score of at least 95 in performance,
+  accessibility, best practices and SEO, a largest contentful paint under 2 s, a cumulative layout
+  shift under 0.05 and a total blocking time under 200 ms, the lab proxy for interaction to next
+  paint. The user agent is a phone's without the Lighthouse token, so the website serves the gate
+  and streams as to visitors. Reports stay in `.lighthouseci/`; nothing is uploaded.
+- Results are in [`measurements.md`](./measurements.md#website).

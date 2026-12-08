@@ -53,6 +53,8 @@ tests check, and the manual checks with screen readers that the automated tests 
   completion, history), the sound toggle, and the gate (Tab, Enter, Escape, Space).
 - **Layout**: every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 %
   zoom, and with WCAG text spacing, without clipped blocks.
+- **Lighthouse**: accessibility score 100 on every page and on the gate
+  ([`measurements.md`](./measurements.md#lighthouse)).
 
 ## Manual checklist
 

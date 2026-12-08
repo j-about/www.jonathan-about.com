@@ -16,7 +16,9 @@
 		"typecheck": "react-router typegen && tsc -p tsconfig.json",
 		"test": "vitest run",
 		"test:e2e": "playwright test",
-		"test:e2e:container": "e2e/container.sh"
+		"test:e2e:container": "e2e/container.sh",
+		"bundle-size": "node scripts/bundle-size.ts",
+		"lighthouse": "scripts/lighthouse.sh"
 	},
 	"dependencies": {
 		"@directus/sdk": "27.2.0",
@@ -37,6 +39,7 @@
 		"@jonathan-about/intro": "workspace:*",
 		"@jonathan-about/shared": "workspace:*",
 		"@jonathan-about/sound": "workspace:*",
+		"@lhci/cli": "0.16.1",
 		"@playwright/test": "1.65.2",
 		"@react-router/dev": "8.5.3",
 		"@testing-library/dom": "10.4.2",

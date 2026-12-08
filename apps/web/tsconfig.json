@@ -13,6 +13,7 @@
 		"test/**/*.ts",
 		"test/**/*.tsx",
 		"e2e/**/*.ts",
+		"scripts/**/*.ts",
 		".react-router/types/**/*",
 		"*.ts"
 	]
