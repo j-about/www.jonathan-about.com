@@ -6,9 +6,15 @@
  *
  * The terminal element carries `data-screens`: `fit` once the output is
  * split, `scroll` when a block cannot fit on a screen and the page scrolls
- * instead. Without the attribute (before hydration) the stylesheet lays the
- * terminal out as in `fit` mode, so splitting does not move anything on the
- * first screen.
+ * instead, and `measure` while the blocks are measured, which gives the
+ * output the width it has once split. Without the attribute (before
+ * hydration) the stylesheet lays the terminal out as in `fit` mode, so
+ * splitting does not move anything on the first screen.
+ *
+ * Showing a screen changes the size of the blocks it hides and shows, so the
+ * resize observer splits again only when the output area or a shown block
+ * has a size other than the one measured, and does it at the next frame,
+ * outside the observer's notifications.
  */
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -79,6 +85,27 @@ function blockIndexOf(blocks: readonly HTMLElement[], element: Element): number 
 	return block instanceof HTMLElement ? blocks.indexOf(block) : -1;
 }
 
+/** Tolerance of size comparisons, in CSS pixels, for sub-pixel layout. */
+const SIZE_EPSILON = 0.5;
+
+interface Size {
+	readonly width: number;
+	readonly height: number;
+}
+
+function sizeOf(element: Element): Size {
+	const box = element.getBoundingClientRect();
+	return { width: box.width, height: box.height };
+}
+
+function sameSize(left: Size | undefined, right: Size): boolean {
+	return (
+		left !== undefined &&
+		Math.abs(left.width - right.width) <= SIZE_EPSILON &&
+		Math.abs(left.height - right.height) <= SIZE_EPSILON
+	);
+}
+
 function sameBlocks(left: readonly HTMLElement[], right: readonly HTMLElement[]): boolean {
 	return left.length === right.length && left.every((block, index) => block === right[index]);
 }
@@ -90,6 +117,8 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const outputRef = useRef<HTMLElement | null>(null);
 	const indexRef = useRef(0);
 	const observerRef = useRef<ResizeObserver | null>(null);
+	/** Sizes of the output area and of every block when they were last measured. */
+	const sizesRef = useRef(new WeakMap<Element, Size>());
 
 	const output = useCallback((): HTMLElement | null => {
 		return terminalRef.current?.querySelector<HTMLElement>('[data-output]') ?? null;
@@ -128,10 +157,30 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 					? previousBlocks[previousPlan.screens[indexRef.current]?.start ?? 0]
 					: undefined;
 
-			terminal.setAttribute('data-screens', 'fit');
+			terminal.setAttribute('data-screens', 'measure');
 			showAllBlocks(element);
 			const blocks = outputBlocks(element);
 			const plan = planScreens(measureBlocks(element, blocks), element.clientHeight);
+			// A block shown in fit mode has the size it has while measured; in
+			// scroll mode, the size it has once the page scrolls.
+			const sizes = new WeakMap<Element, Size>();
+			const recordBlocks = (): void => {
+				for (const block of blocks) {
+					sizes.set(block, sizeOf(block));
+				}
+			};
+			if (plan.mode === 'fit') {
+				recordBlocks();
+			}
+			terminal.setAttribute('data-screens', plan.mode);
+			if (plan.mode === 'scroll') {
+				recordBlocks();
+			}
+			const main = terminal.querySelector('main');
+			if (main !== null) {
+				sizes.set(main, sizeOf(main));
+			}
+			sizesRef.current = sizes;
 			outputRef.current = element;
 			blocksRef.current = blocks;
 			planRef.current = plan;
@@ -147,7 +196,6 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			}
 
 			if (plan.mode === 'scroll') {
-				terminal.setAttribute('data-screens', 'scroll');
 				indexRef.current = 0;
 				setState({ position: 1, count: 1, mode: 'scroll' });
 				replacePageParameter(1);
@@ -180,8 +228,26 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		if (terminal === null) {
 			return;
 		}
-		const relayout = (): void => layout('keep');
-		const observer = new ResizeObserver(relayout);
+		let frame: number | null = null;
+		const relayout = (): void => {
+			if (frame === null) {
+				frame = requestAnimationFrame(() => {
+					frame = null;
+					layout('keep');
+				});
+			}
+		};
+		const observer = new ResizeObserver((entries) => {
+			const changed = entries.some(({ target }) => {
+				if (target.closest(`[${HIDDEN_ATTRIBUTE}]`) !== null) {
+					return false;
+				}
+				return !sameSize(sizesRef.current.get(target), sizeOf(target));
+			});
+			if (changed) {
+				relayout();
+			}
+		});
 		observerRef.current = observer;
 		const main = terminal.querySelector('main');
 		if (main !== null) {
@@ -196,11 +262,16 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		}
 		const fonts = 'fonts' in document ? document.fonts : null;
 		fonts?.addEventListener('loadingdone', relayout);
+		window.addEventListener('resize', relayout);
 		return () => {
+			if (frame !== null) {
+				cancelAnimationFrame(frame);
+			}
 			observer.disconnect();
 			observerRef.current = null;
 			mutations.disconnect();
 			fonts?.removeEventListener('loadingdone', relayout);
+			window.removeEventListener('resize', relayout);
 		};
 	}, [layout, terminalRef]);
 

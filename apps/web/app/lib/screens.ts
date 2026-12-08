@@ -22,6 +22,11 @@
 export interface BlockBox {
 	readonly top: number;
 	readonly bottom: number;
+	/**
+	 * Bottom of the block's margin box, `bottom` when absent. A screen's last
+	 * block keeps its bottom margin, which counts in the height of the screen.
+	 */
+	readonly marginBoxBottom?: number;
 	/** Whether the block starts the same screen as the block after it. */
 	readonly keepWithNext: boolean;
 }
@@ -74,8 +79,9 @@ function groupBlocks(blocks: readonly BlockBox[]): Screen[] {
 
 /**
  * Splits blocks into screens of at most `available` pixels. Each screen
- * takes as many whole groups as fit, measured from the top of its first
- * block; a screen's first block loses its top margin when it is shown.
+ * takes as many whole groups as fit, from the top of its first block to the
+ * bottom of the margin box of its last; a screen's first block loses its
+ * top margin when it is shown.
  */
 export function planScreens(blocks: readonly BlockBox[], available: number): ScreenPlan {
 	if (blocks.length === 0) {
@@ -85,7 +91,8 @@ export function planScreens(blocks: readonly BlockBox[], available: number): Scr
 	const bottomOf = (group: Screen): number => {
 		let bottom = Number.NEGATIVE_INFINITY;
 		for (let index = group.start; index < group.end; index += 1) {
-			bottom = Math.max(bottom, blocks[index]?.bottom ?? bottom);
+			const block = blocks[index];
+			bottom = Math.max(bottom, block?.marginBoxBottom ?? block?.bottom ?? bottom);
 		}
 		return bottom;
 	};
@@ -163,9 +170,11 @@ export function measureBlocks(output: HTMLElement, blocks: readonly HTMLElement[
 	const origin = output.getBoundingClientRect().top - output.scrollTop;
 	return blocks.map((block) => {
 		const box = block.getBoundingClientRect();
+		const margin = Number.parseFloat(getComputedStyle(block).marginBottom);
 		return {
 			top: box.top - origin,
 			bottom: box.bottom - origin,
+			marginBoxBottom: box.bottom - origin + (Number.isFinite(margin) ? Math.max(margin, 0) : 0),
 			keepWithNext: block.hasAttribute('data-keep-with-next'),
 		};
 	});

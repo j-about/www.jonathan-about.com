@@ -205,10 +205,13 @@ takes whole blocks while they fit, a heading starts the same screen as the block
 blocks side by side (grid columns) stay together. The blocks of the other screens are visually
 hidden, positioned out of the flow but still in the accessibility tree, so a screen reader reads
 the whole page; when focus moves to something on another screen, that screen is shown. The
-server renders the same layout, so the split moves nothing on the first screen. The split is
-computed again when the window, a block or the fonts change size and when the content changes.
-When one group of blocks is taller than the output area (zoom of 200 % or more, very small
-screens, user text-spacing overrides), splitting stops: the window gets `data-screens="scroll"`
+server renders the same layout, so the split moves nothing on the first screen. While the client
+measures, the output area has no scroll bar, as once split, and a screen ends below the bottom
+margin of its last block, so a shown screen never scrolls. The split is computed again, at the next
+frame, when the window, the output area, a shown block or the fonts change size and when the
+content changes; the size changes that showing a screen causes are ignored. When one group of
+blocks is taller than the output area (zoom of 200 % or more, very small screens, user
+text-spacing overrides), splitting stops: the window gets `data-screens="scroll"`
 and the page scrolls vertically. Until the split, the output area scrolls on its own, so nothing
 is ever clipped.
 

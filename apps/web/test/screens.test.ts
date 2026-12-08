@@ -67,6 +67,22 @@ describe('planScreens', () => {
 		});
 	});
 
+	it('counts the bottom margin of the last block of a screen', () => {
+		const blocks: BlockBox[] = [
+			{ top: 0, bottom: 40, marginBoxBottom: 40, keepWithNext: false },
+			{ top: 48, bottom: 88, marginBoxBottom: 120, keepWithNext: false },
+			{ top: 120, bottom: 160, marginBoxBottom: 160, keepWithNext: false },
+		];
+		expect(planScreens(blocks, 115)).toEqual({
+			mode: 'fit',
+			screens: [
+				{ start: 0, end: 1 },
+				{ start: 1, end: 3 },
+			],
+		});
+		expect(planScreens(blocks.slice(1, 2), 60)).toEqual({ mode: 'scroll' });
+	});
+
 	it('scrolls when a group is taller than a screen', () => {
 		expect(planScreens(stack([24, 300, 24]), 200)).toEqual({ mode: 'scroll' });
 		expect(planScreens(stack([150, 150], 24, [0]), 200)).toEqual({ mode: 'scroll' });

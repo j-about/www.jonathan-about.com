@@ -197,6 +197,11 @@ a:hover {
 		scrollbar-width: thin;
 		scrollbar-color: var(--colour-glow) var(--colour-background);
 	}
+
+	/* While the client measures the blocks: the width of a split output. */
+	.terminal[data-screens="measure"] .output {
+		overflow-y: hidden;
+	}
 }
 
 /* Blocks of the other screens: out of sight, still read by screen readers. */
