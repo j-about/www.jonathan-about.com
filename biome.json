@@ -46,6 +46,9 @@
 			"enabled": true
 		}
 	},
+	"html": {
+		"experimentalFullSupportEnabled": true
+	},
 	"linter": {
 		"enabled": true,
 		"rules": {
@@ -73,6 +76,18 @@
 			}
 		}
 	},
+	"overrides": [
+		{
+			"includes": ["**/*.vue"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"useHookAtTopLevel": "off"
+					}
+				}
+			}
+		}
+	],
 	"assist": {
 		"enabled": true,
 		"actions": {

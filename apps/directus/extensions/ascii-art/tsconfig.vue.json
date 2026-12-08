@@ -1,0 +1,13 @@
+{
+	"extends": "../../../../tsconfig.base.json",
+	"compilerOptions": {
+		"lib": ["es2024", "dom", "dom.iterable"],
+		"types": []
+	},
+	"vueCompilerOptions": {
+		"checkUnknownComponents": true,
+		"checkUnknownDirectives": true,
+		"checkUnknownEvents": true
+	},
+	"include": ["src/**/*.vue", "src/**/*.ts", "test/**/*.ts", "types/studio-components.d.ts"]
+}

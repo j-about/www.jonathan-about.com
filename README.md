@@ -14,19 +14,20 @@ place of the title.
 
 ## Repository
 
-| Path                | Content                                                                                                              |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `apps/directus`     | The Directus image: Dockerfile, versioned schema and configuration, content seed and startup runtime.                |
-| `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.   |
-| `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                       |
-| `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                          |
-| `packages/intro`    | The intro engine: sequencer, Three.js, Canvas 2D and still renderers, development harness and browser tests.         |
-| `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins. |
-| `tools/share-image` | The renderer of the seed's default share image.                                                                      |
-| `scripts/stack.sh`  | The local stack command.                                                                                             |
-| `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                        |
-| `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                        |
-| `docs/`             | Architecture, content model, seed mapping, typography, sound, intro, measurements and progress.                      |
+| Path                | Content                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `apps/directus`     | The Directus image: Dockerfile, Studio extensions, versioned schema and configuration, content seed and startup runtime. |
+| `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.       |
+| `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                           |
+| `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                              |
+| `packages/intro`    | The intro engine: sequencer, Three.js, Canvas 2D and still renderers, development harness and browser tests.             |
+| `packages/studio`   | Code shared by the Studio extensions: Studio language, terminal face, reduced motion and build tooling.                  |
+| `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins.     |
+| `tools/share-image` | The renderer of the seed's default share image.                                                                          |
+| `scripts/stack.sh`  | The local stack command.                                                                                                 |
+| `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                            |
+| `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                            |
+| `docs/`             | Architecture, content model, seed mapping, Studio extensions, typography, sound, intro, measurements and progress.       |
 
 ## Prerequisites
 
@@ -39,8 +40,8 @@ place of the title.
 ## Local stack
 
 From a clean clone, one command generates the git-ignored `.env` with random local secrets, builds
-the Directus image and starts PostgreSQL and Directus (configuration applied, seed imported), then
-waits until every service is healthy:
+the Directus image and starts PostgreSQL and Directus (configuration applied, Studio extensions
+loaded, seed imported), then waits until every service is healthy:
 
 ```bash
 scripts/stack.sh
@@ -75,22 +76,24 @@ pnpm install
 `pnpm install` also installs the Git pre-commit hook (Lefthook), which runs Biome on the staged files
 and Gitleaks on the staged changes.
 
-| Script                                                       | Effect                                                                                 |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `pnpm format`                                                | Formats every file with Biome.                                                         |
-| `pnpm lint`                                                  | Checks formatting and lint rules with Biome.                                           |
-| `pnpm lint:fix`                                              | Applies Biome's safe fixes.                                                            |
-| `pnpm typecheck`                                             | Type-checks every package with TypeScript 7.0.2.                                       |
-| `pnpm test`                                                  | Runs the unit and component tests of every package.                                    |
-| `pnpm types:generate`                                        | Regenerates the content types of `packages/shared` from the versioned schema.          |
-| `pnpm types:check`                                           | Fails when the generated content types differ from the versioned schema.               |
-| `pnpm --filter @jonathan-about/directus sync:pull`           | Exports the configuration of the local Directus into `apps/directus/sync`.             |
-| `pnpm --filter @jonathan-about/directus test:integration`    | Runs the Docker integration tests of the Directus image (build it first).              |
-| `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.      |
-| `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.         |
-| `pnpm --filter @jonathan-about/intro harness`                | Serves the intro's development harness on http://127.0.0.1:4318/.                      |
-| `pnpm --filter @jonathan-about/intro test:browser:container` | Runs the intro's Chromium tests in the Playwright image and rewrites its screenshots.  |
-| `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs. |
+| Script                                                       | Effect                                                                                                             |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `pnpm format`                                                | Formats every file with Biome.                                                                                     |
+| `pnpm lint`                                                  | Checks formatting and lint rules with Biome.                                                                       |
+| `pnpm lint:fix`                                              | Applies Biome's safe fixes.                                                                                        |
+| `pnpm typecheck`                                             | Type-checks every package with TypeScript 7.0.2.                                                                   |
+| `pnpm test`                                                  | Runs the unit and component tests of every package.                                                                |
+| `pnpm types:generate`                                        | Regenerates the content types of `packages/shared` from the versioned schema.                                      |
+| `pnpm types:check`                                           | Fails when the generated content types differ from the versioned schema.                                           |
+| `pnpm --filter @jonathan-about/directus sync:pull`           | Exports the configuration of the local Directus into `apps/directus/sync`.                                         |
+| `pnpm --filter @jonathan-about/directus test:integration`    | Runs the Docker integration tests of the Directus image (build it first).                                          |
+| `pnpm --filter "./apps/directus/extensions/*" run build`     | Builds the Studio extensions; `typecheck` and `test` check them.                                                   |
+| `pnpm --filter @jonathan-about/directus test:studio`         | Runs the Studio extensions in Chromium against a running stack ([details](./apps/directus/test/studio/README.md)). |
+| `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.                                  |
+| `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.                                     |
+| `pnpm --filter @jonathan-about/intro harness`                | Serves the intro's development harness on http://127.0.0.1:4318/.                                                  |
+| `pnpm --filter @jonathan-about/intro test:browser:container` | Runs the intro's Chromium tests in the Playwright image and rewrites its screenshots.                              |
+| `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs.                             |
 
 ### Changing the Directus configuration
 
@@ -123,6 +126,8 @@ setup and the release flow.
   configuration and seed.
 - [`docs/content-model.md`](./docs/content-model.md): collections, fields, access and flow.
 - [`docs/seed-mapping.md`](./docs/seed-mapping.md): how the previous content became the seed.
+- [`docs/extensions.md`](./docs/extensions.md): the `ascii-art` and `intro-preview` Studio
+  interfaces.
 - [`docs/typography.md`](./docs/typography.md) and [`docs/sound.md`](./docs/sound.md): fonts and
   sound.
 - [`docs/intro.md`](./docs/intro.md): the intro engine, its screenshots, flashes, frame times and

@@ -16,5 +16,26 @@ catalog:
 allowBuilds:
   lefthook: true
   esbuild: true
+  # Its postinstall script only switches its files between Vue 2 and Vue 3;
+  # the published files already target Vue 3.
+  vue-demi: false
 
 savePrefix: ""
+
+overrides:
+  # The Directus extensions SDK runs this release of the Vue plugin as a Rollup
+  # plugin, outside Vite, so the Vite 8 it installs next to it satisfies the peer.
+  "@vitejs/plugin-vue@6.0.1>vite:peer": ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
+  # vue-tsc6 (packages/studio/bin/vue-tsc6.ts) hands Volar the TypeScript 6
+  # compiler at run time. Volar never loads its `typescript` peer, which only
+  # provides its type declarations, so the workspace's TypeScript 7 satisfies it.
+  "@volar/typescript>typescript:peer": <7 || 7.0.2
+  "@volar/language-service>typescript:peer": <7 || 7.0.2
+
+# Releases pnpm installs although they are younger than its minimum release age.
+minimumReleaseAgeExclude:
+  - "@intlify/core-base@11.4.27"
+  - "@intlify/devtools-types@11.4.27"
+  - "@intlify/message-compiler@11.4.27"
+  - "@intlify/shared@11.4.27"
+  - vue-i18n@11.4.27

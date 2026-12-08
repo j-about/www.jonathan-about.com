@@ -1,0 +1,204 @@
+/** Strings of the intro-preview interface, in the languages of the Studio. */
+import type { Catalogue } from '@jonathan-about/studio';
+import type { BootMessageKey, FormIssue, TimingNumberField } from './form.ts';
+
+type IssueField = Extract<FormIssue, { kind: 'missing' }>['field'];
+
+export interface IntroPreviewMessages {
+	readonly caption: string;
+	readonly play: string;
+	readonly resume: string;
+	readonly pause: string;
+	readonly stop: string;
+	readonly replay: string;
+	/** Position in the preview, with times already formatted. */
+	readonly progress: (elapsed: string, duration: string) => string;
+	readonly scene: {
+		readonly ready: string;
+		readonly title: string;
+		readonly cursor: string;
+		readonly message: (number: number, count: number) => string;
+		readonly paused: string;
+		readonly ended: string;
+	};
+	readonly reducedMotionTitle: string;
+	readonly reducedMotionBody: string;
+	readonly invalidTitle: string;
+	readonly issue: (issue: FormIssue) => string;
+	readonly timingErrorTitle: string;
+	readonly profileLoading: string;
+	readonly profileFailedTitle: string;
+	readonly profileFailedBody: string;
+	readonly titleLabel: string;
+	readonly fontError: string;
+	readonly titleFromField: string;
+	readonly titleFromProfile: string;
+	readonly summaryCaption: string;
+	readonly summaryPhase: string;
+	readonly summaryStart: string;
+	readonly summaryDuration: string;
+	readonly phaseName: { readonly 3: string; readonly 4: string; readonly 5: string };
+	readonly messageRow: (number: number, typing: string, hold: string) => string;
+	readonly wholeIntro: string;
+}
+
+const NBSP = '\u00a0';
+
+const englishFields: Readonly<Record<IssueField, string>> = {
+	phase1_duration_ms: 'Phase 1 duration',
+	phase2_duration_ms: 'Phase 2 duration',
+	phase3_duration_ms: 'Phase 3 duration',
+	phase3_trail_fade_end_ms: 'Trails faded at',
+	phase3_letters_in_start_ms: 'First letter appears at',
+	phase3_letters_in_end_ms: 'Last letter appears at',
+	phase3_letters_out_start_ms: 'Letters start dropping out at',
+	phase4_duration_ms: 'Phase 4 duration',
+	cursor_blink_half_period_ms: 'Cursor blink half period',
+	boot_messages: 'Boot messages',
+	phase6_duration_ms: 'Phase 6 duration',
+	phase6_cuts: 'Phase 6 cuts',
+	phase6_first_lock_ms: 'First digit locks at',
+	phase6_last_lock_ms: 'Last digit locks at',
+	phase7_duration_ms: 'Phase 7 duration',
+	phase8_duration_ms: 'Phase 8 duration',
+	phase8_peak_ms: 'Tunnel peak at',
+	phase9_duration_ms: 'Phase 9 duration',
+	phase10_duration_ms: 'Phase 10 duration',
+	phase10_terminal_fade_start_ms: 'Terminal fades in from',
+} satisfies Record<TimingNumberField | 'boot_messages' | 'phase6_cuts', string>;
+
+const frenchFields: Readonly<Record<IssueField, string>> = {
+	phase1_duration_ms: 'Durée de la phase 1',
+	phase2_duration_ms: 'Durée de la phase 2',
+	phase3_duration_ms: 'Durée de la phase 3',
+	phase3_trail_fade_end_ms: 'Traînées effacées à',
+	phase3_letters_in_start_ms: 'Première lettre à',
+	phase3_letters_in_end_ms: 'Dernière lettre à',
+	phase3_letters_out_start_ms: 'Début de la disparition à',
+	phase4_duration_ms: 'Durée de la phase 4',
+	cursor_blink_half_period_ms: 'Demi-période du clignotement',
+	boot_messages: 'Messages de démarrage',
+	phase6_duration_ms: 'Durée de la phase 6',
+	phase6_cuts: 'Coupes de la phase 6',
+	phase6_first_lock_ms: 'Premier chiffre trouvé à',
+	phase6_last_lock_ms: 'Dernier chiffre trouvé à',
+	phase7_duration_ms: 'Durée de la phase 7',
+	phase8_duration_ms: 'Durée de la phase 8',
+	phase8_peak_ms: 'Pic du tunnel à',
+	phase9_duration_ms: 'Durée de la phase 9',
+	phase10_duration_ms: 'Durée de la phase 10',
+	phase10_terminal_fade_start_ms: 'Apparition du terminal à',
+};
+
+const englishBootKeys: Readonly<Record<BootMessageKey, string>> = {
+	text: 'Text',
+	char_interval_ms: 'Interval per character (ms)',
+	hold_ms: 'Hold (ms)',
+};
+
+const frenchBootKeys: Readonly<Record<BootMessageKey, string>> = {
+	text: 'Texte',
+	char_interval_ms: 'Intervalle par caractère (ms)',
+	hold_ms: 'Maintien (ms)',
+};
+
+const english: IntroPreviewMessages = {
+	caption: 'Phases 3 to 5 of the intro, with the values of this form before saving.',
+	play: 'Play',
+	resume: 'Resume',
+	pause: 'Pause',
+	stop: 'Stop',
+	replay: 'Replay',
+	progress: (elapsed, duration) => `${elapsed} of ${duration}`,
+	scene: {
+		ready: 'Ready to play.',
+		title: 'Phase 3: title.',
+		cursor: 'Phase 4: blinking cursor.',
+		message: (number, count) => `Phase 5: boot message ${number} of ${count}.`,
+		paused: 'Paused.',
+		ended: 'Finished.',
+	},
+	reducedMotionTitle: 'Reduced motion is on',
+	reducedMotionBody:
+		'Your system asks for reduced motion, so the preview shows the title and every boot message at once, without animation.',
+	invalidTitle: 'The preview cannot play these values',
+	issue: (issue) => {
+		switch (issue.kind) {
+			case 'missing':
+				return `${englishFields[issue.field]}: no value.`;
+			case 'no-boot-messages':
+				return 'Boot messages: add at least one message.';
+			case 'boot-message':
+				return `Boot message ${issue.index + 1}: ${englishBootKeys[issue.key]} has no value.`;
+			case 'cut':
+				return `Phase 6 cuts: cut ${issue.index + 1} has no offset.`;
+		}
+	},
+	timingErrorTitle: 'These timings do not form a valid intro',
+	profileLoading: 'Reading the profile name…',
+	profileFailedTitle: 'The profile name could not be read',
+	profileFailedBody: 'Enter a title in the Title field to preview it.',
+	titleLabel: 'Title:',
+	fontError:
+		'The terminal face could not be loaded, so the preview uses a fallback monospace face.',
+	titleFromField: 'from the Title field',
+	titleFromProfile: 'profile name in capitals, as the Title field is empty',
+	summaryCaption: 'Timing of the previewed phases',
+	summaryPhase: 'Phase',
+	summaryStart: 'Starts at',
+	summaryDuration: 'Duration',
+	phaseName: { 3: '3: title', 4: '4: cursor', 5: '5: boot messages' },
+	messageRow: (number, typing, hold) => `Message ${number}: typed in ${typing}, held ${hold}`,
+	wholeIntro: 'Whole intro',
+};
+
+const french: IntroPreviewMessages = {
+	caption: 'Phases 3 à 5 de l’intro, avec les valeurs de ce formulaire avant enregistrement.',
+	play: 'Lire',
+	resume: 'Reprendre',
+	pause: 'Pause',
+	stop: 'Arrêter',
+	replay: 'Rejouer',
+	progress: (elapsed, duration) => `${elapsed} sur ${duration}`,
+	scene: {
+		ready: 'Prêt à lire.',
+		title: `Phase 3${NBSP}: titre.`,
+		cursor: `Phase 4${NBSP}: curseur clignotant.`,
+		message: (number, count) => `Phase 5${NBSP}: message de démarrage ${number} sur ${count}.`,
+		paused: 'En pause.',
+		ended: 'Terminé.',
+	},
+	reducedMotionTitle: 'Animations réduites',
+	reducedMotionBody: `Votre système demande de réduire les animations${NBSP}: l’aperçu montre donc le titre et tous les messages de démarrage d’un coup, sans animation.`,
+	invalidTitle: 'L’aperçu ne peut pas lire ces valeurs',
+	issue: (issue) => {
+		switch (issue.kind) {
+			case 'missing':
+				return `${frenchFields[issue.field]}${NBSP}: aucune valeur.`;
+			case 'no-boot-messages':
+				return `Messages de démarrage${NBSP}: ajoutez au moins un message.`;
+			case 'boot-message':
+				return `Message de démarrage ${issue.index + 1}${NBSP}: ${frenchBootKeys[issue.key]} sans valeur.`;
+			case 'cut':
+				return `Coupes de la phase 6${NBSP}: la coupe ${issue.index + 1} n’a pas de décalage.`;
+		}
+	},
+	timingErrorTitle: 'Ces durées ne forment pas une intro valide',
+	profileLoading: 'Lecture du nom du profil…',
+	profileFailedTitle: 'Le nom du profil n’a pas pu être lu',
+	profileFailedBody: 'Saisissez un titre dans le champ Titre pour le prévisualiser.',
+	titleLabel: `Titre${NBSP}:`,
+	fontError: `La police du terminal n’a pas pu être chargée${NBSP}: l’aperçu utilise une police à chasse fixe de secours.`,
+	titleFromField: 'du champ Titre',
+	titleFromProfile: 'nom du profil en capitales, le champ Titre étant vide',
+	summaryCaption: 'Durées des phases prévisualisées',
+	summaryPhase: 'Phase',
+	summaryStart: 'Début',
+	summaryDuration: 'Durée',
+	phaseName: { 3: `3${NBSP}: titre`, 4: `4${NBSP}: curseur`, 5: `5${NBSP}: messages de démarrage` },
+	messageRow: (number, typing, hold) =>
+		`Message ${number}${NBSP}: tapé en ${typing}, maintenu ${hold}`,
+	wholeIntro: 'Intro complète',
+};
+
+export const catalogue: Catalogue<IntroPreviewMessages> = { en: english, fr: french };

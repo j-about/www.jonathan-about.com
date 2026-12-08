@@ -13,6 +13,13 @@ export const SMALLEST_VIEWPORT = { width: 320, height: 568 } as const;
  */
 export const SMALLEST_VIEWPORT_COLUMNS = 36;
 
+/**
+ * Font size of terminal text, ASCII logos included, in CSS pixels, on every
+ * viewport wide enough for its lines. On narrower viewports the website sets
+ * the text smaller so that SMALLEST_VIEWPORT_COLUMNS columns still fit.
+ */
+export const TERMINAL_FONT_SIZE_PX = 16;
+
 /** Colours of the terminal after the intro, sampled from the reference. */
 export const TERMINAL_COLOURS = {
 	background: '#000000',

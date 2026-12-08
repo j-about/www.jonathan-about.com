@@ -11,9 +11,10 @@
 		"seed"
 	],
 	"scripts": {
-		"typecheck": "tsc -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.json && tsc -p test/studio/tsconfig.json",
 		"test": "vitest run --dir test/unit",
 		"test:integration": "vitest run --dir test/integration --no-file-parallelism",
+		"test:studio": "playwright test -c test/studio/playwright.config.ts",
 		"sync:pull": "node src/tools/sync-pull.ts",
 		"types:generate": "node src/tools/generate-types.ts",
 		"types:check": "node src/tools/generate-types.ts --check"
@@ -25,6 +26,7 @@
 	},
 	"devDependencies": {
 		"@jonathan-about/shared": "workspace:*",
+		"@playwright/test": "1.65.2",
 		"@types/node": "26.6.11",
 		"@types/pg": "8.23.1",
 		"typescript": "catalog:",

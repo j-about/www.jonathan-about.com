@@ -16,12 +16,14 @@ volume mounted at `/directus/uploads`.
 | Path                         | Content                                                                                   |
 | ---------------------------- | ----------------------------------------------------------------------------------------- |
 | `apps/directus/Dockerfile`   | Directus image: Studio extensions, startup runtime, hardening settings, health check.     |
+| `apps/directus/extensions/`  | Studio extensions `ascii-art` and `intro-preview` ([extensions](extensions.md)).          |
 | `apps/directus/src/runtime/` | Startup runtime: lock, bootstrap, configuration, seed, service account.                   |
 | `apps/directus/src/tools/`   | `sync:pull` (export the configuration) and `types:generate` (content types).              |
 | `apps/directus/sync/`        | Versioned configuration in the Environment Sync format.                                   |
 | `apps/directus/seed/`        | Content seed and default share image.                                                     |
-| `apps/directus/test/`        | Unit tests (`test/unit`) and Docker integration tests (`test/integration`).               |
+| `apps/directus/test/`        | Tests: `unit`, Docker `integration`, and Studio browser tests in `studio`.                |
 | `packages/shared/`           | Generated content types and the intro timeline, shared by the website and the extensions. |
+| `packages/studio/`           | Shared by the Studio extensions: language, terminal face, Rollup plugins, `vue-tsc6`.     |
 | `compose.yaml`               | Local stack.                                                                              |
 
 ## Directus image

@@ -69,7 +69,9 @@ volume and its backups.
 
 The image is `directus/directus:12.7.0` pinned by digest, with the Studio extensions built in a
 Node.js 26.14.0 stage, the startup runtime, the versioned configuration and the seed. Its build
-needs no secret and no build argument.
+needs no secret and no build argument. At startup, Directus logs the two Studio extensions,
+`ascii-art` and `intro-preview` ([`docs/extensions.md`](./docs/extensions.md)), as loaded; with
+`EXTENSIONS_MUST_LOAD`, a container whose extensions fail to load does not start.
 
 ### Environment
 
