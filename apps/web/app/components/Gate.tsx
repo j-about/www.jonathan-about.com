@@ -1,0 +1,67 @@
+/**
+ * The gate and the layer of the intro, over the terminal.
+ *
+ * The gate is a black screen with a blinking block cursor, the connect button
+ * (`[ Click to connect ]`, also Enter) and, from the first frame of the gate
+ * to the last frame of the intro, `Skip intro` (also Escape) and the sound
+ * toggle. The intro engine renders into the stage, an empty element behind
+ * these controls.
+ *
+ * The server renders the gate for a first visit; the stylesheet shows it only
+ * while `<html>` carries `data-gate`, which the inline script of `<head>`
+ * sets before first paint (`app/lib/gate.ts`). Without JavaScript the gate
+ * stays hidden and the page shows as it is.
+ */
+
+import type { ReactNode, RefObject } from 'react';
+import type { InterfaceLabels } from '../lib/content.ts';
+import type { Overlay } from '../lib/experience.tsx';
+import { BracketLabel } from './Menu.tsx';
+import { SoundToggle } from './SoundToggle.tsx';
+
+export function Gate({
+	name,
+	labels,
+	overlay,
+	stageRef,
+	soundEnabled,
+	onConnect,
+	onSkip,
+	onSoundToggle,
+}: {
+	readonly name: string;
+	readonly labels: InterfaceLabels;
+	readonly overlay: Exclude<Overlay, 'none'>;
+	readonly stageRef: RefObject<HTMLDivElement | null>;
+	readonly soundEnabled: boolean;
+	readonly onConnect: () => void;
+	readonly onSkip: () => void;
+	readonly onSoundToggle: () => void;
+}): ReactNode {
+	return (
+		<section className="gate" aria-label={name} data-overlay={overlay}>
+			<div className="gate-stage" ref={stageRef} />
+			{overlay === 'gate' ? (
+				<div className="gate-connect">
+					<span className="gate-cursor" aria-hidden="true" />
+					<button
+						type="button"
+						className="button gate-connect-button"
+						// biome-ignore lint/a11y/noAutofocus: the gate is the only content on screen; focusing its first control lets Enter connect.
+						autoFocus
+						data-gate-action="connect"
+						onClick={onConnect}
+					>
+						<BracketLabel>{labels.gateConnect}</BracketLabel>
+					</button>
+				</div>
+			) : null}
+			<div className="gate-controls">
+				<button type="button" className="button gate-skip" data-gate-action="skip" onClick={onSkip}>
+					{labels.skipIntro}
+				</button>
+				<SoundToggle label={labels.sound} enabled={soundEnabled} onToggle={onSoundToggle} />
+			</div>
+		</section>
+	);
+}

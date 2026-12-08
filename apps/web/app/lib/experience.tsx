@@ -1,0 +1,294 @@
+/**
+ * State of the interactive terminal shared by the whole document and kept
+ * across client-side navigation: sound, the gate and the intro, and the
+ * screen-reader announcer.
+ *
+ * The provider sits in the root layout, which persists across navigation and
+ * error pages, so the sound engine, the running hum and the intro host live
+ * as long as the document.
+ */
+
+import type { IntroContent } from '@jonathan-about/intro';
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from 'react';
+import { Gate } from '../components/Gate.tsx';
+import type { InterfaceLabels } from './content.ts';
+import { GATE_ATTRIBUTE, markIntroSeen, takeQueuedGateAction } from './gate.ts';
+import { createIntroHost, type IntroHost, type IntroSession } from './intro-host.ts';
+import { INTRO_LOADER } from './intro-loader.ts';
+import { prefersReducedMotion, soundController } from './sound.ts';
+
+/** What covers the terminal: nothing, the gate, or the running intro. */
+export type Overlay = 'none' | 'gate' | 'intro';
+
+export interface Experience {
+	readonly soundEnabled: boolean;
+	setSoundEnabled(enabled: boolean): void;
+	/** Whether `replay` can play the intro. */
+	readonly introAvailable: boolean;
+	/** Plays the intro again over the page. */
+	replay(): void;
+	readonly overlay: Overlay;
+	/** Reads `message` to screen readers. */
+	announce(message: string): void;
+	/** Plays a typing tick (page change animation). */
+	tick(): void;
+}
+
+const ExperienceContext = createContext<Experience | null>(null);
+
+/** Sound is on by default; the server cannot read the visitor's stored choice. */
+const SERVER_SOUND_ENABLED = true;
+
+function subscribeSound(listener: () => void): () => void {
+	return soundController().subscribe(listener);
+}
+
+function readSoundEnabled(): boolean {
+	return soundController().isEnabled();
+}
+
+function readServerSoundEnabled(): boolean {
+	return SERVER_SOUND_ENABLED;
+}
+
+let introHost: IntroHost | null = null;
+
+/** The document's intro host, created on first use; browser only. */
+function sharedIntroHost(): IntroHost {
+	introHost ??= createIntroHost({ loader: INTRO_LOADER });
+	return introHost;
+}
+
+function showFps(): boolean {
+	return new URLSearchParams(window.location.search).has('fps');
+}
+
+/** Moves focus to the page's main content after the gate or the intro. */
+function focusContent(): void {
+	document.getElementById('content')?.focus({ preventScroll: true });
+}
+
+export function ExperienceProvider({
+	showGate,
+	intro,
+	labels,
+	name,
+	children,
+}: {
+	/** Whether the server rendered the gate (first visit of the browser session). */
+	readonly showGate: boolean;
+	readonly intro: IntroContent | null;
+	/** Labels of `site_settings`; `null` when content is unavailable (no gate then). */
+	readonly labels: InterfaceLabels | null;
+	/** Accessible name of the gate. */
+	readonly name: string;
+	readonly children: ReactNode;
+}): ReactNode {
+	const [overlay, setOverlay] = useState<Overlay>(showGate && labels !== null ? 'gate' : 'none');
+	const [announcement, setAnnouncement] = useState('');
+	const soundEnabled = useSyncExternalStore(
+		subscribeSound,
+		readSoundEnabled,
+		readServerSoundEnabled,
+	);
+	const stageRef = useRef<HTMLDivElement>(null);
+	const sessionRef = useRef<IntroSession | null>(null);
+	const introAvailable = INTRO_LOADER !== null && intro !== null;
+
+	const announce = useCallback((message: string): void => {
+		setAnnouncement('');
+		window.requestAnimationFrame(() => setAnnouncement(message));
+	}, []);
+
+	const reveal = useCallback((): void => {
+		sessionRef.current = null;
+		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+		soundController().engine.startHum();
+		setOverlay('none');
+		window.requestAnimationFrame(focusContent);
+		announce(document.title);
+	}, [announce]);
+
+	const pendingIntroRef = useRef(false);
+
+	const startPendingIntro = useCallback((): void => {
+		const stage = stageRef.current;
+		if (!pendingIntroRef.current || stage === null) {
+			return;
+		}
+		pendingIntroRef.current = false;
+		sessionRef.current?.destroy();
+		sessionRef.current = sharedIntroHost().start({
+			container: stage,
+			content: intro,
+			reducedMotion: prefersReducedMotion(),
+			sound: soundController().engine,
+			showFps: showFps(),
+			onEnd: reveal,
+		});
+	}, [intro, reveal]);
+
+	const playIntro = useCallback((): void => {
+		if (!introAvailable) {
+			reveal();
+			return;
+		}
+		document.documentElement.setAttribute(GATE_ATTRIBUTE, '');
+		pendingIntroRef.current = true;
+		if (overlay === 'intro') {
+			startPendingIntro();
+		} else {
+			setOverlay('intro');
+		}
+	}, [introAvailable, overlay, reveal, startPendingIntro]);
+
+	const connect = useCallback((): void => {
+		markIntroSeen();
+		const { engine } = soundController();
+		void engine.unlock();
+		engine.powerOn();
+		playIntro();
+	}, [playIntro]);
+
+	const skip = useCallback((): void => {
+		markIntroSeen();
+		const session = sessionRef.current;
+		if (session === null) {
+			reveal();
+		} else {
+			session.skip();
+		}
+	}, [reveal]);
+
+	const replay = useCallback((): void => {
+		if (!introAvailable || overlay !== 'none') {
+			return;
+		}
+		const { engine } = soundController();
+		void engine.unlock();
+		engine.powerOn();
+		playIntro();
+	}, [introAvailable, overlay, playIntro]);
+
+	const setSoundEnabled = useCallback((enabled: boolean): void => {
+		soundController().setEnabled(enabled);
+	}, []);
+
+	const tick = useCallback((): void => {
+		soundController().engine.tick();
+	}, []);
+
+	// The inline script of <head> has the final say on the gate: it does not
+	// set the attribute when the session cookie says the intro was seen.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the gate is decided once per document, on hydration.
+	useLayoutEffect(() => {
+		if (overlay !== 'gate') {
+			soundController().engine.startHum();
+			return;
+		}
+		if (!document.documentElement.hasAttribute(GATE_ATTRIBUTE)) {
+			soundController().engine.startHum();
+			setOverlay('none');
+			return;
+		}
+		sharedIntroHost().prefetch();
+		const queued = takeQueuedGateAction();
+		if (queued === 'connect') {
+			connect();
+		} else if (queued === 'skip') {
+			skip();
+		}
+	}, []);
+
+	// The intro starts once its stage is in the document.
+	useLayoutEffect(() => {
+		if (overlay === 'intro') {
+			startPendingIntro();
+		}
+	}, [overlay, startPendingIntro]);
+
+	// Enter connects (unless a control has focus) and Escape skips, on the gate and during the intro.
+	useEffect(() => {
+		if (overlay === 'none') {
+			return;
+		}
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+				return;
+			}
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				skip();
+				return;
+			}
+			const target = event.target;
+			const onControl =
+				target instanceof Element &&
+				target.closest('button, a[href], input, select, textarea') !== null;
+			if (event.key === 'Enter' && overlay === 'gate' && !onControl) {
+				event.preventDefault();
+				connect();
+			}
+		};
+		document.addEventListener('keydown', onKeyDown);
+		return () => {
+			document.removeEventListener('keydown', onKeyDown);
+		};
+	}, [overlay, connect, skip]);
+
+	useEffect(
+		() => () => {
+			sessionRef.current?.destroy();
+		},
+		[],
+	);
+
+	const experience = useMemo<Experience>(
+		() => ({
+			soundEnabled,
+			setSoundEnabled,
+			introAvailable,
+			replay,
+			overlay,
+			announce,
+			tick,
+		}),
+		[soundEnabled, setSoundEnabled, introAvailable, replay, overlay, announce, tick],
+	);
+
+	return (
+		<ExperienceContext value={experience}>
+			{children}
+			{labels === null || overlay === 'none' ? null : (
+				<Gate
+					name={name}
+					labels={labels}
+					overlay={overlay}
+					stageRef={stageRef}
+					soundEnabled={soundEnabled}
+					onConnect={connect}
+					onSkip={skip}
+					onSoundToggle={() => setSoundEnabled(!soundEnabled)}
+				/>
+			)}
+			<p className="visually-hidden" role="status" aria-live="polite" data-announcer="">
+				{announcement}
+			</p>
+		</ExperienceContext>
+	);
+}
+
+export function useExperience(): Experience | null {
+	return useContext(ExperienceContext);
+}
