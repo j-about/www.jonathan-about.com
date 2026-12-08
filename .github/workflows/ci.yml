@@ -50,6 +50,8 @@ jobs:
         run: pnpm types:check
       - name: Font subsets match their build
         run: pnpm --filter @jonathan-about/fonts build:check
+      - name: Seed share image matches its rendering
+        run: pnpm --filter @jonathan-about/share-image check
       - name: Unit and component tests
         run: pnpm test
 

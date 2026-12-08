@@ -137,4 +137,15 @@ platform and no extra origin until Jonathan sets them in the Studio.
 ## Share image
 
 `share-image.png` (1200 × 630) becomes the file `6e35911c-26ca-4c2b-ad06-8437f380cf10`, titled
-`Default share image`, and `site_settings.default_share_image`.
+`Default share image`, and `site_settings.default_share_image`. It is rendered from `profile` by
+`tools/share-image` in the terminal face (Courier Prime, from `@jonathan-about/fonts`) and the
+terminal colours: the prompt `jonathan@about:~$ whoami` with a block cursor, then the full name, the
+job title, the expertise labels joined by `·` and the host `www.jonathan-about.com`, with the
+phosphor glow. After a change to the seeded profile:
+
+```bash
+pnpm --filter @jonathan-about/share-image render
+```
+
+CI runs `pnpm --filter @jonathan-about/share-image check`, which fails when the committed image
+differs from its rendering.

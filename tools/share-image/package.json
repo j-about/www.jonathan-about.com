@@ -1,0 +1,24 @@
+{
+	"name": "@jonathan-about/share-image",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Renders the default share image of the content seed in the terminal font and colours.",
+	"license": "MIT",
+	"type": "module",
+	"scripts": {
+		"render": "node src/cli.ts",
+		"check": "node src/cli.ts --check",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@jonathan-about/fonts": "workspace:*",
+		"@jonathan-about/shared": "workspace:*",
+		"@resvg/resvg-js": "2.6.2",
+		"@types/node": "26.6.11",
+		"@types/wawoff2": "1.0.2",
+		"typescript": "catalog:",
+		"vitest": "5.1.2",
+		"wawoff2": "2.0.1"
+	}
+}
