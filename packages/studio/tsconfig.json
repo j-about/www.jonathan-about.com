@@ -5,5 +5,5 @@
 		"types": []
 	},
 	"include": ["src/**/*.ts", "test/browser/**/*.ts"],
-	"exclude": ["src/build"]
+	"exclude": ["src/rollup"]
 }

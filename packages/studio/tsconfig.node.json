@@ -4,5 +4,5 @@
 		"lib": ["es2024"],
 		"types": ["node"]
 	},
-	"include": ["src/build/**/*.ts", "bin/**/*.ts", "test/node/**/*.ts", "vitest.config.ts"]
+	"include": ["src/rollup/**/*.ts", "bin/**/*.ts", "test/node/**/*.ts", "vitest.config.ts"]
 }

@@ -6,7 +6,7 @@ import {
 	InlineFontError,
 	inlineFontModule,
 	inlineFontPlugin,
-} from '../../src/build/inline-font-plugin.ts';
+} from '../../src/rollup/inline-font-plugin.ts';
 
 const importer = fileURLToPath(new URL('../../src/terminal-font.ts', import.meta.url));
 const fontSpecifier = '@jonathan-about/fonts/files/terminal-courier-prime-400.woff2';
