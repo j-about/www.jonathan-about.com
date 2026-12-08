@@ -124,11 +124,13 @@ that would destroy data unless `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA=true`; see
 
 Every push to `master` runs the `CI` workflow: formatting, linting, type checks, tests, the browser
 tests of the sound and intro engines, the Directus and website image builds with a vulnerability
-scan, the dependency audit, secret scanning and the Directus integration tests. When it passes, its
-deploy job releases the changed applications to Dokploy; until the Dokploy repository settings
-exist, it skips with a notice. CodeQL scans the code in a separate workflow, and Dependabot proposes
-grouped updates that never touch the pinned versions. [`DEPLOYMENT.md`](./DEPLOYMENT.md) describes
-the production setup and the release flow.
+scan, the dependency audit, secret scanning, the Directus integration tests, and, against the stack
+started from both images, the Studio tests, the website's browser tests in Chromium, Firefox and
+WebKit on a desktop and a phone with axe accessibility checks, and the Lighthouse budgets. When it
+passes, its deploy job releases the changed applications to Dokploy; until the Dokploy repository
+settings exist, it skips with a notice. CodeQL scans the code in a separate workflow, and Dependabot
+proposes grouped updates that never touch the pinned versions. [`DEPLOYMENT.md`](./DEPLOYMENT.md)
+describes the production setup and the release flow.
 
 ## Documentation
 
