@@ -1,0 +1,22 @@
+{
+	"name": "@jonathan-about/intro",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Intro sequence engine: digital rain, title, boot messages, traced number, dive and bloom.",
+	"license": "MIT",
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@jonathan-about/shared": "workspace:*",
+		"@jonathan-about/sound": "workspace:*"
+	},
+	"devDependencies": {
+		"typescript": "catalog:"
+	}
+}
