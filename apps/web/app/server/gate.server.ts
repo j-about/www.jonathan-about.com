@@ -10,7 +10,12 @@ import { isbot } from 'isbot';
 import { INTRO_SEEN_COOKIE, INTRO_SEEN_VALUE } from '../lib/gate.ts';
 import { readCookie } from './tokens.server.ts';
 
-export function showsGate(request: Request, preview: boolean): boolean {
+/** The request headers the decision reads. */
+export interface GateRequest {
+	readonly headers: { get(name: string): string | null };
+}
+
+export function showsGate(request: GateRequest, preview: boolean): boolean {
 	if (preview) {
 		return false;
 	}

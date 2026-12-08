@@ -1,122 +1,59 @@
 /**
- * Root route: the HTML document, the content every page shares (labels,
- * menu, tracking IDs, intro, commands), the response headers middleware and
- * the error boundary that renders the 404, 503 and 500 pages.
+ * The HTML document, rendered on the server and hydrated in the browser.
  *
- * The layout renders the terminal frame and the gate once for the whole
- * document, so that they persist across client-side navigation and error
- * pages. `<head>` starts with two nonced inline scripts, both constants of the
- * application: the gate decision (first visits only) and, when both IDs are
- * set, the consent and analytics loader.
+ * `App` holds the route data of the location (`app/lib/data-store.ts`) and
+ * its revalidation; `Document` renders `<head>` (metadata of the page,
+ * stylesheet, font preload, module preloads) and the terminal frame, the
+ * gate and the visual editing bridge, once for the whole document, so that
+ * they persist across client-side navigation and error pages. `<head>`
+ * starts with two nonced inline scripts, both constants of the application:
+ * the gate decision (first visits only) and, when both IDs are set, the
+ * consent and analytics loader. The JSON data block at the end of `<body>`
+ * holds the data the document was rendered with, which the client hydrates
+ * from (`app/entry.client.tsx`). The content of `<body>` is one Suspense
+ * boundary: it hydrates in one pass, so the effects of the terminal frame
+ * see the page already hydrated.
  */
 
 import terminalFontUrl from '@jonathan-about/fonts/files/terminal-courier-prime-400.woff2?url';
-import type { ReactNode } from 'react';
-import {
-	isRouteErrorResponse,
-	Links,
-	Meta,
-	Outlet,
-	Scripts,
-	ScrollRestoration,
-	useLocation,
-	useRouteLoaderData,
-} from 'react-router';
-import type { Route } from './+types/root';
+import { type ReactNode, Suspense, useEffect, useMemo, useState, useTransition } from 'react';
+import { preloadModule } from 'react-dom';
+import { useLocation } from 'react-router';
 import appStylesUrl from './app.css?url';
-import { ErrorOutput, NotFoundOutput, UnavailableOutput } from './components/Outputs.tsx';
-import {
-	type TerminalChrome,
-	type TerminalCommands,
-	TerminalFrame,
-	TerminalPage,
-} from './components/Terminal.tsx';
+import { Meta } from './components/Meta.tsx';
+import { PageErrorBoundary } from './components/PageErrorBoundary.tsx';
+import { TerminalFrame } from './components/Terminal.tsx';
 import { VisualEditing } from './components/VisualEditing.tsx';
+import type { RouteDataStore } from './lib/data-store.ts';
 import { EditableProvider } from './lib/editable.tsx';
-import { isNotFoundPayload } from './lib/errors.ts';
 import { ExperienceProvider } from './lib/experience.tsx';
 import { GATE_SCRIPT } from './lib/gate.ts';
+import { routeHead } from './lib/head.ts';
 import { InlineScript, useNonce } from './lib/nonce.tsx';
-import { ignorePageParameter } from './lib/revalidation.ts';
-import { unknownCommand } from './lib/routes.ts';
-import { NOINDEX_CONTENT } from './lib/seo.ts';
+import { DOCUMENT_PAYLOAD_ID, type DocumentState, dataKey } from './lib/route-data.ts';
+import { RouteDataProvider, useRouteData } from './lib/route-data-context.tsx';
+import { useScrollRestoration } from './lib/scroll.ts';
 import { TRACKING_SCRIPT } from './lib/tracking.ts';
-import { ContentUnavailableError } from './server/errors.server.ts';
-import { showsGate } from './server/gate.server.ts';
-import { readContent, requestScope } from './server/pages.server.ts';
-import { responseHeadersMiddleware } from './server/response-headers.server.ts';
+import { ErrorPage, PageRoutes } from './pages.tsx';
 
-export const middleware: Route.MiddlewareFunction[] = [responseHeadersMiddleware];
-
-export async function loader({ context, request }: Route.LoaderArgs) {
-	const scope = requestScope(context);
-	const layout = await readContent(scope.state.content.layout());
-	let projects: TerminalCommands['projects'] = [];
-	try {
-		projects = (await scope.state.content.projects()).map(({ slug, title }) => ({ slug, title }));
-	} catch (error) {
-		if (!(error instanceof ContentUnavailableError)) {
-			throw error;
-		}
-	}
-	return {
-		chrome: {
-			labels: layout.site.labels,
-			pages: layout.pages,
-			tracking: layout.site.tracking,
-		} satisfies TerminalChrome,
-		commands: { projects, help: layout.site.commandHelp } satisfies TerminalCommands,
-		intro: layout.intro,
-		showGate: showsGate(request, scope.state.preview),
-		siteName: layout.site.name,
-		preview: scope.state.preview,
-		/** Origin of the Directus Studio that may frame the website in preview mode. */
-		visualEditorOrigin: scope.state.preview ? scope.services.environment.directusPublicUrl : null,
-	};
+export interface DocumentProps {
+	readonly documentState: DocumentState;
+	/** Text of the JSON data block, as the server serialised it. */
+	readonly payloadText: string;
+	/** Module preloads of the client entry's imports; rendered by the server only. */
+	readonly modulePreloads: readonly string[];
 }
 
-export const shouldRevalidate = ignorePageParameter;
-
-export const links: Route.LinksFunction = () => [
-	{
-		rel: 'preload',
-		href: terminalFontUrl,
-		as: 'font',
-		type: 'font/woff2',
-		crossOrigin: 'anonymous',
-	},
-	{ rel: 'stylesheet', href: appStylesUrl },
-	{ rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
-];
-
-/** Metadata of the error pages; the page routes set their own. */
-export const meta: Route.MetaFunction = ({ error, loaderData }) => {
-	if (error === undefined) {
-		return [];
-	}
-	const siteName = loaderData?.siteName ?? '';
-	const suffix = siteName === '' ? '' : ` | ${siteName}`;
-	if (isRouteErrorResponse(error) && error.status === 404) {
-		const notFound = loaderData?.chrome.labels.notFound ?? '';
-		const command = isNotFoundPayload(error.data) ? error.data.command : '';
-		return [
-			{ title: `${command}: ${notFound}${suffix}` },
-			{ name: 'robots', content: NOINDEX_CONTENT },
-		];
-	}
-	if (isRouteErrorResponse(error) && error.status === 503) {
-		return [
-			{ title: `503: service unavailable${suffix}` },
-			{ name: 'robots', content: NOINDEX_CONTENT },
-		];
-	}
-	return [{ title: `500: internal error${suffix}` }, { name: 'robots', content: NOINDEX_CONTENT }];
-};
-
-export function Layout({ children }: { readonly children: ReactNode }): ReactNode {
+function Document({ documentState, payloadText, modulePreloads }: DocumentProps): ReactNode {
 	const nonce = useNonce();
-	const rootData = useRouteLoaderData<typeof loader>('root');
-	const tracking = rootData?.chrome.tracking ?? null;
+	const location = useLocation();
+	const data = useRouteData();
+	const { layout } = data;
+	const showGate = documentState.showGate && layout !== null;
+	const tracking = layout?.chrome.tracking ?? null;
+	for (const href of modulePreloads) {
+		preloadModule(href, { as: 'script', ...(nonce === undefined ? {} : { nonce }) });
+	}
 	return (
 		<html lang="en" dir="ltr">
 			<head>
@@ -125,7 +62,7 @@ export function Layout({ children }: { readonly children: ReactNode }): ReactNod
 				<meta name="color-scheme" content="dark" />
 				<meta name="theme-color" content="#000000" />
 				<meta property="csp-nonce" nonce={nonce} suppressHydrationWarning />
-				{rootData?.showGate === true ? <InlineScript code={GATE_SCRIPT} /> : null}
+				{showGate ? <InlineScript code={GATE_SCRIPT} /> : null}
 				{tracking === null ? null : (
 					<InlineScript
 						code={TRACKING_SCRIPT}
@@ -135,64 +72,88 @@ export function Layout({ children }: { readonly children: ReactNode }): ReactNod
 						}}
 					/>
 				)}
-				<Meta />
-				<Links />
+				<Meta descriptors={routeHead(data)} />
+				<link
+					nonce={nonce}
+					suppressHydrationWarning
+					rel="preload"
+					href={terminalFontUrl}
+					as="font"
+					type="font/woff2"
+					crossOrigin="anonymous"
+				/>
+				<link nonce={nonce} suppressHydrationWarning rel="stylesheet" href={appStylesUrl} />
+				<link
+					nonce={nonce}
+					suppressHydrationWarning
+					rel="icon"
+					href="/favicon.svg"
+					type="image/svg+xml"
+				/>
 			</head>
 			<body>
-				<EditableProvider enabled={rootData?.preview === true}>
-					<ExperienceProvider
-						showGate={rootData?.showGate === true}
-						intro={rootData?.intro ?? null}
-						labels={rootData?.chrome.labels ?? null}
-						name={rootData?.siteName ?? ''}
-					>
-						<TerminalFrame chrome={rootData?.chrome ?? null} commands={rootData?.commands ?? null}>
-							{children}
-						</TerminalFrame>
-					</ExperienceProvider>
-				</EditableProvider>
-				{rootData?.visualEditorOrigin == null ? null : (
-					<VisualEditing directusUrl={rootData.visualEditorOrigin} />
-				)}
-				<ScrollRestoration nonce={nonce} />
-				<Scripts nonce={nonce} />
+				<Suspense fallback={null}>
+					<EditableProvider enabled={documentState.preview && layout !== null}>
+						<ExperienceProvider
+							showGate={showGate}
+							intro={layout?.intro ?? null}
+							labels={layout?.chrome.labels ?? null}
+							name={layout?.siteName ?? ''}
+						>
+							<TerminalFrame chrome={layout?.chrome ?? null} commands={layout?.commands ?? null}>
+								<PageErrorBoundary locationKey={location.key} fallback={<ErrorPage />}>
+									<PageRoutes />
+								</PageErrorBoundary>
+							</TerminalFrame>
+						</ExperienceProvider>
+					</EditableProvider>
+					{documentState.visualEditorOrigin === null || layout === null ? null : (
+						<VisualEditing directusUrl={documentState.visualEditorOrigin} />
+					)}
+				</Suspense>
+				<script
+					type="application/json"
+					id={DOCUMENT_PAYLOAD_ID}
+					suppressHydrationWarning
+					dangerouslySetInnerHTML={{ __html: payloadText }}
+				/>
 			</body>
 		</html>
 	);
 }
 
-export default function App(): ReactNode {
-	return <Outlet />;
+export interface AppProps extends DocumentProps {
+	readonly store: RouteDataStore;
 }
 
-export function ErrorBoundary({ error }: Route.ErrorBoundaryProps): ReactNode {
-	const rootData = useRouteLoaderData<typeof loader>('root');
+export function App({ store, ...documentProps }: AppProps): ReactNode {
 	const location = useLocation();
-	const chrome = rootData?.chrome ?? null;
+	const key = dataKey(location);
+	const [revision, setRevision] = useState(0);
+	const [pending, startRevalidation] = useTransition();
+	const data = store.read(key, revision);
 
-	if (isRouteErrorResponse(error) && error.status === 404 && chrome !== null) {
-		const payload = isNotFoundPayload(error.data) ? error.data : null;
-		const command = payload?.command ?? unknownCommand(location.pathname);
-		return (
-			<TerminalPage command={command}>
-				<NotFoundOutput
-					command={command}
-					labels={chrome.labels}
-					suggestions={payload?.suggestions ?? []}
-				/>
-			</TerminalPage>
-		);
-	}
-	if (isRouteErrorResponse(error) && error.status === 503) {
-		return (
-			<TerminalPage command={unknownCommand(location.pathname)}>
-				<UnavailableOutput />
-			</TerminalPage>
-		);
-	}
+	useEffect(() => {
+		store.retain(key, revision);
+	}, [store, key, revision]);
+
+	useScrollRestoration();
+
+	const revalidator = useMemo(
+		() => ({
+			revalidate: () => {
+				startRevalidation(() => {
+					setRevision((current) => current + 1);
+				});
+			},
+			pending,
+		}),
+		[pending],
+	);
+
 	return (
-		<TerminalPage command={unknownCommand(location.pathname)}>
-			<ErrorOutput />
-		</TerminalPage>
+		<RouteDataProvider data={data} revalidator={revalidator}>
+			<Document {...documentProps} />
+		</RouteDataProvider>
 	);
 }

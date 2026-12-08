@@ -1,13 +1,17 @@
-import { reactRouter } from '@react-router/dev/vite';
+import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 /**
- * Client build: the React Router entry and route modules, hashed under
- * `build/client/assets/`. Server build: `server/app.ts`, the Express
- * application that serves the client files and renders the routes, written to
- * `build/server/index.js`. npm dependencies stay external to the server build
- * and are installed as production dependencies; the workspace packages are
- * TypeScript sources and are bundled.
+ * `vite build` builds two environments, the client first:
+ *
+ * - client: `app/entry.client.tsx` and what it imports, hashed under
+ *   `build/client/assets/`, with the manifest the server reads the
+ *   document's scripts from (`build/client/.vite/manifest.json`);
+ * - ssr: `server/app.ts`, the Express application that serves the client
+ *   files and renders the documents, written to `build/server/index.js`. npm
+ *   dependencies stay external and are installed as production
+ *   dependencies; the workspace packages are TypeScript sources and are
+ *   bundled.
  */
 export default defineConfig({
 	build: {
@@ -16,10 +20,21 @@ export default defineConfig({
 		assetsInlineLimit: 0,
 	},
 	environments: {
+		client: {
+			build: {
+				outDir: 'build/client',
+				manifest: true,
+				rolldownOptions: {
+					input: './app/entry.client.tsx',
+				},
+			},
+		},
 		ssr: {
 			build: {
+				outDir: 'build/server',
+				copyPublicDir: false,
 				rolldownOptions: {
-					input: './server/app.ts',
+					input: { index: './server/app.ts' },
 				},
 			},
 		},
@@ -27,5 +42,16 @@ export default defineConfig({
 	ssr: {
 		noExternal: [/^@jonathan-about\//],
 	},
-	plugins: [reactRouter()],
+	builder: {
+		async buildApp(builder) {
+			for (const name of ['client', 'ssr']) {
+				const environment = builder.environments[name];
+				if (environment === undefined) {
+					throw new Error(`Vite has no ${name} environment`);
+				}
+				await builder.build(environment);
+			}
+		},
+	},
+	plugins: [react()],
 });

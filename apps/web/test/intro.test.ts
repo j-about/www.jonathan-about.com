@@ -9,7 +9,7 @@ import {
 	type IntroStartOptions,
 } from '../app/lib/intro-host.ts';
 import { callingCodeLength, countDigits, formatPhoneForDisplay } from '../app/lib/phone.ts';
-import { ignorePageParameter } from '../app/lib/revalidation.ts';
+import { dataKey } from '../app/lib/route-data.ts';
 import { showsGate } from '../app/server/gate.server.ts';
 import { toIntroContent } from '../app/server/intro.server.ts';
 import { LAYOUT, type RecordedLog, recordingLogger } from './fixtures.ts';
@@ -288,22 +288,16 @@ describe('gate', () => {
 	});
 });
 
-describe('ignorePageParameter', () => {
-	const args = (current: string, next: string) => ({
-		currentUrl: new URL(current, 'http://localhost'),
-		nextUrl: new URL(next, 'http://localhost'),
-		currentParams: {},
-		nextParams: {},
-		defaultShouldRevalidate: true,
-	});
+describe('dataKey', () => {
+	const key = (path: string) => dataKey(new URL(path, 'http://localhost'));
 
 	it('keeps the data when only the screen changes', () => {
-		expect(ignorePageParameter(args('/skills', '/skills?page=2'))).toBe(false);
-		expect(ignorePageParameter(args('/skills?page=2', '/skills'))).toBe(false);
+		expect(key('/skills?page=2')).toBe(key('/skills'));
+		expect(key('/skills')).toBe(key('/skills?page=2'));
 	});
 
-	it('revalidates otherwise', () => {
-		expect(ignorePageParameter(args('/skills', '/projects'))).toBe(true);
-		expect(ignorePageParameter(args('/skills', '/skills?fps'))).toBe(true);
+	it('loads the data again otherwise', () => {
+		expect(key('/projects')).not.toBe(key('/skills'));
+		expect(key('/skills?fps')).not.toBe(key('/skills'));
 	});
 });

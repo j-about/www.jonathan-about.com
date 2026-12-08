@@ -1,16 +1,13 @@
 /**
  * Helpers of the page loaders: content reads that turn unavailable content
- * into a 503 response, the 404 "command not found" response with its
- * suggestions, and the metadata of each page.
+ * into the 503 result, the 404 "command not found" result with its
+ * suggestions, and the title, command and metadata of each page.
+ *
+ * A loader that cannot render its page throws a `PageError` with the payload
+ * of the error page; `app/server/route.server.ts` turns it into the result of
+ * the location.
  */
 
-import { data, type RouterContextProvider } from 'react-router';
-import {
-	type RequestState,
-	requestStateContext,
-	type ServerServices,
-	servicesContext,
-} from '../context.ts';
 import type { LayoutContent, PageEntry } from '../lib/content.ts';
 import type { NotFoundPayload, UnavailablePayload } from '../lib/errors.ts';
 import {
@@ -23,25 +20,27 @@ import {
 import type { PageSeo } from '../lib/seo.ts';
 import { type CommandSuggestion, suggestCommands } from '../lib/suggestions.ts';
 import { ContentUnavailableError } from './errors.server.ts';
+import type { RequestScope } from './scope.server.ts';
 import { pageSeo } from './seo.server.ts';
 
-export interface RequestScope {
-	readonly services: ServerServices;
-	readonly state: RequestState;
+/** The page cannot be rendered: the location shows the 404 or 503 page instead. */
+export class PageError extends Error {
+	override readonly name = 'PageError';
+	readonly payload: NotFoundPayload | UnavailablePayload;
+
+	constructor(payload: NotFoundPayload | UnavailablePayload) {
+		super(`Page error: ${payload.kind}`);
+		this.payload = payload;
+	}
 }
 
-export function requestScope(context: Readonly<RouterContextProvider>): RequestScope {
-	return { services: context.get(servicesContext), state: context.get(requestStateContext) };
-}
-
-/** Awaits a content read; unavailable content becomes a 503 error response. */
+/** Awaits a content read; unavailable content becomes the 503 result. */
 export async function readContent<T>(read: Promise<T>): Promise<T> {
 	try {
 		return await read;
 	} catch (error) {
 		if (error instanceof ContentUnavailableError) {
-			const payload: UnavailablePayload = { kind: 'unavailable' };
-			throw data(payload, { status: 503 });
+			throw new PageError({ kind: 'unavailable' });
 		}
 		throw error;
 	}
@@ -52,9 +51,9 @@ function pageSuggestion(page: PageEntry): CommandSuggestion & { readonly name: s
 }
 
 /**
- * Throws the 404 response of `pathname`: the path as the typed command and
- * the closest commands (pages, then projects when they can be read), or the
- * menu when none is close.
+ * Throws the 404 result of `pathname`: the path as the typed command and the
+ * closest commands (pages, then projects when they can be read), or the menu
+ * when none is close.
  */
 export async function throwNotFound(scope: RequestScope, pathname: string): Promise<never> {
 	const layout = await readContent(scope.state.content.layout());
@@ -78,12 +77,11 @@ export async function throwNotFound(scope: RequestScope, pathname: string): Prom
 	const fallback = layout.pages
 		.filter((page) => page.showInMenu && page.command !== '')
 		.map((page) => ({ command: pageCommand(page.command), path: page.route }));
-	const payload: NotFoundPayload = {
+	throw new PageError({
 		kind: 'not-found',
 		command,
 		suggestions: suggestCommands(command, candidates, fallback),
-	};
-	throw data(payload, { status: 404 });
+	});
 }
 
 export interface PageBase {
@@ -96,7 +94,7 @@ export interface PageBase {
 
 /**
  * Title, command and metadata of a page of `PAGE_ROUTES`. A page whose row
- * is missing from `pages` does not exist: the request gets the 404 response.
+ * is missing from `pages` does not exist: the request gets the 404 result.
  */
 export async function pageBase(
 	scope: RequestScope,
