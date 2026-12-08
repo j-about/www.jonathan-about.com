@@ -3,7 +3,7 @@ pre-commit:
   parallel: true
   jobs:
     - name: biome
-      glob: "*.{js,mjs,cjs,ts,tsx,mts,cts,jsx,json,jsonc,css,vue}"
+      glob: "*.{js,mjs,cjs,ts,tsx,mts,cts,jsx,json,jsonc,css,vue,md}"
       run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
     - name: gitleaks
       run: scripts/gitleaks-staged.sh

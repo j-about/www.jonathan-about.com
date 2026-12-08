@@ -26,3 +26,6 @@ apps/web/e2e/.artifacts/
 .vscode/*
 !.vscode/extensions.json
 *.log
+
+# Git worktrees of parallel work sessions
+.claude/worktrees/
