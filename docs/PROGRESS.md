@@ -49,7 +49,7 @@ Single checklist of the definition of done. Each item has a status (`todo`, `in 
 | 3.1 | Studio edit shows on the website within seconds (end-to-end test)       | todo        |                                                                                               |
 | 4.1 | CI green on `master` (all jobs)                                         | in progress | run 48142194486 green; website, end-to-end and Lighthouse jobs pending                        |
 | 4.2 | Deploy job skips cleanly without Dokploy settings                       | done        | run 48142194486: notice "Deployment skipped", job successful                                  |
-| 5.1 | Pinned versions exact in lockfile and Dockerfiles                       | in progress |                                                                                               |
+| 5.1 | Pinned versions exact in lockfile and Dockerfiles                       | in progress | `tools/ops/test/versions.test.ts` (website image pending)                                     |
 | 6.1 | Intro screenshots at derived timestamps (Chromium, deterministic clock) | todo        |                                                                                               |
 | 6.2 | Terminal, pages, accessibility, performance and SEO measured in `docs/` | todo        |                                                                                               |
 | 7.1 | No secret in git history                                                | in progress | gitleaks (see above)                                                                          |
@@ -68,7 +68,7 @@ Single checklist of the definition of done. Each item has a status (`todo`, `in 
 | 2026-12-08 | `pnpm types:check`                                                                        | generated types match the versioned schema                                                                                                                       |
 | 2026-12-08 | Local stack: site-reader token on `/items/*`, anonymous `/items/*`, `/assets/*`, `/users` | 200 for the reader on content, 403 anonymous and 403 for the reader on `/users`                                                                                  |
 | 2026-12-08 | Startup timings, three runs each                                                          | see `docs/measurements.md`                                                                                                                                       |
-| 2026-12-08 | `pnpm --filter @jonathan-about/ops test`                                                  | 56 passed, 2 skipped until the website exists: redirects, stack script, deploy script, `DEPLOYMENT.md` consistency                                               |
+| 2026-12-08 | `pnpm --filter @jonathan-about/ops test`                                                  | 65 passed, 2 skipped until the website exists: redirects, stack script, deploy script, `DEPLOYMENT.md` consistency, pinned versions and digests                  |
 | 2026-12-08 | CI run 48142194486 on `a30a9d9`                                                           | every job green; deploy job skipped with its notice; CodeQL green                                                                                                |
 
 ## Library documentation sources
