@@ -233,6 +233,7 @@ describe('intro-preview interface', () => {
 		expect(notice.element.parentElement?.getAttribute('role')).toBe('status');
 		expect(button(view, 'intro-preview-play').disabled).toBe(true);
 		expect(button(view, 'intro-preview-replay').disabled).toBe(true);
+		expect(view.find('[data-testid="intro-preview-progress"]').exists()).toBe(false);
 	});
 
 	it('names the empty fields of the form', async () => {

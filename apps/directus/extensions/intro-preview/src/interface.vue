@@ -237,23 +237,47 @@ const summaryRows = computed(() => {
 <template>
 	<div class="intro-preview">
 		<div class="notices" role="status">
-			<v-notice v-if="issues.length > 0" type="danger" data-testid="intro-preview-issues">
+			<v-notice
+				v-if="issues.length > 0"
+				type="danger"
+				multiline
+				indent-content
+				data-testid="intro-preview-issues"
+			>
 				<template #title>{{ messages.invalidTitle }}</template>
 				<ul class="issue-list">
 					<li v-for="issue in issues" :key="issue">{{ issue }}</li>
 				</ul>
 			</v-notice>
-			<v-notice v-else-if="timingError !== null" type="danger" data-testid="intro-preview-timing-error">
+			<v-notice
+				v-else-if="timingError !== null"
+				type="danger"
+				multiline
+				indent-content
+				data-testid="intro-preview-timing-error"
+			>
 				<template #title>{{ messages.timingErrorTitle }}</template>
 				<span lang="en">{{ timingError }}</span>
 			</v-notice>
-			<v-notice v-if="profileFailed" type="warning" data-testid="intro-preview-profile-error">
+			<v-notice
+				v-if="profileFailed"
+				type="warning"
+				multiline
+				indent-content
+				data-testid="intro-preview-profile-error"
+			>
 				<template #title>{{ messages.profileFailedTitle }}</template>
 				{{ messages.profileFailedBody }}
 			</v-notice>
 		</div>
 
-		<v-notice v-if="reducedMotion" type="info" data-testid="intro-preview-reduced-motion">
+		<v-notice
+			v-if="reducedMotion"
+			type="info"
+			multiline
+			indent-content
+			data-testid="intro-preview-reduced-motion"
+		>
 			<template #title>{{ messages.reducedMotionTitle }}</template>
 			{{ messages.reducedMotionBody }}
 		</v-notice>
@@ -325,7 +349,7 @@ const summaryRows = computed(() => {
 			>
 				{{ messages.replay }}
 			</v-button>
-			<p class="progress" data-testid="intro-preview-progress">{{ progress }}</p>
+			<p v-if="timelineResult.ok" class="progress" data-testid="intro-preview-progress">{{ progress }}</p>
 		</div>
 
 		<p class="scene-status" role="status" data-testid="intro-preview-status">{{ sceneStatus }}</p>
@@ -396,6 +420,11 @@ const summaryRows = computed(() => {
 
 .notices:empty {
 	display: none;
+}
+
+/* Puts the title of a multiline notice on its own line, as the Studio does in its own forms. */
+.intro-preview :deep(.v-notice.multiline .v-notice-title) {
+	inline-size: 100%;
 }
 
 .issue-list {
@@ -556,7 +585,8 @@ const summaryRows = computed(() => {
 	border-block-end: var(--theme--border-width) solid var(--theme--border-color-subdued);
 }
 
-.summary td {
+.summary td,
+.summary thead th + th {
 	text-align: end;
 }
 
