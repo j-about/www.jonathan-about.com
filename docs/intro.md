@@ -332,6 +332,8 @@ pnpm --filter @jonathan-about/intro harness
 
 # Browser tests (Chromium only; they start the harness, and write the screenshots and measurements)
 CHROMIUM_EXECUTABLE_PATH=/path/to/chrome pnpm --filter @jonathan-about/intro test:browser
+# The same tests in the Chromium of the pinned Playwright image (Docker)
+pnpm --filter @jonathan-about/intro test:browser:container
 ```
 
 The harness is a Vite root of its own (`packages/intro/harness`) that no production build
@@ -346,8 +348,12 @@ capture.
 | `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                             |
 | `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context. |
 
-The browser tests run one at a time and take about three minutes. The screenshot spec rewrites
-the committed images; review any difference by eye before committing it.
+The browser tests run one at a time and take about three minutes. The screenshot spec rewrites the
+committed images; review any difference by eye before committing it. The `Intro engine in Chromium`
+job of CI runs them in the Playwright image and keeps the screenshots and measurements it wrote as
+the `intro-screenshots` artifact for 14 days. That Chromium antialiases glyph edges slightly
+differently from a Chromium installed on the host, so the images of text-heavy moments differ in
+edge pixels from the committed ones while showing the same frame.
 
 ## Known limits
 

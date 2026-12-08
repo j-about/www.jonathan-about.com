@@ -89,6 +89,7 @@ and Gitleaks on the staged changes.
 | `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.      |
 | `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.         |
 | `pnpm --filter @jonathan-about/intro harness`                | Serves the intro's development harness on http://127.0.0.1:4318/.                      |
+| `pnpm --filter @jonathan-about/intro test:browser:container` | Runs the intro's Chromium tests in the Playwright image and rewrites its screenshots.  |
 | `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs. |
 
 ### Changing the Directus configuration
@@ -108,12 +109,13 @@ that would destroy data unless `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA=true`; see
 
 ## Continuous integration and deployment
 
-Every push to `master` runs the `CI` workflow: formatting, linting, type checks, tests, the Directus
-image build with a vulnerability scan, the dependency audit, secret scanning and the Directus
-integration tests. When it passes, its deploy job releases the changed applications to Dokploy;
-until the Dokploy repository settings exist, it skips with a notice. CodeQL scans the code in a
-separate workflow, and Dependabot proposes grouped updates that never touch the pinned versions.
-[`DEPLOYMENT.md`](./DEPLOYMENT.md) describes the production setup and the release flow.
+Every push to `master` runs the `CI` workflow: formatting, linting, type checks, tests, the browser
+tests of the sound and intro engines, the Directus image build with a vulnerability scan, the
+dependency audit, secret scanning and the Directus integration tests. When it passes, its deploy job
+releases the changed applications to Dokploy; until the Dokploy repository settings exist, it skips
+with a notice. CodeQL scans the code in a separate workflow, and Dependabot proposes grouped updates
+that never touch the pinned versions. [`DEPLOYMENT.md`](./DEPLOYMENT.md) describes the production
+setup and the release flow.
 
 ## Documentation
 

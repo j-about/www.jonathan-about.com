@@ -73,6 +73,7 @@ Single checklist of the definition of done. Each item has a status (`todo`, `in 
 | 2026-12-08 | CI run 48144967640 on `513c1ec`                                                           | every job green; deploy job skipped with its notice                                                                                                              |
 | 2026-12-08 | `pnpm --filter @jonathan-about/intro test` after merging `lane/intro`                     | 10 files, 68 tests passed                                                                                                                                        |
 | 2026-12-08 | `pnpm --filter @jonathan-about/intro test:browser` (Chromium, SwiftShader)                | 11 passed in 3.0 min; the 42 screenshots byte-identical to the lane's                                                                                            |
+| 2026-12-08 | `pnpm --filter @jonathan-about/intro test:browser:container` (Playwright image)           | 11 passed in 3.5 min; glyph edges antialiased differently from the host Chromium, same frames                                                                    |
 
 ## Library documentation sources
 

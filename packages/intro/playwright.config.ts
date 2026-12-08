@@ -31,7 +31,7 @@ export default defineConfig({
 	},
 	projects: [{ name: 'chromium' }],
 	webServer: {
-		command: 'pnpm exec vite',
+		command: 'node ./node_modules/vite/bin/vite.js',
 		url: `http://127.0.0.1:${HARNESS_PORT}/`,
 		reuseExistingServer: true,
 		timeout: 60_000,

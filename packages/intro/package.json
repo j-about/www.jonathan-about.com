@@ -15,6 +15,7 @@
 		"test": "vitest run",
 		"harness": "vite",
 		"test:browser": "playwright test",
+		"test:browser:container": "e2e/container.sh",
 		"measure:bundle": "node scripts/measure-bundle.ts"
 	},
 	"dependencies": {
