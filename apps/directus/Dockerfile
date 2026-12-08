@@ -17,7 +17,7 @@ RUN npm install --global --no-fund --no-audit pnpm@12.26.0
 ENV CI=true
 WORKDIR /workspace
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared ./packages/shared
 COPY packages/fonts ./packages/fonts
 COPY packages/studio ./packages/studio
@@ -29,7 +29,10 @@ RUN pnpm install --frozen-lockfile --ignore-scripts \
 		--filter "./apps/directus/extensions/*..."
 
 # Each extension is copied as Directus expects it: its manifest and its bundle.
+# `pnpm run` compares node_modules with the whole workspace and installs the
+# projects missing from the filtered install above unless the check is off.
 RUN set -eu; \
+	export pnpm_config_verify_deps_before_run=false; \
 	mkdir -p /out/extensions; \
 	for extension in apps/directus/extensions/*/; do \
 		[ -f "${extension}package.json" ] || continue; \
