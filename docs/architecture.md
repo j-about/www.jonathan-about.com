@@ -186,10 +186,125 @@ document.
 | `/healthz`, `/readyz`           | health endpoints (below)                                                   |
 
 Every page is a terminal window: a skip link, the prompt line `jonathan@about:~$ <command>`, the
-output, the menu of the pages marked `show_in_menu` and the status bar, whose labels come from
-`site_settings`. The output is a sequence of blocks: every element marked `data-block` is one block,
-blocks never nest, and headings (`data-keep-with-next`) stay with the block that follows. The
-interactive terminal splits the output into screen-sized pages along these blocks.
+output, the menu of the pages marked `show_in_menu`, and the console at the bottom with the command
+line and the status bar; the labels come from `site_settings`. The output is a sequence of blocks:
+every element marked `data-block` is one block, blocks never nest, and headings
+(`data-keep-with-next`) stay with the block that follows.
+
+### Interactive terminal
+
+The root layout renders the terminal window once (`TerminalFrame`, `app/components/Terminal.tsx`)
+and keeps it across client-side navigation and error pages; each page renders only its prompt line
+and output (`TerminalPage`). Without JavaScript every link still works and the page scrolls as a
+document.
+
+**Screens.** With scripting, the window is one viewport high (`100dvh`) and the output area takes
+the height left between the prompt line and the menu. After hydration the client measures every
+block and splits the output into screens (`app/lib/screens.ts`, `app/lib/use-screens.ts`): a screen
+takes whole blocks while they fit, a heading starts the same screen as the block after it, and
+blocks side by side (grid columns) stay together. The blocks of the other screens are visually
+hidden, positioned out of the flow but still in the accessibility tree, so a screen reader reads
+the whole page; when focus moves to something on another screen, that screen is shown. The
+server renders the same layout, so the split moves nothing on the first screen. The split is
+computed again when the window, a block or the fonts change size and when the content changes.
+When one group of blocks is taller than the output area (zoom of 200 % or more, very small
+screens, user text-spacing overrides), splitting stops: the window gets `data-screens="scroll"`
+and the page scrolls vertically. Until the split, the output area scrolls on its own, so nothing
+is ever clipped.
+
+Screens are changed with the status bar's previous and next buttons, Page Up and Page Down, and the
+arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address
+(absent on the first screen, clamped to the available screens), updated with
+`history.replaceState`; a fragment (`/legal#privacy-policy`) shows the screen of its target. The
+canonical URL and the sitemap never carry `page`, and a navigation that changes only `page` does
+not load the page's data again (`shouldRevalidate`, `app/lib/revalidation.ts`). Page changes
+announce the document title, and screen changes "Screen n of m", in a polite live region.
+
+**Page change.** On a client-side navigation the command of the new prompt line types itself
+(20 ms per character, at most 200 ms), then the output prints from the top in 180 ms
+(`app/lib/typing.ts`), with a typing tick of the sound engine per character. The new page is in the
+DOM from the start: the animation only reveals it with a clip path. A click, tap or key press
+completes it at once, and it does not run with reduced motion. Focus moves to the main area unless
+it is already there (a menu link) or in the command line.
+
+**Command line.** The text field of the console (`app/components/CommandLine.tsx`) runs `help`,
+`ls`, `cd`, `cat`, `whoami`, `contact`, `legal`, `clear`, `replay` and `sound [on|off]`
+(`app/lib/commands.ts`). Tab completes command names and the arguments of `cd`, `cat` and `sound`
+and lists the candidates as buttons; Up and Down browse the commands typed so far, kept for the
+life of the document. Commands that open a page navigate like the menu; the others print below the
+page's output, after an echo of the prompt, and the terminal shows its last screen. `help` prints
+`site_settings.ui_command_help`, and an unknown command prints `<command>: <ui_not_found>`, then
+`ui_suggestions` and up to three of the closest commands (edit distance with transpositions) as
+links or buttons. `clear` empties the output until the next page. Every command is also a visible
+link or button, so typing is never required.
+
+**Targets.** Buttons and links of lists are at least 24 px high, and 44 px on touch screens
+(`pointer: coarse`); the command field uses a 16 px font at least, so that mobile browsers do not
+zoom into it.
+
+### Gate and intro
+
+A visitor's first page of a browser session starts with the gate: a black screen with a blinking
+block cursor, `[ <ui_gate_connect> ]` (Enter), `<ui_skip_intro>` (Escape) and the sound toggle
+(`app/components/Gate.tsx`, `app/lib/experience.tsx`). Whatever the landing page, the page itself
+is the server-rendered document underneath:
+
+- The server renders the gate only for browsers without the `ja_intro=seen` session cookie, never
+  for crawlers (`isbot`) or in preview mode (`app/server/gate.server.ts`).
+- A nonced inline script at the top of `<head>` (`GATE_SCRIPT`, `app/lib/gate.ts`) checks the
+  cookie again before first paint and sets `data-gate` on `<html>`; only then does the stylesheet
+  show the gate and hide the terminal (`visibility: hidden`), so content never flashes before the
+  gate. Without JavaScript the attribute is never set and the page shows as it is. Until
+  hydration, the script records clicks on the gate's buttons and Enter or Escape, and the gate
+  replays the last of them.
+- Connecting or skipping sets the session cookie (no expiry, `SameSite=Lax`, `Secure` over HTTPS),
+  so the gate shows once per browser session.
+
+Connecting unlocks the sound engine and plays the power-on thump, then starts the intro through
+the intro host (`app/lib/intro-host.ts`). The host loads the engine of `@jonathan-about/intro`
+through an injected loader (`INTRO_LOADER`, `app/lib/intro-loader.ts`), at idle priority as soon
+as the gate is interactive, or when the intro starts if it has not arrived; a failed load is tried
+again on the next start. The intro renders into an empty element under the `Skip intro` button and
+the sound toggle, which stay visible and focusable from the first frame to the last; Escape skips
+too. When the engine completes or is skipped, when no loader is configured, when there is no intro
+content, or when loading or starting fails, the layer is removed, the hum starts (unless sound is
+off), focus moves to the page and its title is announced. `replay` (status bar and command line)
+plays the intro again over the page, with its sounds; it is disabled when there is no intro to
+play. With reduced motion the engine gets `reducedMotion: true`; `?fps` passes `showFps`.
+
+The intro content comes from `intro_settings` and the profile, resolved on the server
+(`app/server/intro.server.ts`): the title is `title_text` or the profile's full name in capitals,
+the traced number is `traced_number` or the profile's E.164 phone in display form
+(`+33 1 83 64 45 80`: calling code, then the national number in pairs, a single leading digit when
+odd, `app/lib/phone.ts`), the dive digit is `dive_digit_index` when it names a digit, or the last
+digit, and the timing is `introTimingFromContent` checked by `computeIntroTimeline`. Settings that
+cannot make an intro are logged and leave the website without one.
+
+### Sound
+
+The sound engine of `@jonathan-about/sound` is created once per document (`app/lib/sound.ts`), so
+the hum survives client-side navigation. Any click or key press unlocks it; nothing plays before.
+On a page shown without the gate, the hum is requested at hydration and starts with the first
+interaction, so after a reload it resumes on the next click or key press. Audio is suspended while
+the tab is hidden, and with reduced motion only the thump and the hum play. The sound toggle (in
+the gate and the status bar) is a button with `aria-pressed`, labelled by `ui_sound` and followed by
+a visible `on` or `off`; the choice is stored in `localStorage` (`ja:sound`, on by default). The
+server renders the default state and the client corrects it after hydration.
+
+### Consent and analytics
+
+When `site_settings` holds both a Google Tag Manager container ID and a Cookiebot ID, `<head>`
+starts with one nonced inline script (`TRACKING_SCRIPT`, `app/lib/tracking.ts`) that reads the IDs
+from its `data-` attributes and, in this order, sets the Google Consent Mode v2 defaults
+(`ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` denied, waiting 500 ms
+for an update), inserts Cookiebot's `uc.js` and then Tag Manager's `gtm.js`. Both inserted scripts
+are ordered (`async = false`), so Cookiebot runs first and updates the consent state when the
+visitor decides; Tag Manager only fires the tags configured in it, and those that need consent
+wait for it. While either ID is empty, neither script is rendered and the status bar has no cookie
+settings button. The button calls `Cookiebot.renew()`, which reopens the banner; if Cookiebot did
+not load, it opens the legal page. The stylesheet restyles Cookiebot's banner as part of the
+terminal (monospace, phosphor green on black, square corners, no shadow) and hides Cookiebot's
+floating widget, which the status bar replaces.
 
 ### Request flow
 
@@ -217,8 +332,8 @@ The server reads Directus at `DIRECTUS_INTERNAL_URL` with `@directus/sdk`, typed
 request to Directus times out after five seconds. Content is validated before it is cached (see
 "Content from Directus" in [`security.md`](./security.md)).
 
-Content is cached in the server's memory, one entry per resource (layout: settings, profile and
-pages; skill groups; projects; education; contact links; legal sections), with
+Content is cached in the server's memory, one entry per resource (layout: settings, profile,
+pages and intro settings; skill groups; projects; education; contact links; legal sections), with
 stale-while-revalidate semantics:
 
 - an entry younger than five minutes is served as is;

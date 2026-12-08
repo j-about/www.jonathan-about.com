@@ -32,11 +32,24 @@ export function useNonce(): string | undefined {
  * Inline script allowed by the nonce of the response.
  *
  * `code` must be a constant of the application: content from Directus or
- * from the request never belongs in an inline script.
+ * from the request never belongs in an inline script. Values the script
+ * needs go in `data` attributes, which the script reads from
+ * `document.currentScript`.
  */
-export function InlineScript({ code }: { readonly code: string }): ReactNode {
+export function InlineScript({
+	code,
+	data = {},
+}: {
+	readonly code: string;
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+}): ReactNode {
 	const nonce = useNonce();
 	return (
-		<script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: code }} />
+		<script
+			nonce={nonce}
+			suppressHydrationWarning
+			{...data}
+			dangerouslySetInnerHTML={{ __html: code }}
+		/>
 	);
 }

@@ -111,7 +111,13 @@ policy. Extra origins never reach `script-src`: scripts are trusted only through
 
 Components that render an inline script read the response's nonce with `useNonce()` or render it
 with `<InlineScript code={…} />` (`app/lib/nonce.tsx`). The code of an inline script is a constant
-of the application; content from Directus or from the request never goes into one. The nonce is
+of the application; content from Directus or from the request never goes into one. Values a script
+needs are passed in `data-` attributes of the script element and read from
+`document.currentScript`, so React escapes them as attribute values. Two such scripts start
+`<head>`: the gate decision (`app/lib/gate.ts`, first visits only) and the consent and analytics
+loader with the Cookiebot and Tag Manager IDs (`app/lib/tracking.ts`, only when both IDs are set),
+which also puts its nonce on the two scripts it inserts so that Tag Manager can pass it on to
+custom HTML tags. The nonce is
 also published in `<meta property="csp-nonce">`, where Vite's module preload helper reads it for
 the `<link rel="modulepreload">` elements of lazily loaded chunks. In the browser, scripts added
 after hydration need no nonce: they are loaded by trusted scripts (`'strict-dynamic'`).

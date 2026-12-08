@@ -107,6 +107,11 @@ a {
 	overflow-wrap: anywhere;
 }
 
+:where(.entries, .toc, .suggestions, .links, .contact-links, .command-link) a {
+	display: inline-block;
+	min-height: 24px;
+}
+
 a:hover {
 	background-color: var(--colour-text);
 	color: var(--colour-background);
@@ -134,7 +139,18 @@ a:hover {
 	top: var(--gutter);
 }
 
-/* Terminal window: the screen grows, the status bar sits at the bottom. */
+/*
+ * Terminal window: the main area grows, the console (command line and
+ * status bar) sits at the bottom.
+ *
+ * With scripting, the window is exactly one viewport high and the output
+ * area takes the height left between the prompt line and the menu; the
+ * client splits the output into screens of that height. The output scrolls
+ * on its own until the split, and the whole page scrolls when the client
+ * marks the window `data-screens="scroll"` (a block taller than a screen),
+ * so content is never clipped. Without scripting the page scrolls as a
+ * document.
+ */
 
 .terminal {
 	display: flex;
@@ -143,7 +159,7 @@ a:hover {
 }
 
 .screen,
-.status-bar {
+.console {
 	width: 100%;
 	max-width: calc(80ch + 2 * var(--gutter));
 	margin-inline: auto;
@@ -151,12 +167,68 @@ a:hover {
 }
 
 .screen {
+	display: flex;
+	flex-direction: column;
 	flex: 1 0 auto;
 	padding-block: var(--gutter);
 }
 
 .screen:focus {
 	outline: none;
+}
+
+@media (scripting: enabled) {
+	.terminal:not([data-screens="scroll"]) {
+		height: 100dvh;
+		min-height: 0;
+	}
+
+	.terminal:not([data-screens="scroll"]) .screen {
+		flex: 1 1 0;
+		min-height: 0;
+	}
+
+	.terminal:not([data-screens="scroll"]) .output {
+		position: relative;
+		flex: 1 1 0;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-gutter: stable;
+		scrollbar-width: thin;
+		scrollbar-color: var(--colour-glow) var(--colour-background);
+	}
+}
+
+/* Blocks of the other screens: out of sight, still read by screen readers. */
+
+[data-screen-hidden] {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+[data-screen-start] {
+	margin-top: 0;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .prompt-path {
@@ -332,12 +404,14 @@ code::after {
 	color: inherit;
 	font: inherit;
 	text-decoration: none;
+	line-height: max(1.5em, 24px);
 	text-shadow: inherit;
 	white-space: nowrap;
 	cursor: pointer;
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
 	color: var(--colour-glow);
 	cursor: default;
 }
@@ -349,13 +423,34 @@ code::after {
 }
 
 .button:focus-visible,
-.button:hover:not(:disabled) {
+.button:hover:not(:disabled, [aria-disabled="true"]) {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+.link-button {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+	text-shadow: inherit;
+	cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
 	background-color: var(--colour-text);
 	color: var(--colour-background);
 	text-shadow: none;
 }
 
 .menu {
+	flex: none;
 	margin-top: var(--line);
 }
 
@@ -365,13 +460,54 @@ code::after {
 	gap: 0 2ch;
 }
 
+/* Console: command line above the status bar. */
+
+.console {
+	flex: none;
+	padding-block: 0.25em 0.5em;
+	border-top: 1px solid var(--colour-glow);
+}
+
+.completions ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 2ch;
+}
+
+.command-row {
+	display: flex;
+	align-items: baseline;
+	gap: 1ch;
+}
+
+.command-row .prompt-path {
+	flex: none;
+}
+
+.command-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: max(1em, 16px);
+	line-height: 1.5;
+	text-shadow: inherit;
+	caret-color: var(--colour-cursor);
+}
+
+.command-input::placeholder {
+	color: var(--colour-glow);
+	opacity: 1;
+}
+
 .status-bar {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
 	gap: 0 2ch;
-	padding-block: 0.5em;
-	border-top: 1px solid var(--colour-glow);
 }
 
 .status-group {
@@ -380,6 +516,205 @@ code::after {
 	align-items: baseline;
 	gap: 0 2ch;
 }
+
+/* Transcript of the commands typed on the page. */
+
+.transcript > * + * {
+	margin-top: var(--line);
+}
+
+.help-line {
+	display: grid;
+	grid-template-columns: minmax(0, 16ch) minmax(0, 1fr);
+	column-gap: 2ch;
+}
+
+.help-command {
+	color: var(--colour-cursor);
+}
+
+/* Targets of at least 24 px (see the rules of links and buttons), and 44 px on touch screens. */
+
+@media (pointer: coarse) {
+	.button {
+		min-width: 44px;
+		line-height: 44px;
+	}
+
+	.link-button,
+	:where(.entries, .toc, .suggestions, .links, .contact-links, .command-link) a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
+	.command-input {
+		min-height: 44px;
+	}
+}
+
+/*
+ * Gate and intro: a black layer over the terminal while <html> carries
+ * data-gate. The terminal stays laid out underneath, hidden from sight and
+ * from assistive technologies.
+ */
+
+.gate {
+	display: none;
+}
+
+html[data-gate] .gate {
+	display: block;
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	background-color: var(--colour-background);
+}
+
+html[data-gate] .terminal {
+	visibility: hidden;
+}
+
+html[data-gate] body {
+	overflow: hidden;
+}
+
+.gate-stage {
+	position: absolute;
+	inset: 0;
+}
+
+.gate-connect {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 1ch;
+	padding: var(--gutter);
+}
+
+.gate-cursor {
+	display: inline-block;
+	width: 1ch;
+	height: 1.2em;
+	background-color: var(--colour-cursor);
+	box-shadow: 0 0 0.4em rgb(62 177 93 / 0.6);
+	animation: cursor-blink 660ms linear 7;
+}
+
+/* About 1.5 Hz, and still after 7 periods (4.6 s), under the 5 s of WCAG 2.2.2. */
+@keyframes cursor-blink {
+	0%,
+	49.9% {
+		opacity: 1;
+	}
+
+	50%,
+	100% {
+		opacity: 0;
+	}
+}
+
+.gate-controls {
+	position: absolute;
+	inset: auto 0 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 2ch;
+	padding: var(--gutter);
+}
+
+.gate .button:not(:hover, :focus-visible) {
+	background-color: var(--colour-background);
+}
+
+.gate-skip {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gate-cursor {
+		animation: none;
+	}
+}
+
+/*
+ * Cookiebot's consent banner and dialog in the terminal costume. Cookiebot
+ * injects its own stylesheet with specific selectors, which these rules
+ * override. Its floating "renew consent" widget is hidden: the status bar
+ * has the cookie settings button.
+ */
+
+/* biome-ignore-start lint/complexity/noImportantStyles: Cookiebot's own stylesheet is injected after this one with selectors of the same weight. */
+#CybotCookiebotDialog,
+#CybotCookiebotDialog * {
+	font-family: var(--font-terminal) !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	text-shadow: none !important;
+}
+
+#CybotCookiebotDialog {
+	border: 1px solid var(--colour-glow) !important;
+	background-color: var(--colour-background) !important;
+	color: var(--colour-text) !important;
+	letter-spacing: 0 !important;
+}
+
+#CybotCookiebotDialog h2,
+#CybotCookiebotDialog label,
+#CybotCookiebotDialog p,
+#CybotCookiebotDialog div,
+#CybotCookiebotDialog span,
+#CybotCookiebotDialog td,
+#CybotCookiebotDialog th {
+	color: var(--colour-text) !important;
+}
+
+#CybotCookiebotDialog a {
+	color: var(--colour-cursor) !important;
+}
+
+#CybotCookiebotDialog button,
+#CybotCookiebotDialog .CybotCookiebotDialogBodyButton {
+	border: 1px solid var(--colour-text) !important;
+	background-color: var(--colour-background) !important;
+	color: var(--colour-text) !important;
+}
+
+#CybotCookiebotDialog button:hover,
+#CybotCookiebotDialog button:focus-visible,
+#CybotCookiebotDialog #CybotCookiebotDialogBodyButtonAccept,
+#CybotCookiebotDialog #CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll {
+	background-color: var(--colour-text) !important;
+	color: var(--colour-background) !important;
+}
+
+#CybotCookiebotDialog input[type="checkbox"] {
+	accent-color: var(--colour-text);
+}
+
+#CybotCookiebotDialog .CybotCookiebotDialogBodyLevelButtonSlider {
+	background-color: var(--colour-glow) !important;
+}
+
+#CybotCookiebotDialog input:checked + .CybotCookiebotDialogBodyLevelButtonSlider {
+	background-color: var(--colour-text) !important;
+}
+
+#CybotCookiebotDialog :focus-visible {
+	outline: 2px solid var(--colour-cursor) !important;
+	outline-offset: 2px;
+}
+
+#CookiebotWidget {
+	display: none !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: end of the Cookiebot overrides. */
 
 /* Effects off when the reader asks for more contrast or forced colours. */
 
@@ -402,7 +737,8 @@ code::after {
 		content: none;
 	}
 
-	.button:disabled {
+	.button:disabled,
+	.button[aria-disabled="true"] {
 		color: GrayText;
 	}
 }

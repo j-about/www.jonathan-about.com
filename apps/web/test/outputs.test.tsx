@@ -15,7 +15,12 @@ import {
 	SkillsOutput,
 	UnavailableOutput,
 } from '../app/components/Outputs.tsx';
-import { PROMPT, TerminalPage } from '../app/components/Terminal.tsx';
+import {
+	PROMPT,
+	type TerminalChrome,
+	TerminalFrame,
+	TerminalPage,
+} from '../app/components/Terminal.tsx';
 import { EditableProvider } from '../app/lib/editable.tsx';
 import {
 	CONTACT_LINKS,
@@ -40,6 +45,20 @@ function renderAt(path: string, children: ReactNode, preview = false): HTMLEleme
 	).container;
 }
 
+function renderTerminal(
+	path: string,
+	chrome: TerminalChrome | null,
+	command: string,
+	children: ReactNode,
+): HTMLElement {
+	return renderAt(
+		path,
+		<TerminalFrame chrome={chrome} commands={null}>
+			<TerminalPage command={command}>{children}</TerminalPage>
+		</TerminalFrame>,
+	);
+}
+
 function firstProject() {
 	const project = PROJECTS[0];
 	if (project === undefined) {
@@ -48,13 +67,13 @@ function firstProject() {
 	return project;
 }
 
-describe('TerminalPage', () => {
-	it('renders the skip link, the prompt, the output, the menu and the status bar', () => {
-		const container = renderAt(
+describe('TerminalFrame', () => {
+	it('renders the skip link, the prompt, the output, the menu, the command line and the status bar', () => {
+		const container = renderTerminal(
 			'/skills',
-			<TerminalPage chrome={{ labels: LABELS, pages: PAGES, tracking: null }} command="cd skills">
-				<p data-block="">output</p>
-			</TerminalPage>,
+			{ labels: LABELS, pages: PAGES, tracking: null },
+			'cd skills',
+			<p data-block="">output</p>,
 		);
 		expect(screen.getByRole('link', { name: 'Skip to content' }).getAttribute('href')).toBe(
 			'#content',
@@ -72,36 +91,31 @@ describe('TerminalPage', () => {
 		);
 		const statusBar = screen.getByRole('contentinfo');
 		expect(within(statusBar).getByRole('link').getAttribute('href')).toBe('/legal');
+		expect(
+			within(statusBar).getByRole('textbox', { name: LABELS.commandPlaceholder }),
+		).toBeDefined();
 		for (const button of within(statusBar).getAllByRole('button')) {
-			expect(button).toHaveProperty('disabled', true);
+			expect(button.getAttribute('aria-disabled')).toBe('true');
 		}
 		expect(within(statusBar).queryByText(LABELS.cookieSettings)).toBeNull();
 	});
 
 	it('shows the cookie settings button when tracking is configured', () => {
-		renderAt(
+		renderTerminal(
 			'/',
-			<TerminalPage
-				chrome={{
-					labels: LABELS,
-					pages: PAGES,
-					tracking: { gtmContainerId: 'GTM-ABCD', cookiebotId: 'id' },
-				}}
-				command="whoami"
-			>
-				<p>output</p>
-			</TerminalPage>,
+			{
+				labels: LABELS,
+				pages: PAGES,
+				tracking: { gtmContainerId: 'GTM-ABCD', cookiebotId: 'id' },
+			},
+			'whoami',
+			<p>output</p>,
 		);
 		expect(screen.getByRole('button', { name: LABELS.cookieSettings })).toBeDefined();
 	});
 
 	it('renders without content when Directus is unavailable', () => {
-		renderAt(
-			'/',
-			<TerminalPage chrome={null} command="">
-				<UnavailableOutput />
-			</TerminalPage>,
-		);
+		renderTerminal('/', null, '', <UnavailableOutput />);
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('503: service unavailable');
 		expect(screen.queryByRole('navigation')).toBeNull();
 		expect(screen.getByRole('link', { name: 'Skip to content' })).toBeDefined();

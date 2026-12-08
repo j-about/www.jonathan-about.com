@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react';
 import { ProjectOutput } from '../components/Outputs.tsx';
 import { TerminalPage } from '../components/Terminal.tsx';
-import { useTerminalChrome } from '../lib/root-data.ts';
+import { ignorePageParameter } from '../lib/revalidation.ts';
 import { projectCommand } from '../lib/routes.ts';
 import { seoMeta } from '../lib/seo.ts';
 import { readContent, requestScope, throwNotFound } from '../server/pages.server.ts';
@@ -33,11 +33,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 	};
 }
 
+export const shouldRevalidate = ignorePageParameter;
+
 export const meta: Route.MetaFunction = ({ loaderData }) => seoMeta(loaderData.seo);
 
 export default function Project({ loaderData }: Route.ComponentProps): ReactNode {
 	return (
-		<TerminalPage chrome={useTerminalChrome()} command={loaderData.command}>
+		<TerminalPage command={loaderData.command}>
 			<ProjectOutput project={loaderData.project} />
 		</TerminalPage>
 	);

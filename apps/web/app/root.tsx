@@ -1,7 +1,13 @@
 /**
  * Root route: the HTML document, the content every page shares (labels,
- * menu, tracking IDs), the response headers middleware and the error
- * boundary that renders the 404, 503 and 500 pages.
+ * menu, tracking IDs, intro, commands), the response headers middleware and
+ * the error boundary that renders the 404, 503 and 500 pages.
+ *
+ * The layout renders the terminal frame and the gate once for the whole
+ * document, so that they persist across client-side navigation and error
+ * pages. `<head>` starts with two nonced inline scripts, both constants of the
+ * application: the gate decision (first visits only) and, when both IDs are
+ * set, the consent and analytics loader.
  */
 
 import terminalFontUrl from '@jonathan-about/fonts/files/terminal-courier-prime-400.woff2?url';
@@ -19,33 +25,57 @@ import {
 import type { Route } from './+types/root';
 import appStylesUrl from './app.css?url';
 import { ErrorOutput, NotFoundOutput, UnavailableOutput } from './components/Outputs.tsx';
-import { type TerminalChrome, TerminalPage } from './components/Terminal.tsx';
+import {
+	type TerminalChrome,
+	type TerminalCommands,
+	TerminalFrame,
+	TerminalPage,
+} from './components/Terminal.tsx';
 import { VisualEditing } from './components/VisualEditing.tsx';
 import { EditableProvider } from './lib/editable.tsx';
 import { isNotFoundPayload } from './lib/errors.ts';
-import { useNonce } from './lib/nonce.tsx';
+import { ExperienceProvider } from './lib/experience.tsx';
+import { GATE_SCRIPT } from './lib/gate.ts';
+import { InlineScript, useNonce } from './lib/nonce.tsx';
+import { ignorePageParameter } from './lib/revalidation.ts';
 import { unknownCommand } from './lib/routes.ts';
 import { NOINDEX_CONTENT } from './lib/seo.ts';
+import { TRACKING_SCRIPT } from './lib/tracking.ts';
+import { ContentUnavailableError } from './server/errors.server.ts';
+import { showsGate } from './server/gate.server.ts';
 import { readContent, requestScope } from './server/pages.server.ts';
 import { responseHeadersMiddleware } from './server/response-headers.server.ts';
 
 export const middleware: Route.MiddlewareFunction[] = [responseHeadersMiddleware];
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs) {
 	const scope = requestScope(context);
 	const layout = await readContent(scope.state.content.layout());
+	let projects: TerminalCommands['projects'] = [];
+	try {
+		projects = (await scope.state.content.projects()).map(({ slug, title }) => ({ slug, title }));
+	} catch (error) {
+		if (!(error instanceof ContentUnavailableError)) {
+			throw error;
+		}
+	}
 	return {
 		chrome: {
 			labels: layout.site.labels,
 			pages: layout.pages,
 			tracking: layout.site.tracking,
 		} satisfies TerminalChrome,
+		commands: { projects, help: layout.site.commandHelp } satisfies TerminalCommands,
+		intro: layout.intro,
+		showGate: showsGate(request, scope.state.preview),
 		siteName: layout.site.name,
 		preview: scope.state.preview,
 		/** Origin of the Directus Studio that may frame the website in preview mode. */
 		visualEditorOrigin: scope.state.preview ? scope.services.environment.directusPublicUrl : null,
 	};
 }
+
+export const shouldRevalidate = ignorePageParameter;
 
 export const links: Route.LinksFunction = () => [
 	{
@@ -86,6 +116,7 @@ export const meta: Route.MetaFunction = ({ error, loaderData }) => {
 export function Layout({ children }: { readonly children: ReactNode }): ReactNode {
 	const nonce = useNonce();
 	const rootData = useRouteLoaderData<typeof loader>('root');
+	const tracking = rootData?.chrome.tracking ?? null;
 	return (
 		<html lang="en" dir="ltr">
 			<head>
@@ -94,11 +125,32 @@ export function Layout({ children }: { readonly children: ReactNode }): ReactNod
 				<meta name="color-scheme" content="dark" />
 				<meta name="theme-color" content="#000000" />
 				<meta property="csp-nonce" nonce={nonce} suppressHydrationWarning />
+				{rootData?.showGate === true ? <InlineScript code={GATE_SCRIPT} /> : null}
+				{tracking === null ? null : (
+					<InlineScript
+						code={TRACKING_SCRIPT}
+						data={{
+							'data-cookiebot-id': tracking.cookiebotId,
+							'data-gtm-id': tracking.gtmContainerId,
+						}}
+					/>
+				)}
 				<Meta />
 				<Links />
 			</head>
 			<body>
-				<EditableProvider enabled={rootData?.preview === true}>{children}</EditableProvider>
+				<EditableProvider enabled={rootData?.preview === true}>
+					<ExperienceProvider
+						showGate={rootData?.showGate === true}
+						intro={rootData?.intro ?? null}
+						labels={rootData?.chrome.labels ?? null}
+						name={rootData?.siteName ?? ''}
+					>
+						<TerminalFrame chrome={rootData?.chrome ?? null} commands={rootData?.commands ?? null}>
+							{children}
+						</TerminalFrame>
+					</ExperienceProvider>
+				</EditableProvider>
 				{rootData?.visualEditorOrigin == null ? null : (
 					<VisualEditing directusUrl={rootData.visualEditorOrigin} />
 				)}
@@ -122,7 +174,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps): ReactNode {
 		const payload = isNotFoundPayload(error.data) ? error.data : null;
 		const command = payload?.command ?? unknownCommand(location.pathname);
 		return (
-			<TerminalPage chrome={chrome} command={command}>
+			<TerminalPage command={command}>
 				<NotFoundOutput
 					command={command}
 					labels={chrome.labels}
@@ -133,13 +185,13 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps): ReactNode {
 	}
 	if (isRouteErrorResponse(error) && error.status === 503) {
 		return (
-			<TerminalPage chrome={chrome} command={unknownCommand(location.pathname)}>
+			<TerminalPage command={unknownCommand(location.pathname)}>
 				<UnavailableOutput />
 			</TerminalPage>
 		);
 	}
 	return (
-		<TerminalPage chrome={chrome} command={unknownCommand(location.pathname)}>
+		<TerminalPage command={unknownCommand(location.pathname)}>
 			<ErrorOutput />
 		</TerminalPage>
 	);
