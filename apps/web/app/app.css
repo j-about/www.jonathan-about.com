@@ -1,0 +1,408 @@
+/*
+ * Terminal look of the website: one monospace face, phosphor green on black,
+ * no light theme. Colours are the TERMINAL_COLOURS of @jonathan-about/shared:
+ * text #79FDAD on #000000 (16.5:1), secondary text in the glow colour
+ * #3EB15D (7.7:1), focus and emphasis in the cursor colour #B2F7D9.
+ *
+ * The CRT texture (phosphor glow, vignette, scanlines) is a fixed layer
+ * behind the text: it only touches the black background, so it never lowers
+ * the contrast of the text, and it never moves.
+ */
+
+@import "@jonathan-about/fonts/fonts.css";
+
+:root {
+	--colour-background: #000000;
+	--colour-text: #79fdad;
+	--colour-glow: #3eb15d;
+	--colour-cursor: #b2f7d9;
+	--font-terminal: "Courier Prime", "Courier New", Courier, monospace;
+	--text-glow: 0 0 0.3em rgb(62 177 93 / 0.55);
+	--line: 1.5em;
+	--gutter: 1rem;
+	color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	background-color: var(--colour-background);
+	color: var(--colour-text);
+	font-family: var(--font-terminal);
+	font-weight: 400;
+	font-synthesis-weight: none;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100dvh;
+	font-size: 1rem;
+	line-height: 1.5;
+	text-shadow: var(--text-glow);
+	overflow-wrap: break-word;
+}
+
+body::before {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background:
+		repeating-linear-gradient(to bottom, rgb(0 0 0 / 0) 0 2px, rgb(0 0 0 / 0.45) 2px 3px),
+		radial-gradient(ellipse at center, rgb(0 0 0 / 0) 55%, rgb(0 0 0 / 0.85) 100%),
+		radial-gradient(ellipse at center, rgb(62 177 93 / 0.09), rgb(62 177 93 / 0) 75%);
+}
+
+@media (max-width: 26rem) {
+	:root {
+		--gutter: 0.5rem;
+	}
+
+	body {
+		font-size: 0.875rem;
+	}
+}
+
+/* Resets without specificity, so that every rule below overrides them. */
+
+:where(h1, h2, h3, h4, h5, h6, p, ul, ol, pre) {
+	margin: 0;
+	font-size: 1em;
+	font-weight: 400;
+}
+
+:where(ul, ol) {
+	padding: 0;
+	list-style: none;
+}
+
+strong,
+b {
+	font-weight: 400;
+}
+
+pre,
+code {
+	font-family: inherit;
+}
+
+::selection {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+a {
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+a:hover {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+:focus-visible {
+	outline: 2px solid var(--colour-cursor);
+	outline-offset: 2px;
+}
+
+.skip-link {
+	position: absolute;
+	top: -10em;
+	left: var(--gutter);
+	z-index: 1;
+	padding: 0 1ch;
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-decoration: none;
+	text-shadow: none;
+}
+
+.skip-link:focus {
+	top: var(--gutter);
+}
+
+/* Terminal window: the screen grows, the status bar sits at the bottom. */
+
+.terminal {
+	display: flex;
+	flex-direction: column;
+	min-height: 100dvh;
+}
+
+.screen,
+.status-bar {
+	width: 100%;
+	max-width: calc(80ch + 2 * var(--gutter));
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+}
+
+.screen {
+	flex: 1 0 auto;
+	padding-block: var(--gutter);
+}
+
+.screen:focus {
+	outline: none;
+}
+
+.prompt-path {
+	color: var(--colour-glow);
+}
+
+.output {
+	margin-top: var(--line);
+}
+
+/*
+ * One blank line between the blocks of the output, of a section and of a
+ * Markdown document; none between a section heading and what follows it.
+ */
+
+:where(.output, .output section, .markdown) > :where(* + *) {
+	margin-top: var(--line);
+}
+
+:where(.output section, .markdown) > :where(h2, h3, h4, h5, h6) + * {
+	margin-top: 0;
+}
+
+:where(.entries) > :where(li + li) {
+	margin-top: var(--line);
+}
+
+/* Headings are marked with capitals, never with weight. */
+
+h1,
+h2 {
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+h1.name {
+	letter-spacing: 0.5em;
+}
+
+h1.verbatim {
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+h3,
+h4,
+h5,
+h6 {
+	color: var(--colour-cursor);
+}
+
+h3::before {
+	content: "## " / "";
+	color: var(--colour-glow);
+}
+
+.tag {
+	color: var(--colour-glow);
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+em::before,
+em::after {
+	content: "_" / "";
+}
+
+strong {
+	color: var(--colour-cursor);
+}
+
+strong::before,
+strong::after {
+	content: "**" / "";
+}
+
+code {
+	color: var(--colour-cursor);
+}
+
+code::before,
+code::after {
+	content: "`" / "";
+}
+
+/* Lists. */
+
+.expertise li::before {
+	content: "> " / "";
+	color: var(--colour-glow);
+}
+
+.columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(26ch, 100%), 1fr));
+	column-gap: 2ch;
+}
+
+.columns li::before,
+.toc li::before,
+.suggestions li::before,
+.links li::before {
+	content: "- " / "";
+	color: var(--colour-glow);
+}
+
+.dates,
+.detail,
+.address {
+	color: var(--colour-glow);
+}
+
+/* Contact links: label and address side by side when they fit, stacked otherwise. */
+
+.contact-links {
+	container-type: inline-size;
+}
+
+.contact-links li {
+	display: grid;
+	grid-template-columns: 1fr;
+}
+
+.contact-links .address {
+	padding-left: 2ch;
+}
+
+@container (min-width: 56ch) {
+	.contact-links li {
+		grid-template-columns: 18ch 1fr;
+		column-gap: 2ch;
+	}
+
+	.contact-links .address {
+		padding-left: 0;
+	}
+}
+
+:where(.markdown) :where(ul) {
+	padding-left: 2ch;
+	list-style: "- " outside;
+}
+
+:where(.markdown) :where(ol) {
+	padding-left: 4ch;
+	list-style: decimal outside;
+}
+
+:where(.markdown) :where(li)::marker {
+	color: var(--colour-glow);
+}
+
+/* ASCII logo: shrinks to the width of the screen, never scrolls. */
+
+.ascii-logo {
+	container-type: inline-size;
+}
+
+.ascii-logo pre {
+	font-size: min(1em, 100cqi / (var(--ascii-columns, 80) * 0.6));
+	line-height: 1.15;
+	white-space: pre;
+	overflow: hidden;
+}
+
+/* Buttons: menu entries, status bar controls. */
+
+.button {
+	display: inline-block;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: none;
+	text-shadow: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.button:disabled {
+	color: var(--colour-glow);
+	cursor: default;
+}
+
+.button[aria-current="page"] {
+	background-color: var(--colour-glow);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+.button:focus-visible,
+.button:hover:not(:disabled) {
+	background-color: var(--colour-text);
+	color: var(--colour-background);
+	text-shadow: none;
+}
+
+.menu {
+	margin-top: var(--line);
+}
+
+.menu ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 2ch;
+}
+
+.status-bar {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 2ch;
+	padding-block: 0.5em;
+	border-top: 1px solid var(--colour-glow);
+}
+
+.status-group {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 2ch;
+}
+
+/* Effects off when the reader asks for more contrast or forced colours. */
+
+@media (prefers-contrast: more) {
+	body {
+		text-shadow: none;
+	}
+
+	body::before {
+		content: none;
+	}
+}
+
+@media (forced-colors: active) {
+	body {
+		text-shadow: none;
+	}
+
+	body::before {
+		content: none;
+	}
+
+	.button:disabled {
+		color: GrayText;
+	}
+}

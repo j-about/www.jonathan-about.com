@@ -1,0 +1,242 @@
+// @vitest-environment happy-dom
+
+import { cleanup, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+	ContactOutput,
+	EducationOutput,
+	HomeOutput,
+	LegalOutput,
+	NotFoundOutput,
+	ProjectOutput,
+	ProjectsOutput,
+	SkillsOutput,
+	UnavailableOutput,
+} from '../app/components/Outputs.tsx';
+import { PROMPT, TerminalPage } from '../app/components/Terminal.tsx';
+import { EditableProvider } from '../app/lib/editable.tsx';
+import {
+	CONTACT_LINKS,
+	EDUCATION,
+	LABELS,
+	LAYOUT,
+	LEGAL_SECTIONS,
+	PAGES,
+	PROJECTS,
+	SKILL_GROUPS,
+} from './fixtures.ts';
+
+afterEach(() => {
+	cleanup();
+});
+
+function renderAt(path: string, children: ReactNode, preview = false): HTMLElement {
+	return render(
+		<MemoryRouter initialEntries={[path]}>
+			<EditableProvider enabled={preview}>{children}</EditableProvider>
+		</MemoryRouter>,
+	).container;
+}
+
+function firstProject() {
+	const project = PROJECTS[0];
+	if (project === undefined) {
+		throw new Error('fixtures changed');
+	}
+	return project;
+}
+
+describe('TerminalPage', () => {
+	it('renders the skip link, the prompt, the output, the menu and the status bar', () => {
+		const container = renderAt(
+			'/skills',
+			<TerminalPage chrome={{ labels: LABELS, pages: PAGES, tracking: null }} command="cd skills">
+				<p data-block="">output</p>
+			</TerminalPage>,
+		);
+		expect(screen.getByRole('link', { name: 'Skip to content' }).getAttribute('href')).toBe(
+			'#content',
+		);
+		expect(screen.getByRole('main').id).toBe('content');
+		expect(container.querySelector('.prompt')?.textContent).toBe(`${PROMPT} cd skills`);
+		const menu = screen.getByRole('navigation');
+		expect(
+			within(menu)
+				.getAllByRole('link')
+				.map((link) => link.textContent),
+		).toEqual(['[ whoami ]', '[ skills ]', '[ projects ]', '[ education ]', '[ contact ]']);
+		expect(within(menu).getByRole('link', { current: 'page' }).getAttribute('href')).toBe(
+			'/skills',
+		);
+		const statusBar = screen.getByRole('contentinfo');
+		expect(within(statusBar).getByRole('link').getAttribute('href')).toBe('/legal');
+		for (const button of within(statusBar).getAllByRole('button')) {
+			expect(button).toHaveProperty('disabled', true);
+		}
+		expect(within(statusBar).queryByText(LABELS.cookieSettings)).toBeNull();
+	});
+
+	it('shows the cookie settings button when tracking is configured', () => {
+		renderAt(
+			'/',
+			<TerminalPage
+				chrome={{
+					labels: LABELS,
+					pages: PAGES,
+					tracking: { gtmContainerId: 'GTM-ABCD', cookiebotId: 'id' },
+				}}
+				command="whoami"
+			>
+				<p>output</p>
+			</TerminalPage>,
+		);
+		expect(screen.getByRole('button', { name: LABELS.cookieSettings })).toBeDefined();
+	});
+
+	it('renders without content when Directus is unavailable', () => {
+		renderAt(
+			'/',
+			<TerminalPage chrome={null} command="">
+				<UnavailableOutput />
+			</TerminalPage>,
+		);
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('503: service unavailable');
+		expect(screen.queryByRole('navigation')).toBeNull();
+		expect(screen.getByRole('link', { name: 'Skip to content' })).toBeDefined();
+	});
+});
+
+describe('page outputs', () => {
+	it('home: name, title and expertise', () => {
+		renderAt('/', <HomeOutput profile={LAYOUT.profile} />);
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Jane Doe');
+		expect(screen.getByText('Software Engineer')).toBeDefined();
+		expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+			'Data Engineering',
+			'Web Development',
+		]);
+	});
+
+	it('skills: category first, Matrix alias as a secondary tag', () => {
+		renderAt('/skills', <SkillsOutput title="skills" groups={SKILL_GROUPS} />);
+		const headings = screen.getAllByRole('heading', { level: 2 });
+		expect(headings.map((heading) => heading.textContent)).toEqual(['Languages (Lingua)', 'Tools']);
+		expect(headings[0]?.querySelector('.tag')?.textContent).toBe(' (Lingua)');
+		const languages = screen.getByRole('region', { name: 'Languages (Lingua)' });
+		expect(
+			within(languages)
+				.getAllByRole('listitem')
+				.map((item) => item.textContent),
+		).toEqual(['TypeScript', 'Python']);
+	});
+
+	it('projects: one link per project with its summary', () => {
+		renderAt('/projects', <ProjectsOutput title="projects" projects={PROJECTS} />);
+		expect(screen.getByRole('link', { name: 'Alpha' }).getAttribute('href')).toBe(
+			'/projects/alpha',
+		);
+		expect(screen.getByText('First project.')).toBeDefined();
+		expect(screen.getByRole('link', { name: 'Beta' }).getAttribute('href')).toBe(
+			'/projects/beta-tool',
+		);
+	});
+
+	it('project: ASCII logo hidden from assistive technologies, named after the project', () => {
+		const container = renderAt('/projects/alpha', <ProjectOutput project={firstProject()} />);
+		const logo = screen.getByRole('img', { name: 'Alpha' });
+		const art = logo.querySelector('pre');
+		expect(art?.getAttribute('aria-hidden')).toBe('true');
+		expect(art?.textContent).toBe(' /\\\n/--\\');
+		expect(art?.getAttribute('style')).toContain('--ascii-columns: 4');
+		expect(screen.getByRole('link', { name: 'alpha.example.com' }).getAttribute('rel')).toBe(
+			'external noopener noreferrer',
+		);
+		expect(screen.getByRole('link', { name: 'github.com/jane/alpha' })).toBeDefined();
+		expect(container.querySelector('strong')?.textContent).toBe('Alpha');
+	});
+
+	it('education: dates, field, degree and school, ongoing entries end with present', () => {
+		renderAt('/education', <EducationOutput title="education" entries={EDUCATION} />);
+		const items = screen.getAllByRole('listitem');
+		expect(items[0]?.textContent).toBe(
+			'Oct 2024 – presentMachine LearningCertificate, Night School',
+		);
+		expect(items[1]?.querySelector('time')?.getAttribute('dateTime')).toBe('2015-09');
+	});
+
+	it('contact: each link with its address', () => {
+		renderAt('/contact', <ContactOutput title="contact" links={CONTACT_LINKS} />);
+		expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
+			'mailto:jane@example.com',
+		);
+		expect(screen.getByRole('link', { name: 'Email' }).getAttribute('rel')).toBeNull();
+		expect(screen.getByText('jane@example.com')).toBeDefined();
+		expect(screen.getByText('+33123456789')).toBeDefined();
+	});
+
+	it('legal: a table of contents and three anchored sections', () => {
+		renderAt('/legal', <LegalOutput title="legal" sections={LEGAL_SECTIONS} />);
+		const sections = screen.getAllByRole('region');
+		expect(sections.map((section) => section.id)).toEqual([
+			'legal-notice',
+			'privacy-policy',
+			'terms-of-use',
+		]);
+		expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
+			'#privacy-policy',
+		);
+		expect(screen.getByRole('heading', { level: 3, name: 'Owner' })).toBeDefined();
+		expect(screen.getByRole('link', { name: 'legal notice' }).getAttribute('href')).toBe(
+			'#legal-notice',
+		);
+	});
+
+	it('not found: the typed command and suggestions', () => {
+		renderAt(
+			'/skils',
+			<NotFoundOutput
+				command="skils"
+				labels={LABELS}
+				suggestions={[{ command: 'cd skills', path: '/skills' }]}
+			/>,
+		);
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('skils: command not found');
+		expect(screen.getByText('Did you mean:')).toBeDefined();
+		expect(screen.getByRole('link', { name: 'cd skills' }).getAttribute('href')).toBe('/skills');
+	});
+});
+
+describe('blocks', () => {
+	it('marks every block, headings kept with the next block, and never nests blocks', () => {
+		const container = renderAt(
+			'/legal',
+			<>
+				<LegalOutput title="legal" sections={LEGAL_SECTIONS} />
+				<ProjectOutput project={firstProject()} />
+			</>,
+		);
+		const blocks = [...container.querySelectorAll('[data-block]')];
+		expect(blocks.length).toBeGreaterThan(10);
+		for (const block of blocks) {
+			expect(block.parentElement?.closest('[data-block]')).toBeNull();
+		}
+		for (const heading of container.querySelectorAll('h1, h2, h3, h4')) {
+			expect(heading.hasAttribute('data-keep-with-next')).toBe(true);
+		}
+	});
+});
+
+describe('visual editing attributes', () => {
+	it('are rendered in preview mode only', () => {
+		const publicPage = renderAt('/', <HomeOutput profile={LAYOUT.profile} />);
+		expect(publicPage.querySelector('[data-directus]')).toBeNull();
+		cleanup();
+
+		const preview = renderAt('/', <HomeOutput profile={LAYOUT.profile} />, true);
+		expect(preview.querySelector('h1')?.getAttribute('data-directus')).toBe(
+			'collection:profile;item:1;fields:full_name;mode:popover',
+		);
+	});
+});

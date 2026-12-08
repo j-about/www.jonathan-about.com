@@ -21,6 +21,9 @@ volume mounted at `/directus/uploads`.
 | `apps/directus/sync/`        | Versioned configuration in the Environment Sync format.                                   |
 | `apps/directus/seed/`        | Content seed and default share image.                                                     |
 | `apps/directus/test/`        | Unit tests (`test/unit`) and Docker integration tests (`test/integration`).               |
+| `apps/web/`                  | Website: React Router application, Node server, Dockerfile.                               |
+| `apps/web/app/server/`       | Server-only modules: environment, Directus, cache, CSP, preview, media, SEO, logs.        |
+| `apps/web/test/`             | Unit and component tests (Vitest); `apps/web/e2e/`: browser tests (Playwright).           |
 | `packages/shared/`           | Generated content types and the intro timeline, shared by the website and the extensions. |
 | `compose.yaml`               | Local stack.                                                                              |
 
@@ -153,3 +156,124 @@ removed from the settings, because they are injected at startup. After a schema 
 per collection, repeater item interfaces, dropdown choices as string unions, relations as the
 `@directus/sdk` expects them, and `ContentSchema`, the schema type of the SDK client. The website,
 the extensions and the runtime import these types from `@jonathan-about/shared`.
+
+## Website
+
+`apps/web` is the public website: a React Router 8 application in framework mode, rendered on the
+server by an Express 5 server on Node.js 26 (see
+[`decisions/0001-web-framework.md`](./decisions/0001-web-framework.md)). Every page is complete
+HTML without JavaScript; after hydration, page changes happen in the browser without reloading the
+document.
+
+### Routes
+
+| Path                            | Answer                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| `/`                             | `whoami`: name, job title, expertise                                       |
+| `/skills`                       | skill groups, category first and Matrix alias as a secondary tag           |
+| `/projects`, `/projects/<slug>` | project list; project page with its ASCII logo, description and links      |
+| `/education`                    | education entries, most recent first                                       |
+| `/contact`                      | contact links                                                              |
+| `/legal`                        | legal notice, privacy policy and terms of use, each an anchored section    |
+| any other path                  | 404 "command not found" with the closest commands                          |
+| `/sitemap.xml`, `/robots.txt`   | canonical URLs of every page and project; crawl rules and sitemap location |
+| `/media/<id>/<version>`         | share images, proxied from Directus (below)                                |
+| `POST /api/revalidate`          | cache invalidation webhook (below)                                         |
+| `/api/preview/<token>/<path>`   | preview entry point (below)                                                |
+| `/healthz`, `/readyz`           | health endpoints (below)                                                   |
+
+Every page is a terminal window: a skip link, the prompt line `jonathan@about:~$ <command>`, the
+output, the menu of the pages marked `show_in_menu` and the status bar, whose labels come from
+`site_settings`. The output is a sequence of blocks: every element marked `data-block` is one block,
+blocks never nest, and headings (`data-keep-with-next`) stay with the block that follows. The
+interactive terminal splits the output into screen-sized pages along these blocks.
+
+### Request flow
+
+1. Express sets the security headers ([`security.md`](./security.md)), starts the request log
+   line and compresses the response (Brotli or gzip).
+2. `/healthz` and `/readyz` are answered by Express. Files of `build/client` are served by Express;
+   hashed files under `/assets/` are cached for a year as `immutable`, the others for an hour.
+3. Everything else goes to the React Router request handler. `getLoadContext` creates the
+   request's CSP nonce, checks the preview cookie and gives the routes a content reader that
+   reads each resource at most once per request.
+4. The root route's middleware sets the Content-Security-Policy, `Cache-Control` (documents are
+   `private, no-cache`), the preview headers and `Retry-After` on 503 responses.
+5. `entry.server.tsx` streams the HTML with `renderToPipeableStream`, with the nonce on every
+   inline script. Crawlers get the whole document at once (`onAllReady`).
+
+Server-only code lives in `*.server.ts` modules and in `server/`; the client build refuses to
+bundle them. The production build is `build/client` (static files) and `build/server/index.js`, a
+bundle of `server/app.ts` that starts the server when Node runs it. `pnpm --filter
+@jonathan-about/web dev` runs the same server with Vite in middleware mode.
+
+### Content and cache
+
+The server reads Directus at `DIRECTUS_INTERNAL_URL` with `@directus/sdk`, typed with
+`ContentSchema`, and the static token of the read-only `site-reader` user (`DIRECTUS_TOKEN`). Each
+request to Directus times out after five seconds. Content is validated before it is cached (see
+"Content from Directus" in [`security.md`](./security.md)).
+
+Content is cached in the server's memory, one entry per resource (layout: settings, profile and
+pages; skill groups; projects; education; contact links; legal sections), with
+stale-while-revalidate semantics:
+
+- an entry younger than five minutes is served as is;
+- an older entry is still served, and one background reload starts; a failed reload keeps the old
+  entry, so the website stays online while Directus is down;
+- after a failed load, no request waits for Directus again for five seconds;
+- when nothing is cached and Directus cannot be reached (for example after a restart while
+  Directus is down), pages answer with a static 503 page and `Retry-After: 30`.
+
+### Revalidation
+
+The Directus flow "Invalidate website cache" calls `POST /api/revalidate` on every content change,
+with `Authorization: Bearer <REVALIDATE_TOKEN>` and the body `{"event": …, "collection": …}`. The
+token is compared in constant time; the body is only logged. Every cache entry is marked invalid:
+the next request for it waits for a fresh load from Directus, and falls back to the invalid entry
+only if that load fails. Answers: 204 on success, 401 with a wrong or missing token, 400 for a body
+that is not a JSON object, 413 above 4 KB, 405 for other methods.
+
+### Preview
+
+Directus Live Preview opens `${PREVIEW_BASE_URL}/api/preview/${PREVIEW_TOKEN}/<path>`. With the
+right token the website sets a signed, one-hour `ja_preview` cookie and redirects to `/<path>`; a
+wrong token is a 404. While the cookie is valid, pages read Directus directly, bypassing the cache,
+and are marked `noindex`. The Directus Visual Editor frames the same entry point; in preview mode
+the elements carry the attributes it needs (see
+[`decisions/0002-visual-editing.md`](./decisions/0002-visual-editing.md)).
+
+### Media
+
+Share images are served at `/media/<file id>/<version>`. The website proxies
+`/assets/<id>?key=share` of Directus (the `share` transformation preset, 1200 × 630 JPEG) with the
+read token. Only files referenced by served content are known: `site_settings.default_share_image`
+and `pages.share_image`; any other ID is a 404. The version is the file's `modified_on` timestamp
+(`uploaded_on` when it was never modified) in base 36, so the URL changes with the file and
+responses are cached for a year as `immutable`; an outdated version is redirected (307) to the
+current URL.
+
+### SEO
+
+Each page has its title and description (`pages`, `projects`, with the `site_settings` defaults),
+a canonical URL on `SITE_URL`, Open Graph and X card tags (`twitter:creator` from
+`site_settings.x_creator`) and the share image through `/media`. The home page carries JSON-LD for
+the `Person` and the `WebSite`. Error pages and preview pages are `noindex`.
+
+### Health, logs and shutdown
+
+- `GET /healthz` answers 200 while the process serves requests; it never calls Directus. The image's
+  health check uses it.
+- `GET /readyz` answers 200 when Directus answers `GET /server/ping` within two seconds, 503
+  otherwise.
+- Logs are JSON lines on standard output with the keys of the Directus logs (`level` as a pino
+  number, `time`, `msg`) and `component: "web"`: one line per request (method, path without query
+  string, status, duration; health checks at debug level), content load failures, revalidations
+  and preview starts. They never contain tokens, cookies, IP addresses, user agents, query strings
+  or content values.
+- The environment is validated at startup (`NODE_ENV`, `PORT`, `SITE_URL`,
+  `DIRECTUS_INTERNAL_URL`, `DIRECTUS_PUBLIC_URL`, `DIRECTUS_TOKEN`, `REVALIDATE_TOKEN`,
+  `PREVIEW_TOKEN`); every invalid variable is reported by name, never by value, and the process
+  exits with status 1. `apps/web/.env.example` documents each variable.
+- On `SIGTERM` or `SIGINT` the server stops accepting connections, closes idle keep-alive
+  connections, lets running requests finish for up to ten seconds, then exits.
