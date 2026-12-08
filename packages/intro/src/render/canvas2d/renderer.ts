@@ -7,8 +7,8 @@
  * Phase 8 is a cross-fade from the close-up to a soft glow in place of the
  * dive, and the phase 10 light is drawn from prerendered gradients.
  *
- * The sheets are built one per step: in time slices by `prepare`, and at
- * once by a `resize` that changes their sizes. A `resize` that keeps the
+ * The sheets are built one per step: one per task by `prepare`, and all
+ * at once by a `resize` that changes their sizes. A `resize` that keeps the
  * text sizes and the pixel ratio keeps the sheets.
  */
 import { rainFont, terminalFont, traceFont } from '@jonathan-about/fonts';
@@ -286,8 +286,8 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 	}
 
 	/**
-	 * Builds the sprite sheets once the faces are loaded, one sheet per step
-	 * in slices that yield to the event loop, for the sizes of the last
+	 * Builds the sprite sheets once the faces are loaded, one sheet per task,
+	 * yielding to the event loop in between, for the sizes of the last
 	 * `resize`; builds them again when a `resize` changed the sizes
 	 * meanwhile. Until then frames are black. The cross-fade needs no ring.
 	 */
@@ -302,6 +302,9 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 			signal,
 			yieldToEventLoop: eventLoopYield(win),
 			now: (): number => performance.now(),
+			// The browser finishes the drawing of a canvas at the end of the task, a cost
+			// that the time of a slice does not include, so each sheet has a task of its own.
+			budgetMs: 0,
 		};
 		let sizes = this.#currentSizes();
 		let sheets = await runInSlices(sheetSteps(this.#doc, this.#resolved, sizes), options);

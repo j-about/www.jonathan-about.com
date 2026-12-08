@@ -65,7 +65,7 @@ export interface SliceOptions {
 	readonly yieldToEventLoop: () => Promise<void>;
 	/** Current time in milliseconds. */
 	readonly now: () => number;
-	/** Time one slice may spend, `SLICE_BUDGET_MS` by default. */
+	/** Time one slice may spend, `SLICE_BUDGET_MS` by default; with 0, each slice runs one step. */
 	readonly budgetMs?: number;
 }
 

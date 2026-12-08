@@ -85,6 +85,22 @@ describe('runInSlices', () => {
 		expect(yieldToEventLoop).toHaveBeenCalledTimes(3);
 	});
 
+	it('runs one step per slice with a budget of 0', async () => {
+		const clock = manualClock();
+		const ran: number[] = [];
+		const slices: number[][] = [];
+		await runInSlices(timedSteps([1, 0, 2, 0], clock, ran, { value: false }), {
+			signal: new AbortController().signal,
+			now: clock.now,
+			budgetMs: 0,
+			yieldToEventLoop: async () => {
+				slices.push(ran.splice(0));
+			},
+		});
+		slices.push(ran.splice(0));
+		expect(slices).toEqual([[0], [1], [2], [3]]);
+	});
+
 	it('stops before the next slice when the signal is aborted, and closes the steps', async () => {
 		const clock = manualClock();
 		const ran: number[] = [];
