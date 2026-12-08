@@ -27,6 +27,7 @@ describe('content validation', () => {
 		expect(resolved.titleLetterCount).toBe(13);
 		expect(resolved.terminalCharacters).toContain('J');
 		expect(resolved.terminalCharacters).not.toContain(' ');
+		expect(resolved.traceCharacters.join('')).toBe('0123456789+');
 	});
 
 	it('rejects content that cannot be played with a typed error', () => {

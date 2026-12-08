@@ -44,9 +44,14 @@ export interface ResolvedContent {
 	readonly digitCharIndexes: readonly number[];
 	/** Index, in `numberChars`, of the dive digit. */
 	readonly diveCharIndex: number;
-	/** Characters drawn with the terminal face (title and boot messages). */
-	readonly terminalCharacters: string;
+	/** Distinct characters drawn with the terminal face (title and boot messages), spaces excluded. */
+	readonly terminalCharacters: readonly string[];
+	/** Distinct characters drawn with the trace face: the digits, `+`, then the other characters of the number. */
+	readonly traceCharacters: readonly string[];
 }
+
+/** Characters of the trace face that every intro draws. */
+export const BASE_TRACE_CHARACTERS: readonly string[] = Array.from('0123456789+');
 
 const DIGIT = /^[0-9]$/;
 
@@ -108,6 +113,12 @@ export function resolveContent(content: IntroContent): ResolvedContent {
 		}
 	}
 	terminalSet.delete(' ');
+	const traceCharacters = [...BASE_TRACE_CHARACTERS];
+	for (const char of numberChars) {
+		if (char.trim() !== '' && !traceCharacters.includes(char)) {
+			traceCharacters.push(char);
+		}
+	}
 
 	return {
 		content,
@@ -117,7 +128,8 @@ export function resolveContent(content: IntroContent): ResolvedContent {
 		numberChars,
 		digitCharIndexes,
 		diveCharIndex,
-		terminalCharacters: Array.from(terminalSet).sort().join(''),
+		terminalCharacters: Array.from(terminalSet).sort(),
+		traceCharacters,
 	};
 }
 

@@ -10,10 +10,10 @@ export const REDUCED_MOTION_DURATION_MS = 3000;
 export const REDUCED_MOTION_TITLE_MS = 1200;
 
 export interface ReducedMotionState {
-	readonly showTitle: boolean;
+	showTitle: boolean;
 	/** Number of messages shown (the first ones). */
-	readonly messagesShown: number;
-	readonly done: boolean;
+	messagesShown: number;
+	done: boolean;
 }
 
 /** Time at which message `index` of `count` appears. */
@@ -22,16 +22,38 @@ export function reducedMessageTime(index: number, count: number): number {
 	return REDUCED_MOTION_TITLE_MS + (index * span) / (count + 0.5);
 }
 
-export function reducedMotionStateAt(messageCount: number, timeMs: number): ReducedMotionState {
+export function createReducedMotionState(): ReducedMotionState {
+	return { showTitle: true, messagesShown: 0, done: false };
+}
+
+/** Writes the state of the still version at `timeMs` into `out`. */
+export function writeReducedMotionState(
+	messageCount: number,
+	timeMs: number,
+	out: ReducedMotionState,
+): void {
 	if (timeMs >= REDUCED_MOTION_DURATION_MS) {
-		return { showTitle: false, messagesShown: messageCount, done: true };
+		out.showTitle = false;
+		out.messagesShown = messageCount;
+		out.done = true;
+		return;
 	}
+	out.done = false;
 	if (timeMs < REDUCED_MOTION_TITLE_MS || messageCount === 0) {
-		return { showTitle: true, messagesShown: 0, done: false };
+		out.showTitle = true;
+		out.messagesShown = 0;
+		return;
 	}
 	let shown = 0;
 	while (shown < messageCount && reducedMessageTime(shown, messageCount) <= timeMs) {
 		shown += 1;
 	}
-	return { showTitle: false, messagesShown: shown, done: false };
+	out.showTitle = false;
+	out.messagesShown = shown;
+}
+
+export function reducedMotionStateAt(messageCount: number, timeMs: number): ReducedMotionState {
+	const state = createReducedMotionState();
+	writeReducedMotionState(messageCount, timeMs, state);
+	return state;
 }
