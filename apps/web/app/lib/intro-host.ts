@@ -4,14 +4,23 @@
  * The engine is not part of the page's bundle: an injected loader fetches it,
  * at idle priority once the gate is interactive (`prefetch`), or when the
  * intro starts if it has not arrived yet. A failed load is retried on the
- * next start. Each start runs one session, which ends exactly once, by
- * calling `onEnd`:
+ * next start.
+ *
+ * Creating the engine is one long task (the WebGL context, the first run of
+ * the engine and three.js code, the plan). It never runs in the task of the
+ * interaction that asked for the intro: the engine starts once the frame that
+ * follows the start request has been presented (`scheduleAfterNextFrame`) and
+ * the engine has loaded, whichever comes last, so that the browser paints the
+ * response to the click or key first.
+ *
+ * Each start runs one session, which ends exactly once, by calling `onEnd`:
  *
  * - when the engine completes or is skipped;
  * - at once, when no loader is configured or there is no intro content;
  * - when loading fails, or when the engine refuses to start (for example on
  *   content it cannot render);
- * - when the session is skipped before the engine has arrived.
+ * - when the session is skipped before the engine has started; the engine
+ *   then never starts.
  *
  * In every case the page is then shown; the intro never blocks it.
  */
@@ -20,6 +29,7 @@ import type {
 	IntroContent,
 	IntroController,
 	IntroOptions,
+	IntroPhaseId,
 	IntroRenderer,
 } from '@jonathan-about/intro';
 import type { SoundEngine } from '@jonathan-about/sound';
@@ -34,6 +44,9 @@ export type IntroLoader = () => Promise<IntroModule>;
 /** Runs `callback` when the browser is idle. */
 export type IdleScheduler = (callback: () => void) => void;
 
+/** Runs `callback` in a task after the next frame has been presented; returns a function that cancels it. */
+export type FrameScheduler = (callback: () => void) => () => void;
+
 export interface IntroStartOptions {
 	/** Empty element covering the viewport, above the page. */
 	readonly container: HTMLElement;
@@ -42,6 +55,8 @@ export interface IntroStartOptions {
 	readonly reducedMotion: boolean;
 	readonly sound: SoundEngine | null;
 	readonly showFps: boolean;
+	/** Receives each phase the running engine enters, in order. */
+	readonly onPhaseChange?: (phase: IntroPhaseId) => void;
 	/** Called once when the session ends, whatever the reason. */
 	readonly onEnd: (outcome: IntroOutcome) => void;
 }
@@ -81,12 +96,71 @@ export const scheduleWhenIdle: IdleScheduler = (callback) => {
 	}
 };
 
+/** What `afterNextFrame` needs from the window. */
+export interface FrameHost {
+	requestAnimationFrame(callback: FrameRequestCallback): number;
+	cancelAnimationFrame(handle: number): void;
+	readonly scheduler?: Pick<Scheduler, 'postTask'>;
+	readonly MessageChannel: typeof MessageChannel;
+}
+
+/** Priority of the task that follows the frame: that of ordinary tasks. */
+const AFTER_FRAME_TASK: SchedulerPostTaskOptions = { priority: 'user-visible' };
+
+/**
+ * Posts `callback` as a task of `host`: with `scheduler.postTask` at the
+ * `user-visible` priority where the browser has it, otherwise as a message
+ * on a new `MessageChannel`, which is queued at once, without the minimum
+ * delay of nested timeouts. The channel is closed when its message arrives.
+ */
+function postTask(host: FrameHost, callback: () => void): void {
+	const scheduler = host.scheduler;
+	if (scheduler !== undefined && typeof scheduler.postTask === 'function') {
+		void scheduler.postTask(callback, AFTER_FRAME_TASK);
+		return;
+	}
+	const channel = new host.MessageChannel();
+	channel.port1.onmessage = (): void => {
+		channel.port1.close();
+		callback();
+	};
+	channel.port2.postMessage(null);
+}
+
+/**
+ * A `FrameScheduler` of `host`: an animation frame, then a task posted from
+ * the frame callback, which runs once that frame has been rendered and
+ * presented, after the input and rendering already due.
+ */
+export function afterNextFrame(host: FrameHost): FrameScheduler {
+	return (callback) => {
+		let cancelled = false;
+		const frame = host.requestAnimationFrame(() => {
+			postTask(host, () => {
+				if (!cancelled) {
+					callback();
+				}
+			});
+		});
+		return () => {
+			cancelled = true;
+			host.cancelAnimationFrame(frame);
+		};
+	};
+}
+
+/** `afterNextFrame` of the page's window. */
+export const scheduleAfterNextFrame: FrameScheduler = (callback) =>
+	afterNextFrame(window)(callback);
+
 export function createIntroHost(options: {
 	readonly loader: IntroLoader | null;
 	readonly scheduleIdle?: IdleScheduler;
+	readonly scheduleAfterFrame?: FrameScheduler;
 }): IntroHost {
 	const { loader } = options;
 	const scheduleIdle = options.scheduleIdle ?? scheduleWhenIdle;
+	const scheduleAfterFrame = options.scheduleAfterFrame ?? scheduleAfterNextFrame;
 	let loading: Promise<IntroModule> | null = null;
 	let prefetchScheduled = false;
 
@@ -124,14 +198,40 @@ export function createIntroHost(options: {
 			let ended = false;
 			let skipped = false;
 			let controller: IntroController | null = null;
+			let cancelFrame: (() => void) | null = null;
 
 			const end = (outcome: IntroOutcome): void => {
 				if (ended) {
 					return;
 				}
 				ended = true;
+				cancelFrame?.();
+				cancelFrame = null;
 				if (outcome !== 'destroyed') {
 					start.onEnd(outcome);
+				}
+			};
+
+			const run = (engine: IntroModule, content: IntroContent): void => {
+				if (ended) {
+					return;
+				}
+				try {
+					controller = engine.startIntro({
+						container: start.container,
+						content,
+						reducedMotion: start.reducedMotion,
+						sound: start.sound,
+						showFps: start.showFps,
+						...(start.onPhaseChange === undefined ? {} : { onPhaseChange: start.onPhaseChange }),
+						onComplete: () => {
+							controller = null;
+							end(skipped ? 'skipped' : 'completed');
+						},
+					});
+				} catch {
+					controller = null;
+					end('start-failed');
 				}
 			};
 
@@ -139,28 +239,11 @@ export function createIntroHost(options: {
 				queueMicrotask(() => end('unavailable'));
 			} else {
 				const content = start.content;
-				load().then(
-					(engine) => {
-						if (ended) {
-							return;
-						}
-						try {
-							controller = engine.startIntro({
-								container: start.container,
-								content,
-								reducedMotion: start.reducedMotion,
-								sound: start.sound,
-								showFps: start.showFps,
-								onComplete: () => {
-									controller = null;
-									end(skipped ? 'skipped' : 'completed');
-								},
-							});
-						} catch {
-							controller = null;
-							end('start-failed');
-						}
-					},
+				const framePresented = new Promise<void>((resolve) => {
+					cancelFrame = scheduleAfterFrame(resolve);
+				});
+				Promise.all([load(), framePresented]).then(
+					([engine]) => run(engine, content),
 					() => end('load-failed'),
 				);
 			}
