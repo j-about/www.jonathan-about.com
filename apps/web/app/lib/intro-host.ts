@@ -2,9 +2,9 @@
  * Host of the intro engine (`@jonathan-about/intro`).
  *
  * The engine is not part of the page's bundle: an injected loader fetches it,
- * at idle priority once the gate is interactive (`prefetch`), or when the
- * intro starts if it has not arrived yet. A failed load is retried on the
- * next start.
+ * once the gate is interactive, when the browser is idle and at low network
+ * priority (`prefetch`), or when the intro starts if it has not arrived yet.
+ * A failed load is retried on the next start.
  *
  * Creating the engine is one long task (the WebGL context, the first run of
  * the engine and three.js code, the plan). It never runs in the task of the
@@ -44,6 +44,9 @@ export type IntroLoader = () => Promise<IntroModule>;
 /** Runs `callback` when the browser is idle. */
 export type IdleScheduler = (callback: () => void) => void;
 
+/** Starts fetching the module scripts at `paths`, at low network priority. */
+export type ModulePreloader = (paths: readonly string[]) => void;
+
 /** Runs `callback` in a task after the next frame has been presented; returns a function that cancels it. */
 export type FrameScheduler = (callback: () => void) => () => void;
 
@@ -82,8 +85,13 @@ export interface IntroSession {
 export interface IntroHost {
 	/** Whether an engine can be loaded at all. */
 	readonly available: boolean;
-	/** Starts loading the engine at idle priority; does nothing when it is loaded or loading. */
-	prefetch(): void;
+	/**
+	 * Starts loading the engine when the browser is idle; does nothing when it
+	 * is loaded or loading. `modules`, the paths of the engine's module
+	 * scripts, are preloaded at low priority first, so that the load fetches
+	 * them at that priority.
+	 */
+	prefetch(modules?: readonly string[]): void;
 	start(options: IntroStartOptions): IntroSession;
 }
 
@@ -95,6 +103,57 @@ export const scheduleWhenIdle: IdleScheduler = (callback) => {
 		window.setTimeout(callback, 0);
 	}
 };
+
+/**
+ * Nonce of the document's Content-Security-Policy, from the
+ * `<meta property="csp-nonce">` the server renders; empty without one.
+ * Browsers hide the nonce attribute once the document is parsed; the
+ * element's `nonce` property keeps the value.
+ */
+function documentNonce(doc: Document): string {
+	const meta = doc.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]');
+	if (meta === null) {
+		return '';
+	}
+	return meta.nonce || meta.getAttribute('nonce') || '';
+}
+
+/**
+ * A `ModulePreloader` of `doc`: adds to `<head>` a
+ * `<link rel="modulepreload" fetchpriority="low">` for each path no `<link>`
+ * of the document references yet, with the nonce of the document's
+ * Content-Security-Policy when it has one. The import of the engine goes
+ * through Vite's preload helper, which adds a module preload for each chunk
+ * the engine needs unless a `<link>` already references it, and then imports
+ * the engine: with these links in place, its chunks are fetched once, at low
+ * priority.
+ */
+export function lowPriorityModulePreloader(doc: Document): ModulePreloader {
+	return (paths) => {
+		const linked = new Set(Array.from(doc.getElementsByTagName('link'), (link) => link.href));
+		const nonce = documentNonce(doc);
+		for (const path of paths) {
+			const href = new URL(path, doc.baseURI).href;
+			if (linked.has(href)) {
+				continue;
+			}
+			linked.add(href);
+			const link = doc.createElement('link');
+			link.rel = 'modulepreload';
+			link.setAttribute('fetchpriority', 'low');
+			link.crossOrigin = '';
+			if (nonce !== '') {
+				link.setAttribute('nonce', nonce);
+			}
+			link.href = href;
+			doc.head.append(link);
+		}
+	};
+}
+
+/** `lowPriorityModulePreloader` of the page's document. */
+export const preloadModulesAtLowPriority: ModulePreloader = (paths) =>
+	lowPriorityModulePreloader(document)(paths);
 
 /** What `afterNextFrame` needs from the window. */
 export interface FrameHost {
@@ -157,10 +216,12 @@ export function createIntroHost(options: {
 	readonly loader: IntroLoader | null;
 	readonly scheduleIdle?: IdleScheduler;
 	readonly scheduleAfterFrame?: FrameScheduler;
+	readonly preloadModules?: ModulePreloader;
 }): IntroHost {
 	const { loader } = options;
 	const scheduleIdle = options.scheduleIdle ?? scheduleWhenIdle;
 	const scheduleAfterFrame = options.scheduleAfterFrame ?? scheduleAfterNextFrame;
+	const preloadModules = options.preloadModules ?? preloadModulesAtLowPriority;
 	let loading: Promise<IntroModule> | null = null;
 	let prefetchScheduled = false;
 
@@ -183,13 +244,19 @@ export function createIntroHost(options: {
 	return {
 		available: loader !== null,
 
-		prefetch(): void {
+		prefetch(modules: readonly string[] = []): void {
 			if (loader === null || loading !== null || prefetchScheduled) {
 				return;
 			}
 			prefetchScheduled = true;
 			scheduleIdle(() => {
 				prefetchScheduled = false;
+				if (loading !== null) {
+					return;
+				}
+				if (modules.length > 0) {
+					preloadModules(modules);
+				}
 				load().catch(() => {});
 			});
 		},

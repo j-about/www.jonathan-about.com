@@ -50,7 +50,7 @@ function render(): DocumentRender {
 	return {
 		nonce: 'test-nonce',
 		payload,
-		scripts: { bootstrapModules: ['/assets/entry.js'], modulePreloads: [] },
+		scripts: { bootstrapModules: ['/assets/entry.js'], modulePreloads: [], introModules: [] },
 		setHeaders: (response) => {
 			if (!response.hasHeader('Cache-Control')) {
 				response.setHeader('Cache-Control', 'private, no-cache');
@@ -63,7 +63,10 @@ function render(): DocumentRender {
 }
 
 function withData(data: RouteData): DocumentPayload {
-	return { document: { showGate: false, preview: false, visualEditorOrigin: null }, data };
+	return {
+		document: { showGate: false, preview: false, visualEditorOrigin: null, introModules: [] },
+		data,
+	};
 }
 
 beforeAll(async () => {

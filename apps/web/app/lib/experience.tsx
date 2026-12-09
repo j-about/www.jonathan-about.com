@@ -92,6 +92,7 @@ function showTerminalUnderIntro(phase: IntroPhaseId): void {
 export function ExperienceProvider({
 	showGate,
 	intro,
+	introModules,
 	labels,
 	name,
 	children,
@@ -99,6 +100,8 @@ export function ExperienceProvider({
 	/** Whether the server rendered the gate (first visit of the browser session). */
 	readonly showGate: boolean;
 	readonly intro: IntroContent | null;
+	/** Paths of the engine's module scripts, preloaded at low priority while the gate shows. */
+	readonly introModules: readonly string[];
 	/** Labels of `site_settings`; `null` when content is unavailable (no gate then). */
 	readonly labels: InterfaceLabels | null;
 	/** Accessible name of the gate. */
@@ -218,7 +221,9 @@ export function ExperienceProvider({
 			setOverlay('none');
 			return;
 		}
-		sharedIntroHost().prefetch();
+		if (introAvailable) {
+			sharedIntroHost().prefetch(introModules);
+		}
 		const queued = takeQueuedGateAction();
 		if (queued === 'connect') {
 			connect();

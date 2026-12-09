@@ -241,14 +241,16 @@ function documentHandler(options: SiteOptions): RequestHandler {
 		const { scope, url, signal } = context;
 		const method = request.method;
 		const data = await loadRoute(scope, url.pathname, context.reportFailure);
+		const showGate = showsGate(
+			{ headers: { get: (name) => request.get(name) ?? null } },
+			scope.state.preview,
+		);
 		const payload: DocumentPayload = {
 			document: {
-				showGate: showsGate(
-					{ headers: { get: (name) => request.get(name) ?? null } },
-					scope.state.preview,
-				),
+				showGate,
 				preview: scope.state.preview,
 				visualEditorOrigin: scope.state.preview ? services.environment.directusPublicUrl : null,
+				introModules: showGate ? scripts.introModules : [],
 			},
 			data,
 		};

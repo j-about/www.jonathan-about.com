@@ -10,7 +10,7 @@ import {
 	statusOf,
 } from '../app/lib/route-data.ts';
 
-const DOCUMENT = { showGate: false, preview: false, visualEditorOrigin: null };
+const DOCUMENT = { showGate: false, preview: false, visualEditorOrigin: null, introModules: [] };
 
 function payloadWith(command: string): DocumentPayload {
 	return {
@@ -58,6 +58,16 @@ describe('parseDocumentPayload', () => {
 				}),
 			),
 		).toBeNull();
+		for (const introModules of [undefined, '/assets/intro.js', [1]]) {
+			expect(
+				parseDocumentPayload(
+					JSON.stringify({
+						document: { ...DOCUMENT, introModules },
+						data: { layout: null, page: { kind: 'error' } },
+					}),
+				),
+			).toBeNull();
+		}
 	});
 });
 

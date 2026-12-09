@@ -286,6 +286,51 @@ describe('createIntroHost', () => {
 		expect(loader).toHaveBeenCalledTimes(2);
 	});
 
+	it('preloads the engine modules at low priority at idle time, then loads the engine', () => {
+		const calls: string[] = [];
+		const idle: (() => void)[] = [];
+		const host = createIntroHost({
+			loader: async () => {
+				calls.push('load');
+				return fakeEngine().module;
+			},
+			scheduleIdle: (callback) => idle.push(callback),
+			preloadModules: (paths) => calls.push(`preload ${paths.join(' ')}`),
+		});
+		host.prefetch(['/assets/intro.js', '/assets/three.js']);
+		expect(calls).toEqual([]);
+		idle[0]?.();
+		expect(calls).toEqual(['preload /assets/intro.js /assets/three.js', 'load']);
+	});
+
+	it('preloads nothing without module paths, or once the intro has started loading the engine', () => {
+		const preloadModules = vi.fn();
+		const idle: (() => void)[] = [];
+		const loader = vi.fn(async () => fakeEngine().module);
+		const host = createIntroHost({
+			loader,
+			scheduleIdle: (callback) => idle.push(callback),
+			scheduleAfterFrame: manualFrames().schedule,
+			preloadModules,
+		});
+		host.prefetch();
+		idle[0]?.();
+		expect(preloadModules).not.toHaveBeenCalled();
+		expect(loader).toHaveBeenCalledTimes(1);
+
+		const startedFirst = createIntroHost({
+			loader,
+			scheduleIdle: (callback) => idle.push(callback),
+			scheduleAfterFrame: manualFrames().schedule,
+			preloadModules,
+		});
+		startedFirst.prefetch(['/assets/intro.js']);
+		startedFirst.start(startOptions(vi.fn()));
+		idle[1]?.();
+		expect(preloadModules).not.toHaveBeenCalled();
+		expect(loader).toHaveBeenCalledTimes(2);
+	});
+
 	it('starts a loaded engine only after the next frame is presented', async () => {
 		const engine = fakeEngine();
 		const frames = manualFrames();

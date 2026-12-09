@@ -93,6 +93,19 @@ async function recordWebGlContexts(page: Page): Promise<void> {
 	});
 }
 
+/** Records the initial network priority of each request for an intro chunk (Chromium only). */
+async function recordIntroChunkPriorities(page: Page): Promise<readonly string[]> {
+	const priorities: string[] = [];
+	const session = await page.context().newCDPSession(page);
+	session.on('Network.requestWillBeSent', (event) => {
+		if (INTRO_CHUNK.test(new URL(event.request.url).pathname)) {
+			priorities.push(event.request.initialPriority);
+		}
+	});
+	await session.send('Network.enable');
+	return priorities;
+}
+
 /** WebGL contexts of the page that are not lost: each holds one of the browser's few slots. */
 async function liveWebGlContexts(page: Page): Promise<number> {
 	return page.evaluate(
@@ -177,19 +190,42 @@ test.describe('intro', () => {
 		await expect(page.locator('canvas')).toHaveCount(0);
 	});
 
-	test('the gate loads the engine and three.js once it is interactive, not with the page', async ({
+	test('the gate loads the engine and three.js once it is interactive, at low priority', async ({
 		page,
+		browserName,
 	}) => {
+		const priorities = browserName === 'chromium' ? await recordIntroChunkPriorities(page) : null;
 		const requests = recordIntroChunkRequests(page);
 		const response = await page.goto('/');
 		const html = (await response?.text()) ?? '';
-		expect(html).not.toMatch(/\/assets\/(intro|three)-/);
+		expect(html).not.toMatch(/<(link|script)[^>]+\/assets\/(intro|three)-/);
 		await waitForTerminal(page);
-		await expect
-			.poll(() => [...new Set(requests.map((request) => new URL(request.url()).pathname))].length)
-			.toBe(2);
-		const chunks = requests.map((request) => new URL(request.url()).pathname.split('-')[0]);
-		expect([...new Set(chunks)].sort()).toEqual(['/assets/intro', '/assets/three']);
+		const paths = () => [...new Set(requests.map((request) => new URL(request.url()).pathname))];
+		await expect.poll(() => paths().length).toBe(2);
+		expect(
+			paths()
+				.map((path) => path.split('-')[0])
+				.sort(),
+		).toEqual(['/assets/intro', '/assets/three']);
+		const preloads = await page.locator('link[rel="modulepreload"]').evaluateAll((links) =>
+			links.map((link) => ({
+				path: new URL(link.getAttribute('href') ?? '', document.baseURI).pathname,
+				priority: link.getAttribute('fetchpriority'),
+			})),
+		);
+		expect(
+			preloads
+				.filter(({ path }) => INTRO_CHUNK.test(path))
+				.sort((a, b) => a.path.localeCompare(b.path)),
+			'one low-priority module preload per chunk',
+		).toEqual(
+			paths()
+				.sort()
+				.map((path) => ({ path, priority: 'low' })),
+		);
+		if (priorities !== null) {
+			expect(priorities, 'one request per chunk, at low priority').toEqual(['Low', 'Low']);
+		}
 	});
 
 	test('with reduced motion the still version plays and reveals the page', async ({ page }) => {

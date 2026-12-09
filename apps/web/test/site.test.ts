@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SkillGroupContent } from '../app/lib/content.ts';
+import { INTRO_SEEN_COOKIE, INTRO_SEEN_VALUE } from '../app/lib/gate.ts';
 import { DOCUMENT_PAYLOAD_ID, parseDocumentPayload } from '../app/lib/route-data.ts';
 import { NOINDEX_CONTENT } from '../app/lib/seo.ts';
 import type { ContentReader } from '../app/server/content.server.ts';
@@ -26,6 +27,20 @@ import {
 const unavailable = async (): Promise<never> => {
 	throw new ContentUnavailableError('site_settings');
 };
+
+/** Modules of the intro engine in the scripts of the site router. */
+const INTRO_MODULES = ['/assets/intro.js', '/assets/three.js'];
+
+const BROWSER_USER_AGENT =
+	'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0 Safari/537.36';
+
+/** The document state of the JSON data block of `html`. */
+function documentState(html: string) {
+	const block = new RegExp(
+		`<script type="application/json" id="${DOCUMENT_PAYLOAD_ID}">([^<]*)</script>`,
+	).exec(html)?.[1];
+	return parseDocumentPayload(block ?? '')?.document;
+}
 
 /** Content of the requests of the current test. */
 let reader: ContentReader = READER;
@@ -59,7 +74,11 @@ beforeAll(async () => {
 	app.use(
 		createSiteRouter({
 			services,
-			scripts: { bootstrapModules: ['/assets/entry.js'], modulePreloads: ['/assets/chunk.js'] },
+			scripts: {
+				bootstrapModules: ['/assets/entry.js'],
+				modulePreloads: ['/assets/chunk.js'],
+				introModules: INTRO_MODULES,
+			},
 		}),
 	);
 	const server = app.listen(0);
@@ -201,8 +220,28 @@ describe('documents', () => {
 			showGate: false,
 			preview: false,
 			visualEditorOrigin: null,
+			introModules: [],
 		});
 		expect(payload?.data).toEqual(await (await get('/_data/projects/alpha')).json());
+	});
+
+	it('name the modules of the intro engine when they show the gate, without loading them', async () => {
+		const browser = { 'user-agent': BROWSER_USER_AGENT };
+		const firstVisit = await (await get('/skills', { headers: browser })).text();
+		expect(documentState(firstVisit)).toMatchObject({
+			showGate: true,
+			introModules: INTRO_MODULES,
+		});
+		for (const module of INTRO_MODULES) {
+			expect(firstVisit).not.toContain(`href="${module}"`);
+			expect(firstVisit).not.toContain(`src="${module}"`);
+		}
+		const seen = await (
+			await get('/skills', {
+				headers: { ...browser, cookie: `${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}` },
+			})
+		).text();
+		expect(documentState(seen)).toMatchObject({ showGate: false, introModules: [] });
 	});
 
 	it('have the status of their result and no body for HEAD', async () => {

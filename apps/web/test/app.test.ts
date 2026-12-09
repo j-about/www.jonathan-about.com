@@ -27,7 +27,7 @@ beforeAll(async () => {
 		client: {
 			kind: 'build',
 			files: failingFiles,
-			scripts: { bootstrapModules: ['/assets/entry.js'], modulePreloads: [] },
+			scripts: { bootstrapModules: ['/assets/entry.js'], modulePreloads: [], introModules: [] },
 		},
 	});
 	const server = app.listen(0);
