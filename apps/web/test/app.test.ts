@@ -1,0 +1,99 @@
+import type { AddressInfo } from 'node:net';
+import type { RequestHandler } from 'express';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { NON_DOCUMENT_POLICY } from '../app/server/csp.server.ts';
+import { clientErrorStatus, createWebApp } from '../server/app.ts';
+import { READER, type RecordedLog, testServices } from './fixtures.ts';
+
+const logs: RecordedLog[] = [];
+
+/** Fails `/client-error` with a 400 error and `/server-error` with a plain error. */
+const failingFiles: RequestHandler = (request, _response, next) => {
+	if (request.path === '/client-error') {
+		next(Object.assign(new URIError("Failed to decode param '%E0%A4%A'"), { status: 400 }));
+	} else if (request.path === '/server-error') {
+		next(new Error('boom'));
+	} else {
+		next();
+	}
+};
+
+let base = '';
+let close: () => void = () => {};
+
+beforeAll(async () => {
+	const app = createWebApp({
+		services: testServices({ reader: () => READER, logs }),
+		client: {
+			kind: 'build',
+			files: failingFiles,
+			scripts: { bootstrapModules: ['/assets/entry.js'], modulePreloads: [] },
+		},
+	});
+	const server = app.listen(0);
+	await new Promise<void>((resolve) => server.once('listening', resolve));
+	base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	close = () => server.close();
+});
+
+afterAll(() => {
+	close();
+});
+
+function errorLogs(): RecordedLog[] {
+	return logs.filter((entry) => entry.level === 'error');
+}
+
+describe('clientErrorStatus', () => {
+	it('reads a 4xx status or statusCode and nothing else', () => {
+		expect(clientErrorStatus(Object.assign(new Error('x'), { status: 400 }))).toBe(400);
+		expect(clientErrorStatus({ statusCode: 413 })).toBe(413);
+		expect(clientErrorStatus({ status: 500 })).toBeNull();
+		expect(clientErrorStatus({ status: '400' })).toBeNull();
+		expect(clientErrorStatus(new Error('x'))).toBeNull();
+		expect(clientErrorStatus(null)).toBeNull();
+	});
+});
+
+describe('the web application', () => {
+	it('answers a client error with its status, without an error log', async () => {
+		logs.length = 0;
+		const response = await fetch(`${base}/client-error`);
+		expect(response.status).toBe(400);
+		expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(response.headers.get('content-security-policy')).toBe(NON_DOCUMENT_POLICY);
+		expect(await response.text()).toBe('Bad Request\n');
+		expect(errorLogs()).toEqual([]);
+		expect(logs).toContainEqual(
+			expect.objectContaining({
+				level: 'info',
+				message: 'Request',
+				fields: expect.objectContaining({ path: '/client-error', status: 400 }),
+			}),
+		);
+	});
+
+	it('answers any other error with 500 and logs it', async () => {
+		logs.length = 0;
+		const response = await fetch(`${base}/server-error`);
+		expect(response.status).toBe(500);
+		expect(await response.text()).toBe('Internal Server Error\n');
+		expect(errorLogs()).toContainEqual(
+			expect.objectContaining({
+				message: 'Unhandled request error',
+				fields: expect.objectContaining({ path: '/server-error' }),
+			}),
+		);
+	});
+
+	it('answers 404 to resource paths that cannot be decoded, without an error', async () => {
+		logs.length = 0;
+		for (const path of ['/media/%E0%A4%A/x', '/api/preview/%E0%A4%A/x']) {
+			const response = await fetch(`${base}${path}`, { redirect: 'manual' });
+			expect(response.status).toBe(404);
+			expect(await response.text()).toBe('Not Found\n');
+		}
+		expect(errorLogs()).toEqual([]);
+	});
+});

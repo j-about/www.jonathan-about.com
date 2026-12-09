@@ -16,7 +16,7 @@
  * development `server/dev.ts` loads it through Vite and calls `start`.
  */
 
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, STATUS_CODES } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { constants as zlibConstants } from 'node:zlib';
 import compression from 'compression';
@@ -97,6 +97,20 @@ function setNonDocumentPolicy(response: express.Response): void {
 	response.setHeader('Content-Security-Policy', NON_DOCUMENT_POLICY);
 }
 
+/** The 4xx status an error carries (`status` or `statusCode`), `null` for any other error. */
+export function clientErrorStatus(error: unknown): number | null {
+	if (typeof error !== 'object' || error === null) {
+		return null;
+	}
+	for (const field of ['status', 'statusCode']) {
+		const value: unknown = Reflect.get(error, field);
+		if (typeof value === 'number' && Number.isInteger(value) && value >= 400 && value <= 499) {
+			return value;
+		}
+	}
+	return null;
+}
+
 /** Production: the files of the client build and the scripts of its documents. */
 export interface BuildClient {
 	readonly kind: 'build';
@@ -168,22 +182,28 @@ export function createWebApp(options: WebAppOptions): express.Express {
 		});
 	}
 
+	// A client error (a request Express cannot handle, 4xx) is answered with
+	// its status and only logged as a request; anything else is a 500.
 	const errorHandler: ErrorRequestHandler = (error: unknown, request, response, next) => {
-		logger.error('Unhandled request error', {
-			method: request.method,
-			path: loggablePath(request.path),
-			error: errorFields(error),
-		});
+		const clientStatus = clientErrorStatus(error);
+		if (clientStatus === null) {
+			logger.error('Unhandled request error', {
+				method: request.method,
+				path: loggablePath(request.path),
+				error: errorFields(error),
+			});
+		}
 		if (response.headersSent) {
 			next(error);
 			return;
 		}
+		const status = clientStatus ?? 500;
 		setNonDocumentPolicy(response);
 		response
-			.status(500)
+			.status(status)
 			.set('Cache-Control', 'no-store')
 			.type('text/plain')
-			.send('Internal Server Error\n');
+			.send(`${STATUS_CODES[status] ?? 'Error'}\n`);
 	};
 	app.use(errorHandler);
 	return app;

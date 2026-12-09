@@ -6,11 +6,21 @@ import { DOCUMENT_PAYLOAD_ID, parseDocumentPayload } from '../app/lib/route-data
 import { NOINDEX_CONTENT } from '../app/lib/seo.ts';
 import type { ContentReader } from '../app/server/content.server.ts';
 import { NON_DOCUMENT_POLICY } from '../app/server/csp.server.ts';
+import type { DirectusGateway } from '../app/server/directus.server.ts';
 import { ContentUnavailableError } from '../app/server/errors.server.ts';
+import { IMMUTABLE_CACHE_CONTROL } from '../app/server/media.server.ts';
 import type { ServerServices } from '../app/server/scope.server.ts';
-import { createSiteRouter } from '../app/server/site.server.ts';
+import { createSiteRouter, matchResource } from '../app/server/site.server.ts';
 import { createPreviewCookieValue, PREVIEW_COOKIE } from '../app/server/tokens.server.ts';
-import { PREVIEW_TOKEN, READER, type RecordedLog, SKILL_GROUPS, testServices } from './fixtures.ts';
+import {
+	PREVIEW_TOKEN,
+	READER,
+	REVALIDATE_TOKEN,
+	type RecordedLog,
+	SHARE_IMAGE,
+	SKILL_GROUPS,
+	testServices,
+} from './fixtures.ts';
 
 const unavailable = async (): Promise<never> => {
 	throw new ContentUnavailableError('site_settings');
@@ -19,8 +29,26 @@ const unavailable = async (): Promise<never> => {
 /** Content of the requests of the current test. */
 let reader: ContentReader = READER;
 const logs: RecordedLog[] = [];
+let invalidations = 0;
 
-const services: ServerServices = testServices({ reader: () => reader, logs });
+const NO_ASSET: DirectusGateway['fetchAsset'] = async () => new Response(null, { status: 404 });
+
+/** Directus answer to the share image requests of the current test. */
+let fetchAsset: DirectusGateway['fetchAsset'] = NO_ASSET;
+
+const services: ServerServices = {
+	...testServices({
+		reader: () => reader,
+		logs,
+		fetchAsset: (id, preset, timeoutMs) => fetchAsset(id, preset, timeoutMs),
+	}),
+	content: {
+		reader: () => reader,
+		invalidate: () => {
+			invalidations += 1;
+		},
+	},
+};
 
 let base = '';
 let close: () => void = () => {};
@@ -233,4 +261,137 @@ describe('documents whose page fails to render', () => {
 			}),
 		);
 	}
+});
+
+describe('resource endpoints', () => {
+	const IMAGE_PATH = `/media/${SHARE_IMAGE.id}/${SHARE_IMAGE.version}`;
+
+	function withAsset(next: DirectusGateway['fetchAsset'], run: () => Promise<void>) {
+		return async () => {
+			fetchAsset = next;
+			logs.length = 0;
+			try {
+				await run();
+			} finally {
+				fetchAsset = NO_ASSET;
+			}
+		};
+	}
+
+	it('are matched like the pages: case-insensitive, trailing slash, decoded parameters', () => {
+		expect(matchResource('/Media/a%2Db/c/', 'GET')?.params).toMatchObject({
+			id: 'a-b',
+			version: 'c',
+		});
+		expect(matchResource('/api/preview/t/projects/alpha', 'HEAD')?.params).toMatchObject({
+			token: 't',
+			'*': 'projects/alpha',
+		});
+		expect(matchResource('/robots.txt', 'POST')).toBeNull();
+		expect(matchResource('/api/revalidate', 'DELETE')).not.toBeNull();
+		expect(matchResource('/media/a', 'GET')).toBeNull();
+	});
+
+	it('keep a parameter that cannot be decoded as it is', () => {
+		expect(matchResource('/media/%E0%A4%A/x', 'GET')?.params).toMatchObject({
+			id: '%E0%A4%A',
+			version: 'x',
+		});
+	});
+
+	it('invalidate the cache on an authorised POST /api/revalidate', async () => {
+		const before = invalidations;
+		const response = await get('/api/revalidate', {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${REVALIDATE_TOKEN}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({ event: 'items.update', collection: 'projects' }),
+		});
+		expect(response.status).toBe(204);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(response.headers.get('content-security-policy')).toBe(NON_DOCUMENT_POLICY);
+		expect(invalidations).toBe(before + 1);
+	});
+
+	it('refuse an unauthorised revalidation and any other method', async () => {
+		const unauthorised = await get('/api/revalidate', { method: 'POST' });
+		expect(unauthorised.status).toBe(401);
+		expect(unauthorised.headers.get('www-authenticate')).toBe('Bearer');
+		const read = await get('/api/revalidate');
+		expect(read.status).toBe(405);
+		expect(read.headers.get('allow')).toBe('POST');
+	});
+
+	it('start preview mode with one cookie and redirect to the path', async () => {
+		logs.length = 0;
+		const response = await get(`/API/Preview/${PREVIEW_TOKEN}/projects/alpha?draft=1`, {
+			redirect: 'manual',
+		});
+		expect(response.status).toBe(302);
+		expect(response.headers.get('location')).toBe('/projects/alpha?draft=1');
+		expect(response.headers.get('x-robots-tag')).toBe(NOINDEX_CONTENT);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		const cookies = response.headers.getSetCookie();
+		expect(cookies).toHaveLength(1);
+		expect(cookies[0]).toMatch(new RegExp(`^${PREVIEW_COOKIE}=`));
+		const home = await get(`/api/preview/${PREVIEW_TOKEN}`, { redirect: 'manual' });
+		expect(home.headers.get('location')).toBe('/');
+	});
+
+	it('answer 404 to a wrong or malformed preview token, without an error', async () => {
+		logs.length = 0;
+		for (const path of ['/api/preview/wrong/skills', '/api/preview/%E0%A4%A/x']) {
+			const response = await get(path, { redirect: 'manual' });
+			expect(response.status).toBe(404);
+			expect(await response.text()).toBe('Not Found\n');
+			expect(response.headers.getSetCookie()).toEqual([]);
+		}
+		expect(errorLogs()).toEqual([]);
+	});
+
+	it(
+		'serve a referenced share image, immutable, without a body for HEAD',
+		withAsset(
+			async () =>
+				new Response(new Uint8Array([137, 80, 78, 71]), {
+					headers: { 'Content-Type': 'image/png', 'Content-Length': '4' },
+				}),
+			async () => {
+				const response = await get(IMAGE_PATH);
+				expect(response.status).toBe(200);
+				expect(response.headers.get('content-type')).toBe('image/png');
+				expect(response.headers.get('cache-control')).toBe(IMMUTABLE_CACHE_CONTROL);
+				expect(response.headers.get('content-security-policy')).toBe(NON_DOCUMENT_POLICY);
+				expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+					new Uint8Array([137, 80, 78, 71]),
+				);
+				const head = await get(IMAGE_PATH, { method: 'HEAD' });
+				expect(head.status).toBe(200);
+				expect(await head.text()).toBe('');
+			},
+		),
+	);
+
+	it('redirect an outdated image version and answer 404 to unknown or malformed IDs', async () => {
+		logs.length = 0;
+		const outdated = await get(`/media/${SHARE_IMAGE.id}/old`, { redirect: 'manual' });
+		expect(outdated.status).toBe(307);
+		expect(outdated.headers.get('location')).toBe(IMAGE_PATH);
+		for (const path of ['/media/unknown/1', '/media/%E0%A4%A/x', `/media/${SHARE_IMAGE.id}%ZZ/1`]) {
+			expect((await get(path)).status).toBe(404);
+		}
+		expect(errorLogs()).toEqual([]);
+	});
+
+	it('answer the sitemap and robots.txt, and refuse other methods as documents do', async () => {
+		const sitemap = await get('/sitemap.xml');
+		expect(sitemap.status).toBe(200);
+		expect(sitemap.headers.get('content-type')).toBe('application/xml; charset=utf-8');
+		expect(await sitemap.text()).toContain('<loc>https://www.example.com/skills</loc>');
+		const robots = await get('/robots.txt');
+		expect(robots.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+		expect(await robots.text()).toContain('Disallow: /_data/');
+		const post = await get('/robots.txt', { method: 'POST' });
+		expect(post.status).toBe(405);
+		expect(post.headers.get('allow')).toBe('GET, HEAD');
+	});
 });

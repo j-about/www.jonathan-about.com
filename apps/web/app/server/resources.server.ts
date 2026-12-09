@@ -41,7 +41,7 @@ import {
 	secretsMatch,
 } from './tokens.server.ts';
 
-/** Decoded path parameters of the matched endpoint. */
+/** Decoded path parameters of the matched endpoint; `*` is the rest of a path ending in `/*`. */
 export type ResourceParams = Readonly<Record<string, string | undefined>>;
 
 export type ResourceHandler = (
@@ -118,7 +118,7 @@ export const preview: ResourceHandler = (request, scope, params) => {
 	if (!secretsMatch(params.token ?? '', environment.previewToken)) {
 		return notFoundResponse();
 	}
-	const location = previewRedirectPath(params.path ?? '', new URL(request.url).search);
+	const location = previewRedirectPath(params['*'] ?? '', new URL(request.url).search);
 	const cookie = createPreviewCookieValue(environment.previewToken, services.now());
 	services.logger.child({ module: 'preview' }).info('Preview mode started', {
 		path: new URL(location, environment.siteUrl).pathname,

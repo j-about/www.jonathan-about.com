@@ -3,7 +3,10 @@
  * endpoints, as an Express router:
  *
  * - the resource endpoints of `app/server/resources.server.ts`, through the
- *   Web `Request`/`Response` adapter;
+ *   Web `Request`/`Response` adapter. Their paths are matched as the pages'
+ *   are, with React Router's `matchRoutes` on the path of the request URL:
+ *   case-insensitive, a trailing slash allowed, parameters decoded, and a
+ *   path that cannot be decoded matched as it is;
  * - `GET /_data/<path>?<search>`: the route data of a location as JSON
  *   (`{ layout, page }`), with the status the document of that location
  *   would have, for client-side navigation;
@@ -18,6 +21,7 @@
 
 import type { ServerResponse } from 'node:http';
 import express, { type Request as ExpressRequest, type RequestHandler } from 'express';
+import { matchRoutes } from 'react-router';
 import { type DocumentRender, renderDocument } from '../entry.server.tsx';
 import {
 	DATA_PATH_PREFIX,
@@ -33,6 +37,7 @@ import {
 	media,
 	preview,
 	type ResourceHandler,
+	type ResourceParams,
 	revalidate,
 	robots,
 	sitemap,
@@ -67,15 +72,17 @@ interface RequestContext {
 	readonly reportFailure: (error: unknown) => void;
 }
 
+/** URL of the request on the site's origin; `null` when its target is not a valid path. */
+function siteUrl(services: ServerServices, request: ExpressRequest): URL | null {
+	return requestUrl(new URL(services.environment.siteUrl).origin, request.originalUrl);
+}
+
 function requestContext(
 	services: ServerServices,
 	request: ExpressRequest,
 	response: ServerResponse,
-): RequestContext | null {
-	const url = requestUrl(new URL(services.environment.siteUrl).origin, request.originalUrl);
-	if (url === null) {
-		return null;
-	}
+	url: URL,
+): RequestContext {
 	const signal = closeSignal(response);
 	return {
 		scope: createRequestScope(services, request.get('Cookie') ?? null),
@@ -109,33 +116,84 @@ function badRequest(): Response {
 	return textResponse(400, 'Bad Request\n');
 }
 
-/** Express route of a resource handler. */
-function resourceRoute(services: ServerServices, handler: ResourceHandler): RequestHandler {
-	return async (request, response) => {
-		const context = requestContext(services, request, response);
-		if (context === null) {
-			await sendWithHeaders(
-				response,
-				badRequest(),
-				createRequestScope(services, null),
-				request.method,
-			);
+interface ResourceRoute {
+	readonly path: string;
+	/** `read`: `GET` and `HEAD` only, other methods get the answer of the documents. */
+	readonly methods: 'any' | 'read';
+	readonly handler: ResourceHandler;
+}
+
+const RESOURCE_ROUTES: ResourceRoute[] = [
+	{ path: '/api/revalidate', methods: 'any', handler: revalidate },
+	{ path: '/api/preview/:token/*', methods: 'read', handler: preview },
+	{ path: '/media/:id/:version', methods: 'read', handler: media },
+	{ path: '/sitemap.xml', methods: 'read', handler: sitemap },
+	{ path: '/robots.txt', methods: 'read', handler: robots },
+];
+
+export interface ResourceMatch {
+	readonly handler: ResourceHandler;
+	readonly params: ResourceParams;
+}
+
+/** The resource endpoint of `pathname` for `method`; `null` when the request is not for one. */
+export function matchResource(pathname: string, method: string): ResourceMatch | null {
+	const match = matchRoutes(RESOURCE_ROUTES, pathname)?.[0];
+	if (match === undefined) {
+		return null;
+	}
+	const { route, params } = match;
+	if (route.methods === 'read' && method !== 'GET' && method !== 'HEAD') {
+		return null;
+	}
+	return { handler: route.handler, params };
+}
+
+/** Answers the requests for a resource endpoint; passes every other request on. */
+function resourceRoutes(services: ServerServices): RequestHandler {
+	return async (request, response, next) => {
+		const url = siteUrl(services, request);
+		const match = url === null ? null : matchResource(url.pathname, request.method);
+		if (url === null || match === null) {
+			next();
 			return;
 		}
-		const { scope, url, signal } = context;
+		const context = requestContext(services, request, response, url);
+		const { scope, signal } = context;
 		let webResponse: Response;
 		try {
-			const params: Record<string, string> = {};
-			for (const [name, value] of Object.entries(request.params)) {
-				params[name] = Array.isArray(value) ? value.join('/') : String(value);
-			}
-			webResponse = await handler(toWebRequest(request, url, signal), scope, params);
+			webResponse = await match.handler(toWebRequest(request, url, signal), scope, match.params);
 		} catch (error) {
 			context.reportFailure(error);
 			webResponse = textResponse(500, 'Internal Server Error\n');
 		}
 		await sendWithHeaders(response, webResponse, scope, request.method);
 	};
+}
+
+/**
+ * The context of a `GET` or `HEAD` request for a location; `null` once any
+ * other request is answered: 400 for a target that is not a valid path, 405
+ * for another method.
+ */
+async function readableContext(
+	services: ServerServices,
+	request: ExpressRequest,
+	response: ServerResponse,
+): Promise<RequestContext | null> {
+	const url = siteUrl(services, request);
+	const method = request.method;
+	if (url !== null && (method === 'GET' || method === 'HEAD')) {
+		return requestContext(services, request, response, url);
+	}
+	const scope = createRequestScope(services, url === null ? null : (request.get('Cookie') ?? null));
+	await sendWithHeaders(
+		response,
+		url === null ? badRequest() : methodNotAllowedResponse(DOCUMENT_METHODS),
+		scope,
+		method,
+	);
+	return null;
 }
 
 /** The location of a data request: the path after the prefix, and the search. */
@@ -146,19 +204,12 @@ function dataLocation(url: URL): { readonly pathname: string; readonly search: s
 
 function dataHandler(services: ServerServices): RequestHandler {
 	return async (request, response) => {
-		const context = requestContext(services, request, response);
-		const method = request.method;
-		if (context === null || (method !== 'GET' && method !== 'HEAD')) {
-			const scope = context?.scope ?? createRequestScope(services, null);
-			await sendWithHeaders(
-				response,
-				context === null ? badRequest() : methodNotAllowedResponse(DOCUMENT_METHODS),
-				scope,
-				method,
-			);
+		const context = await readableContext(services, request, response);
+		if (context === null) {
 			return;
 		}
 		const { scope, url } = context;
+		const method = request.method;
 		const data: RouteData = await loadRoute(
 			scope,
 			dataLocation(url).pathname,
@@ -175,19 +226,12 @@ function dataHandler(services: ServerServices): RequestHandler {
 function documentHandler(options: SiteOptions): RequestHandler {
 	const { services, scripts } = options;
 	return async (request, response) => {
-		const context = requestContext(services, request, response);
-		const method = request.method;
-		if (context === null || (method !== 'GET' && method !== 'HEAD')) {
-			const scope = context?.scope ?? createRequestScope(services, null);
-			await sendWithHeaders(
-				response,
-				context === null ? badRequest() : methodNotAllowedResponse(DOCUMENT_METHODS),
-				scope,
-				method,
-			);
+		const context = await readableContext(services, request, response);
+		if (context === null) {
 			return;
 		}
 		const { scope, url, signal } = context;
+		const method = request.method;
 		const data = await loadRoute(scope, url.pathname, context.reportFailure);
 		const payload: DocumentPayload = {
 			document: {
@@ -235,11 +279,7 @@ function documentHandler(options: SiteOptions): RequestHandler {
 export const createSiteRouter: SiteRouterFactory = (options) => {
 	const { services } = options;
 	const router = express.Router();
-	router.all('/api/revalidate', resourceRoute(services, revalidate));
-	router.get('/api/preview/:token{/*path}', resourceRoute(services, preview));
-	router.get('/media/:id/:version', resourceRoute(services, media));
-	router.get('/sitemap.xml', resourceRoute(services, sitemap));
-	router.get('/robots.txt', resourceRoute(services, robots));
+	router.use(resourceRoutes(services));
 	router.use(DATA_PATH_PREFIX, dataHandler(services));
 	router.use(documentHandler(options));
 	return router;
