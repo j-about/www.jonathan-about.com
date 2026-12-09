@@ -47,16 +47,16 @@ JavaScript loaded with the document, each file compressed on its own (Brotli qua
 preview, the intro engine) are not counted. The last two columns are the same website built with
 React Router in framework mode, which loaded eight files per page.
 
-| Page               |  Brotli |    gzip | Budget (100 kB) | Framework mode, Brotli | Framework mode, gzip |
-| ------------------ | ------: | ------: | --------------- | ---------------------: | -------------------: |
-| `/`                | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
-| `/skills`          | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
-| `/projects`        | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
-| `/projects/<slug>` | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
-| `/education`       | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
-| `/contact`         | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
-| `/legal`           | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
-| 404 (`*`)          | 86.3 kB | 99.5 kB | within          |               116.3 kB |             132.5 kB |
+| Page               |  Brotli |     gzip | Budget (100 kB) | Framework mode, Brotli | Framework mode, gzip |
+| ------------------ | ------: | -------: | --------------- | ---------------------: | -------------------: |
+| `/`                | 86.7 kB | 100.0 kB | within          |               116.5 kB |             132.7 kB |
+| `/skills`          | 86.7 kB | 100.0 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects`        | 86.7 kB | 100.0 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects/<slug>` | 86.7 kB | 100.0 kB | within          |               116.5 kB |             132.7 kB |
+| `/education`       | 86.7 kB | 100.0 kB | within          |               116.5 kB |             132.7 kB |
+| `/contact`         | 86.7 kB | 100.0 kB | within          |               116.5 kB |             132.7 kB |
+| `/legal`           | 86.7 kB | 100.0 kB | within          |               116.5 kB |             132.7 kB |
+| 404 (`*`)          | 86.7 kB | 100.0 kB | within          |               116.3 kB |             132.5 kB |
 
 What the client entry holds, from the source map of the same build (each part's share of the
 compressed file):
@@ -65,11 +65,27 @@ compressed file):
 | --------------------------------------------------------------------------------------------- | ------: |
 | React 19.3 and React DOM, with the scheduler and the JSX runtime                              | 59.6 kB |
 | React Router 8.5 in declarative mode                                                          | 10.0 kB |
-| the website's code: terminal, gate, screens, commands, sound engine, page outputs, data store | 15.9 kB |
+| the website's code: terminal, gate, screens, commands, sound engine, page outputs, data store | 16.3 kB |
 | bundler runtime                                                                               |  0.8 kB |
 
 Over the network the client files are sent as their precompressed Brotli variants: Lighthouse counts
-one script of 87.3 kB transferred per page (the 86.3 kB file and its response headers).
+one script of 87.7 kB transferred per page (the 86.7 kB file and its response headers).
+
+### Intro chunks
+
+The intro engine is imported on demand (`app/lib/intro-loader.ts`) and makes two chunks of the same
+build, outside every page's static imports: only the gate, once interactive, and `replay` load them.
+Each file compressed on its own, as above:
+
+| Chunk             | Holds                                                    |      Raw |   Brotli |     gzip |
+| ----------------- | -------------------------------------------------------- | -------: | -------: | -------: |
+| `intro-<hash>.js` | `@jonathan-about/intro`: sequence, renderers, glyph prep |  60.0 kB |  19.9 kB |  22.1 kB |
+| `three-<hash>.js` | three.js 0.187.0: `WebGLRenderer` and what it needs      | 524.8 kB | 105.5 kB | 128.2 kB |
+| Both              |                                                          | 584.8 kB | 125.4 kB | 150.3 kB |
+
+The engine's three faces are the WOFF2 files the website already serves for
+`@jonathan-about/fonts/fonts.css`; the engine loads them with `document.fonts.load`, so no font is
+fetched twice.
 
 ### Framework floors
 
@@ -96,29 +112,81 @@ described in [`decisions/0001-web-framework.md`](./decisions/0001-web-framework.
 the medians below. Every assertion passed: scores of at least 95, largest contentful paint (LCP)
 under 2 s, cumulative layout shift (CLS) under 0.05, total blocking time (TBT, the lab proxy for
 interaction to next paint) under 200 ms, and, on content pages, at most 100,000 bytes of script
-transfer (87,288 bytes on every page).
+transfer (87,659 bytes on every page).
 
-| Page (intro seen)    | Performance | Accessibility | Best practices | SEO | LCP    | CLS | TBT   |
-| -------------------- | ----------- | ------------- | -------------- | --- | ------ | --- | ----- |
-| `/`                  | 100         | 100           | 100            | 100 | 768 ms | 0   | 6 ms  |
-| `/skills`            | 100         | 100           | 100            | 100 | 769 ms | 0   | 20 ms |
-| `/projects`          | 100         | 100           | 100            | 100 | 761 ms | 0   | 1 ms  |
-| `/projects/suretbon` | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms  |
-| `/education`         | 100         | 100           | 100            | 100 | 759 ms | 0   | 6 ms  |
-| `/contact`           | 100         | 100           | 100            | 100 | 758 ms | 0   | 0 ms  |
-| `/legal`             | 100         | 100           | 100            | 100 | 758 ms | 0   | 4 ms  |
-| `/`, gate            | 100         | 100           | 100            | 100 | 760 ms | 0   | 0 ms  |
+| Page (intro seen)    | Performance | Accessibility | Best practices | SEO | LCP    | CLS | TBT  |
+| -------------------- | ----------- | ------------- | -------------- | --- | ------ | --- | ---- |
+| `/`                  | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
+| `/skills`            | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
+| `/projects`          | 100         | 100           | 100            | 100 | 758 ms | 0   | 0 ms |
+| `/projects/suretbon` | 100         | 100           | 100            | 100 | 758 ms | 0   | 0 ms |
+| `/education`         | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
+| `/contact`           | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
+| `/legal`             | 100         | 100           | 100            | 100 | 756 ms | 0   | 0 ms |
+| `/`, gate            | 100         | 100           | 100            | 100 | 755 ms | 0   | 5 ms |
 
 The largest contentful paint is text in every case (the command field's placeholder on content
 pages, the gate's controls on the gate), painted with the first frame once the preloaded font has
-arrived. This build of the website loads no intro engine, so the gate figures do not include one.
+arrived. Content pages load nothing of the intro: one script per page.
+
+The gate fetches the intro chunks once it is interactive and the browser is idle: Lighthouse counts
+three scripts of 214,935 bytes transferred (the client entry, `intro-<hash>.js` with 20,855 bytes
+and `three-<hash>.js` with 106,421 bytes). Lighthouse lists the two at a high network priority,
+requested once every other request of the page (document, client entry, stylesheet, font, icon) has
+completed. Evaluating them adds, in Lighthouse's simulation, one task of 58 to 67 ms at about 1.9 s,
+after the gate has become interactive: total blocking time 4 to 9 ms over the three runs, and time
+to interactive 1.41 s (0.76 s for the same page without the engine). Measured directly in Chromium
+with the CPU slowed down four times, evaluating the engine takes 3 to 5 ms and three.js 14 to 28 ms,
+each in a task of its own, none of them a long task.
+
+### Interaction to next paint of connect and replay
+
+Measured on the built website (the image built from `apps/web/Dockerfile`, on the local stack) in
+Chrome for Testing 158.0.8127.88 headless through Playwright, on Lighthouse's mid-range phone
+(412x823 at 1.75, touch, a phone's user agent) with the CPU slowed down four times (Chrome DevTools
+Protocol `Emulation.setCPUThrottlingRate`). An interaction's latency is the longest Event Timing
+entry with its `interactionId` (`PerformanceObserver` of type `event`, `durationThreshold` 16), from
+the input to the next paint, in steps of 8 ms. Ten interactions per case, each on a new page:
+connect on the gate of `/skills`, by click and by Enter, once the idle prefetch had brought the
+engine ("prefetched") and with the engine's chunk held back until after the interaction ("not
+arrived"); replay on `/skills` with the intro seen, by the status bar's button and by the `replay`
+command, first with the engine not loaded yet, then again with it loaded.
+
+The first two columns start the engine in the task of the interaction; the last two are the website
+as built, which starts it after the next frame
+([`architecture.md`](./architecture.md#gate-and-intro)).
+
+| Interaction                          | In the interaction, median | Max    | After the frame, median | Max    |
+| ------------------------------------ | -------------------------- | ------ | ----------------------- | ------ |
+| connect, click, prefetched           | 260 ms                     | 304 ms | 128 ms                  | 208 ms |
+| connect, click, not arrived          | 112 ms                     | 208 ms | 148 ms                  | 184 ms |
+| connect, Enter, prefetched           | 248 ms                     | 432 ms | 140 ms                  | 184 ms |
+| connect, Enter, not arrived          | 104 ms                     | 160 ms | 128 ms                  | 160 ms |
+| replay, status bar, not loaded       | 156 ms                     | 184 ms | 164 ms                  | 208 ms |
+| replay, status bar, loaded           | 108 ms                     | 144 ms | 48 ms                   | 64 ms  |
+| replay, `replay` command, not loaded | 136 ms                     | 176 ms | 156 ms                  | 200 ms |
+| replay, `replay` command, loaded     | 88 ms                      | 104 ms | 32 ms                   | 56 ms  |
+
+When the engine is there, its start (the WebGL context, the renderer, the layout and the plan: the
+longest task after the interaction, 70 to 201 ms) no longer delays the paint. When it has not
+arrived, it starts later in both builds, and the two columns differ by no more than the spread of
+the runs. What remains in the interaction must stay in the gesture: the page's first interaction
+creates and resumes the audio context (44 to 58 ms with the slowdown) and starts the power-on sound,
+and React renders the stage; this is why the cases that come first on their page (connect, and
+replay with the engine not loaded) stay above 100 ms, and replay with the engine loaded, whose audio
+context already exists, does not. Their medians are 128 to 164 ms; 4 of the 80 interactions, at 200
+to 208 ms, reach the 200 ms limit of the target, all of them the first interaction of their page.
 
 ### Browser tests
 
-| Run                                                         | Tests | Result     | Time    |
-| ----------------------------------------------------------- | ----- | ---------- | ------- |
-| Host: setup, Chromium desktop and phone, screenshots, stack | 205   | all passed | 3.0 min |
-| Container: setup, Firefox and WebKit, desktop and phone     | 389   | all passed | 8.6 min |
+| Run                                                         | Tests | Result                | Time    |
+| ----------------------------------------------------------- | ----- | --------------------- | ------- |
+| Host: setup, Chromium desktop and phone, screenshots, stack | 229   | all passed            | 2.6 min |
+| Container: setup, Firefox and WebKit, desktop and phone     | 437   | 433 passed, 4 skipped | 6.2 min |
+
+Each browser project runs 109 tests, 11 of them in `e2e/intro.spec.ts`; the 4 skipped are its
+Canvas 2D test, which disables WebGL in Chromium only. The intro tests skip the intro or end it with
+Escape, except the 3-second still version, which plays to its end in Chromium on desktop.
 
 The revalidation test (a change saved in Directus, then shown by the website, then restored) took
 about one second in each Chromium project.
