@@ -1,7 +1,8 @@
 /**
  * Startup of the Directus image against a real PostgreSQL database: first
  * boot and seed, the place of a new education entry, the cache invalidation
- * flow on a change and on a reordering, the refusal of intro settings that
+ * flow and its call to the website on a change and on a reordering, the
+ * refusal of intro settings that
  * break their limits, logs without personal data, restart without
  * ADMIN_PASSWORD, concurrent startups and the refusal of destructive schema
  * changes.
@@ -15,6 +16,7 @@ import { chmod, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SERVICE_ACCOUNT } from '../../src/runtime/service-account.ts';
 import { schemaDirectory } from '../../src/runtime/sync-files.ts';
@@ -39,6 +41,20 @@ async function expectNoSecretInLogs(stack: Stack, container: string): Promise<vo
 }
 
 const ADMIN_EMAIL = 'admin@example.com';
+
+/**
+ * Whether the website was asked, with its token, to invalidate its content
+ * cache after `event` on `collection`.
+ */
+async function websiteNotified(stack: Stack, event: string, collection: string): Promise<boolean> {
+	return (await stack.websiteRequests()).some(
+		(request) =>
+			request.method === 'POST' &&
+			request.path === '/api/revalidate' &&
+			request.authorization === `Bearer ${stack.secrets.revalidateToken}` &&
+			isDeepStrictEqual(JSON.parse(request.body), { event, collection }),
+	);
+}
 
 /** A client address (TEST-NET-2) and a browser user agent that only the probe requests carry. */
 const PROBE = {
@@ -213,6 +229,10 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 				await eventually(async () => (await stack.sql(flowRuns))[0] !== '0', 10_000),
 				'the cache invalidation flow runs on the first content change after a first boot',
 			).toBe(true);
+			expect(
+				await eventually(() => websiteNotified(stack, 'profile.items.update', 'profile'), 10_000),
+				'the cache invalidation flow asks the website to invalidate its cache',
+			).toBe(true);
 
 			const seededEducation = await stack.sql('SELECT id FROM education ORDER BY sort, id');
 			const createEducation = async (months: {
@@ -263,6 +283,10 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 			expect(
 				await eventually(async () => (await stack.sql(sortRuns))[0] === '1', 10_000),
 				'the cache invalidation flow runs when a list is reordered by drag and drop',
+			).toBe(true);
+			expect(
+				await websiteNotified(stack, 'items.sort', 'education'),
+				'the website is asked to invalidate its cache when a list is reordered',
 			).toBe(true);
 
 			const storedMessages = await stack.sql('SELECT boot_messages FROM intro_settings');

@@ -1,7 +1,8 @@
 /**
  * Drives Docker for the integration tests: a private network per suite, a
- * PostgreSQL container with the image of the local stack, and Directus
- * containers of the image under test.
+ * PostgreSQL container with the image of the local stack, a stand-in for the
+ * website's cache invalidation endpoint, and Directus containers of the image
+ * under test.
  */
 
 import { execFile } from 'node:child_process';
@@ -32,6 +33,45 @@ async function postgresImage(): Promise<string> {
 		throw new Error('compose.yaml names no PostgreSQL image');
 	}
 	return match[1];
+}
+
+/** Host name of the website on the network of the stack, as in `compose.yaml`. */
+const WEBSITE_HOST = 'jonathan-about-web';
+
+/**
+ * Program of the stand-in website, run by the Node.js of the image under
+ * test: on port 3000, it answers every request at once with 204 No Content
+ * and writes it on its standard output as one JSON line.
+ */
+const WEBSITE_PROGRAM = `
+const http = process.getBuiltinModule('node:http');
+http.createServer((request, response) => {
+	const chunks = [];
+	request.on('data', (chunk) => chunks.push(chunk));
+	request.on('end', () => {
+		process.stdout.write(JSON.stringify({
+			method: request.method,
+			path: request.url,
+			authorization: request.headers.authorization ?? null,
+			body: Buffer.concat(chunks).toString('utf8'),
+		}) + '\\n');
+		response.writeHead(204).end();
+	});
+}).listen(3000);
+`;
+
+/**
+ * Health check of the stand-in website: a TCP connection to its port, which
+ * sends it no HTTP request and so leaves no line on its output.
+ */
+const WEBSITE_HEALTH_COMMAND = `node --eval "process.getBuiltinModule('node:net').connect(3000, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"`;
+
+/** A request the stand-in website received. */
+export interface WebsiteRequest {
+	readonly method: string;
+	readonly path: string;
+	readonly authorization: string | null;
+	readonly body: string;
 }
 
 export function hexSecret(): string {
@@ -73,6 +113,7 @@ export class Stack {
 	readonly prefix = `ja-it-${randomBytes(4).toString('hex')}`;
 	readonly network = `${this.prefix}-net`;
 	readonly database = `${this.prefix}-db`;
+	readonly website = `${this.prefix}-web`;
 	readonly secrets = createSecrets();
 	readonly #containers: string[] = [];
 
@@ -99,7 +140,38 @@ export class Stack {
 			'60',
 			await postgresImage(),
 		);
+		await docker(
+			'run',
+			'--detach',
+			'--name',
+			this.website,
+			'--network',
+			this.network,
+			'--network-alias',
+			WEBSITE_HOST,
+			'--health-cmd',
+			WEBSITE_HEALTH_COMMAND,
+			'--health-interval',
+			'1s',
+			'--health-retries',
+			'60',
+			'--entrypoint',
+			'node',
+			DIRECTUS_IMAGE,
+			'--eval',
+			WEBSITE_PROGRAM,
+		);
 		await this.waitForHealth(this.database, 60_000);
+		await this.waitForHealth(this.website, 60_000);
+	}
+
+	/** Requests the stand-in website has received, oldest first. */
+	async websiteRequests(): Promise<WebsiteRequest[]> {
+		const { stdout } = await this.logStreams(this.website);
+		return stdout
+			.split('\n')
+			.filter((line) => line !== '')
+			.map((line) => JSON.parse(line) as WebsiteRequest);
 	}
 
 	environment(options: StartOptions): string[] {
@@ -120,7 +192,7 @@ export class Stack {
 			PREVIEW_BASE_URL: 'http://localhost:3000',
 			PREVIEW_TOKEN: this.secrets.previewToken,
 			SITE_READER_TOKEN: this.secrets.siteReaderToken,
-			REVALIDATE_URL: 'http://jonathan-about-web:3000/api/revalidate',
+			REVALIDATE_URL: `http://${WEBSITE_HOST}:3000/api/revalidate`,
 			REVALIDATE_TOKEN: this.secrets.revalidateToken,
 			FLOWS_ENV_ALLOW_LIST: 'REVALIDATE_URL,REVALIDATE_TOKEN',
 			TELEMETRY: 'false',
@@ -241,7 +313,7 @@ export class Stack {
 	}
 
 	async dispose(): Promise<void> {
-		for (const container of [...this.#containers, this.database]) {
+		for (const container of [...this.#containers, this.database, this.website]) {
 			await docker('rm', '--force', '--volumes', container).catch(() => undefined);
 		}
 		await docker('network', 'rm', this.network).catch(() => undefined);
