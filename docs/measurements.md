@@ -32,7 +32,7 @@ database and the refusal of a destructive change; they run in about two minutes.
 
 ## Website
 
-Measured on 2026-12-08 on a 4-CPU, 16 GB Linux host, against the local stack (`compose.yaml`) with
+Measured on 2026-12-09 on a 4-CPU, 16 GB Linux host, against the local stack (`compose.yaml`) with
 the image built from `apps/web/Dockerfile` and the content seed, without tracking IDs (so no
 third-party script loads).
 
@@ -46,14 +46,14 @@ React Router in framework mode, which loaded eight files per page.
 
 | Page               |  Brotli |    gzip | Budget (100 kB) | Framework mode, Brotli | Framework mode, gzip |
 | ------------------ | ------: | ------: | --------------- | ---------------------: | -------------------: |
-| `/`                | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
-| `/skills`          | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
-| `/projects`        | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
-| `/projects/<slug>` | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
-| `/education`       | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
-| `/contact`         | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
-| `/legal`           | 86.2 kB | 99.4 kB | within          |               116.5 kB |             132.7 kB |
-| 404 (`*`)          | 86.2 kB | 99.4 kB | within          |               116.3 kB |             132.5 kB |
+| `/`                | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
+| `/skills`          | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects`        | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects/<slug>` | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
+| `/education`       | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
+| `/contact`         | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
+| `/legal`           | 86.3 kB | 99.5 kB | within          |               116.5 kB |             132.7 kB |
+| 404 (`*`)          | 86.3 kB | 99.5 kB | within          |               116.3 kB |             132.5 kB |
 
 What the client entry holds, from the source map of the same build (each part's share of the
 compressed file):
@@ -63,10 +63,10 @@ compressed file):
 | React 19.3 and React DOM, with the scheduler and the JSX runtime                              | 59.6 kB |
 | React Router 8.5 in declarative mode                                                          | 10.0 kB |
 | the website's code: terminal, gate, screens, commands, sound engine, page outputs, data store | 15.9 kB |
-| bundler runtime                                                                               |  0.7 kB |
+| bundler runtime                                                                               |  0.8 kB |
 
 Over the network the client files are sent as their precompressed Brotli variants: Lighthouse counts
-one script of 87.2 kB transferred per page (the 86.2 kB file and its response headers).
+one script of 87.3 kB transferred per page (the 86.3 kB file and its response headers).
 
 ### Framework floors
 
@@ -93,18 +93,18 @@ described in [`decisions/0001-web-framework.md`](./decisions/0001-web-framework.
 the medians below. Every assertion passed: scores of at least 95, largest contentful paint (LCP)
 under 2 s, cumulative layout shift (CLS) under 0.05, total blocking time (TBT, the lab proxy for
 interaction to next paint) under 200 ms, and, on content pages, at most 100,000 bytes of script
-transfer (87,167 bytes on every page).
+transfer (87,288 bytes on every page).
 
-| Page (intro seen)    | Performance | Accessibility | Best practices | SEO | LCP    | CLS | TBT  |
-| -------------------- | ----------- | ------------- | -------------- | --- | ------ | --- | ---- |
-| `/`                  | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
-| `/skills`            | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
-| `/projects`          | 100         | 100           | 100            | 100 | 755 ms | 0   | 0 ms |
-| `/projects/suretbon` | 100         | 100           | 100            | 100 | 762 ms | 0   | 0 ms |
-| `/education`         | 100         | 100           | 100            | 100 | 754 ms | 0   | 0 ms |
-| `/contact`           | 100         | 100           | 100            | 100 | 754 ms | 0   | 0 ms |
-| `/legal`             | 100         | 100           | 100            | 100 | 755 ms | 0   | 0 ms |
-| `/`, gate            | 100         | 100           | 100            | 100 | 762 ms | 0   | 6 ms |
+| Page (intro seen)    | Performance | Accessibility | Best practices | SEO | LCP    | CLS | TBT   |
+| -------------------- | ----------- | ------------- | -------------- | --- | ------ | --- | ----- |
+| `/`                  | 100         | 100           | 100            | 100 | 768 ms | 0   | 6 ms  |
+| `/skills`            | 100         | 100           | 100            | 100 | 769 ms | 0   | 20 ms |
+| `/projects`          | 100         | 100           | 100            | 100 | 761 ms | 0   | 1 ms  |
+| `/projects/suretbon` | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms  |
+| `/education`         | 100         | 100           | 100            | 100 | 759 ms | 0   | 6 ms  |
+| `/contact`           | 100         | 100           | 100            | 100 | 758 ms | 0   | 0 ms  |
+| `/legal`             | 100         | 100           | 100            | 100 | 758 ms | 0   | 4 ms  |
+| `/`, gate            | 100         | 100           | 100            | 100 | 760 ms | 0   | 0 ms  |
 
 The largest contentful paint is text in every case (the command field's placeholder on content
 pages, the gate's controls on the gate), painted with the first frame once the preloaded font has
@@ -114,8 +114,8 @@ arrived. This build of the website loads no intro engine, so the gate figures do
 
 | Run                                                         | Tests | Result     | Time    |
 | ----------------------------------------------------------- | ----- | ---------- | ------- |
-| Host: setup, Chromium desktop and phone, screenshots, stack | 205   | all passed | 2.2 min |
-| Container: setup, Firefox and WebKit, desktop and phone     | 389   | all passed | 6.6 min |
+| Host: setup, Chromium desktop and phone, screenshots, stack | 205   | all passed | 3.0 min |
+| Container: setup, Firefox and WebKit, desktop and phone     | 389   | all passed | 8.6 min |
 
 The revalidation test (a change saved in Directus, then shown by the website, then restored) took
 about one second in each Chromium project.

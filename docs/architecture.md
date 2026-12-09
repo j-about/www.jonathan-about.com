@@ -225,12 +225,15 @@ and the page scrolls vertically. Until the split, the output area scrolls on its
 is ever clipped.
 
 Screens are changed with the status bar's previous and next buttons, Page Up and Page Down, and the
-arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address
-(absent on the first screen, clamped to the available screens), updated with
-`history.replaceState`; a fragment (`/legal#privacy-policy`) shows the screen of its target. The
-canonical URL and the sitemap never carry `page`, and a navigation that changes only `page` does
-not load the page's data again (`dataKey`, `app/lib/route-data.ts`). Page changes announce the
-document title, and screen changes "Screen n of m", in a polite live region.
+arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address (absent
+on the first screen, clamped to the available screens), updated with `history.replaceState`; a
+fragment (`/legal#privacy-policy`) shows the screen of its target. Both are read from the location
+React Router shows, and the address is left as it is while it names another page: a followed link
+changes the address at once, but the page shown changes only once its data has arrived
+(`pageAddress`, `app/lib/screens.ts`). The canonical URL and the sitemap never carry `page`, and a
+navigation that changes only `page` does not load the page's data again (`dataKey`,
+`app/lib/route-data.ts`). Page changes announce the document title, and screen changes "Screen n of
+m", in a polite live region.
 
 **Page change.** On a client-side navigation the command of the new prompt line types itself
 (20 ms per character, at most 200 ms), then the output prints from the top in 180 ms
@@ -327,21 +330,30 @@ floating widget, which the status bar replaces.
    (`app/server/static.server.ts`). A text file (JavaScript, CSS, SVG, JSON, text, XML) is sent as
    the Brotli (quality 11) or gzip (level 9) variant the build wrote next to it, chosen by
    `Accept-Encoding` with Brotli first, with `Vary: Accept-Encoding`; the compression middleware
-   never compresses it again. Hashed files under `/assets/` are cached for a year as `immutable`,
-   the others for an hour.
+   never compresses it again. The variant files are never served under their own names
+   (`/assets/….js.br`): such requests go on to the site router. Hashed files under `/assets/` are
+   cached for a year as `immutable`, the others for an hour.
 3. Everything else goes to the site router (`app/server/site.server.ts`), which creates the
    request's scope (`app/server/scope.server.ts`): the CSP nonce, the preview cookie check and a
    content reader that reads each resource at most once per request. The scope is passed explicitly
    to the loaders and handlers.
 4. The resource endpoints (`/api/revalidate`, `/api/preview/…`, `/media/…`, `/sitemap.xml`,
-   `/robots.txt`) are Express routes whose handlers take a Web `Request` and return a `Response`
-   (`app/server/resources.server.ts`, through `app/server/web-adapter.server.ts`).
+   `/robots.txt`) have a route table of their own, matched like the pages with React Router's
+   `matchRoutes` on the path of the request URL: case-insensitive, a trailing slash allowed,
+   parameters decoded, and a path that cannot be decoded matched as it is (an unknown media file or
+   preview token, then: 404). Their handlers take a Web `Request` and return a `Response`
+   (`app/server/resources.server.ts`, through `app/server/web-adapter.server.ts`). A response body
+   is streamed to the client; when the client goes away first, the rest of the body is cancelled and
+   nothing is logged, while a body that fails is logged as `Request failed`.
 5. `GET /_data/<path>?<search>` answers the data of a location (see "Data" below); any other `GET`
    or `HEAD` request gets the document of its location. Other methods get 405 with
    `Allow: GET, HEAD`.
 6. One function sets the Content-Security-Policy, `Cache-Control` (`private, no-cache` unless the
    handler set one), the preview headers and `Retry-After` on 503 responses, for documents, data and
    resource responses alike (`app/server/response-headers.server.ts`).
+7. An error that reaches Express's error handler is answered with a plain-text 500 and logged as
+   `Unhandled request error`, unless it carries a 4xx status (a request Express cannot handle): it
+   is then answered with that status and logged as a request only (`server/app.ts`).
 
 Server-only code lives in `app/server/` and in `*.server.ts` modules; a Vite plugin
 (`vite-plugins/server-only.ts`) fails the client build when client code imports one of them
@@ -369,8 +381,10 @@ React Router (declarative mode) routes the pages: one route table (`app/routes.t
    segment revealed by a script, so the HTML reads in document order. A `HEAD` request gets the
    status and the headers only.
 3. Rendering stops after five seconds, or as soon as the client goes away. Render errors are logged,
-   except for abandoned requests. A document whose shell fails to render is rendered again as the
-   500 page; if that fails too, the answer is a plain-text 500.
+   except for abandoned requests. A document that fails to render before its response starts, in its
+   head or in its page, is rendered again as the 500 page, with the same layout and not indexed; if
+   that fails too, the answer is a plain-text 500. An error once the response has started is logged
+   as `Streaming render failed`, and the browser renders that part of the document itself.
 4. `<head>` is rendered by the document itself: the nonced gate and tracking scripts, the metadata
    of the page (`app/lib/head.ts`, rendered by `app/components/Meta.tsx`; see "SEO" below), the font
    preload, the stylesheet and the icon.
@@ -385,8 +399,10 @@ After hydration, links and commands navigate on the client: `BrowserRouter` upda
 a transition, and the current page stays on screen until the data of the next one has arrived. A
 page that fails to render shows the 500 output inside the terminal
 (`app/components/PageErrorBoundary.tsx`) until the next location. The scroll position of each
-history entry is recorded and kept in `sessionStorage` (`app/lib/scroll.ts`): back and forward
-return to it; other locations start at their hash target or at the top.
+history entry is recorded under the entry's key and kept in `sessionStorage` (`app/lib/scroll.ts`):
+back and forward return to it; other locations start at their hash target or at the top. Before the
+router starts, the entry the document is loaded in gets a key of its own when its state has none
+(React Router reads such an entry as `default`), so that no two documents share a position.
 
 ### Data
 
@@ -495,10 +511,14 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 
 - `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
   CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation, commands and
-  completion, screens, page change, intro content, intro host with a fake engine, gate, route data
-  and its JSON data block, the client data store, the site router with its data endpoint, documents
-  and resource routes, precompressed static files, the server-only import guard) and the component
-  tests of the page outputs and the terminal (Vitest, happy-dom).
+  completion, screens and their address, page change, intro content, intro host with a fake engine,
+  gate, route data and its JSON data block, the client data store, history entry keys, the site
+  router with its data endpoint, documents (including pages that fail to render) and resource
+  endpoints (malformed parameters, cookies, `HEAD`, bodies abandoned by the client or failing), the
+  document renderer (render errors before and after the response starts, crawlers, the timeout,
+  clients that go away), the error handler of the web application, precompressed static files, the
+  server-only import guard) and the component tests of the page outputs and the terminal (Vitest,
+  happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -540,15 +560,15 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   100 kB of Brotli-compressed JavaScript. Modules loaded on demand (visual editing in the preview,
   the intro engine) are not counted. The CI `checks` job builds the website and runs it after the
   unit tests.
-- `pnpm --filter @jonathan-about/web lighthouse [base URL]` (`scripts/lighthouse.sh`) runs Lighthouse
-  CI (`@lhci/cli`) on an emulated phone with Lighthouse's default mobile throttling (simulated slow
-  4G: 150 ms round trip, 1.6 Mbit/s, CPU slowed down 4 times): every page of the sitemap with the
-  intro marked as seen (`lighthouse/content.json`), then the gate (`lighthouse/gate.json`). Each
-  page runs three times and the median run must reach a score of at least 95 in performance,
-  accessibility, best practices and SEO, a largest contentful paint under 2 s, a cumulative layout
-  shift under 0.05 and a total blocking time under 200 ms, the lab proxy for interaction to next
-  paint. On content pages the script transfer size must not exceed 100,000 bytes
-  (`resource-summary:script:size`); the gate is exempt, since it fetches the intro at idle. The user
-  agent is a phone's without the Lighthouse token, so the website serves the gate and streams as to
-  visitors. Reports stay in `.lighthouseci/`; nothing is uploaded.
+- `pnpm --filter @jonathan-about/web lighthouse [base URL]` (`scripts/lighthouse.sh`) runs
+  Lighthouse CI (`@lhci/cli`) on an emulated phone with Lighthouse's default mobile throttling
+  (simulated slow 4G: 150 ms round trip, 1.6 Mbit/s, CPU slowed down 4 times): every page of the
+  sitemap with the intro marked as seen (`lighthouse/content.json`), then the gate
+  (`lighthouse/gate.json`). Each page runs three times and the median run must reach a score of at
+  least 95 in performance, accessibility, best practices and SEO, a largest contentful paint under 2
+  s, a cumulative layout shift under 0.05 and a total blocking time under 200 ms, the lab proxy for
+  interaction to next paint. On content pages the script transfer size must not exceed 100,000 bytes
+  (`resource-summary:script:size`); `lighthouse/gate.json` has no such assertion. The user agent is
+  a phone's without the Lighthouse token, so the website serves the gate and streams as to visitors.
+  Reports stay in `.lighthouseci/`; nothing is uploaded.
 - Results are in [`measurements.md`](./measurements.md#website).

@@ -21,7 +21,7 @@ decides whether the website's own code fits.
 | Requirement                       | Why it matters here                                                                                                                |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | React 19.3.1 as a peer            | React comes from the workspace catalog, so that the website, the intro and the tests all run one React.                            |
-| Streamed SSR                      | The HTML shell must reach the browser before slow content does.                                                                    |
+| Streamed SSR                      | The document is written to the response as React renders it, once the data is loaded, so its status and headers are known.         |
 | Client navigation after hydration | Page changes must not reload the document (Web Audio, WebGL).                                                                      |
 | Node 26 in Docker                 | The image is a plain Node server behind the reverse proxy, built from the pinned `node:26.14.0-slim` image.                        |
 | Stable release                    | Pre-releases and 0.x versions are not allowed.                                                                                     |
@@ -85,7 +85,7 @@ to any of them.
 | ----------- | ----------------------------------: | -------------: | ------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | framework   |                        38.0–39.5 kB | 100.5–101.0 kB |       116.5 kB (measured) | route modules, loaders and actions, single fetch (`.data` requests), `<Meta>`, `<Links>`, `<Scripts>`, `<ScrollRestoration>`, error boundaries, typegen, resource routes, the Vite build |
 | data        |                        25.7–27.1 kB |        85.9 kB |              about 103 kB | loaders and actions on the server (`createStaticHandler`) and in the browser, hydration data, fetchers, `<ScrollRestoration>`, error elements                                            |
-| declarative |                        10.0–11.7 kB |        70.8 kB |        86.2 kB (measured) | matching (`matchRoutes`, `matchPath`), `<Routes>`, `<Link>`, location and navigation hooks, `StaticRouter` and `BrowserRouter`                                                           |
+| declarative |                        10.0–11.7 kB |        70.8 kB |        86.3 kB (measured) | matching (`matchRoutes`, `matchPath`), `<Routes>`, `<Link>`, location and navigation hooks, `StaticRouter` and `BrowserRouter`                                                           |
 
 The React Router share comes from source maps of the minimal builds. In all three modes the nonce
 reaches every script React Router or React emits: through `<ServerRouter nonce>` in framework mode,
@@ -100,11 +100,12 @@ React Router 8.5.3 in declarative mode, with the website's own streaming SSR ser
 8.4.1 and `@vitejs/plugin-react`.
 
 It is the only option that meets every requirement with room to spare: it renders with the catalog's
-React, streams, navigates on the client, runs on Node in the existing image, is a stable release,
-and leaves 29 kB of the budget on the empty application. Each page of the website loads 86.2 kB
-(Brotli; 99.4 kB gzip), against 116.5 kB in framework mode. The server is ordinary Express code, so
-the security headers, health endpoints, static files and graceful shutdown are written and tested
-like any Node service, and every script of a document carries the request's nonce.
+React and its streaming renderer, navigates on the client, runs on Node in the existing image, is a
+stable release, and leaves 29 kB of the budget on the empty application. Each page of the website
+loads 86.3 kB (Brotli; 99.5 kB gzip), against 116.5 kB in framework mode. The server is ordinary
+Express code, so the security headers, health endpoints, static files and graceful shutdown are
+written and tested like any Node service, and every script of a document carries the request's
+nonce.
 
 ## Consequences
 
@@ -114,22 +115,26 @@ The website implements what framework mode provided, in small modules of its own
   server and rendered with `<Routes>` on the client.
 - **Data loading.** Server-only loaders (`app/server/loaders.server.ts`) of the layout and of each
   page run before rendering, with the request's scope passed explicitly
-  (`app/server/scope.server.ts`), so the status and the headers are known when the stream starts.
-  Missing pages and unavailable content are typed results (404 with suggestions, 503), not thrown
-  responses (`app/server/route.server.ts`). The document embeds its data in a JSON data block;
-  client-side navigation reads the next location's data from `GET /_data/<path>?<search>` through a
-  small store read with React's `use()` (`app/lib/data-store.ts`).
+  (`app/server/scope.server.ts`), so the status and the headers are known when the response starts;
+  the document is then written in one pass as React renders it. Missing pages and unavailable
+  content are typed results (404 with suggestions, 503), not thrown responses
+  (`app/server/route.server.ts`). The document embeds its data in a JSON data block; client-side
+  navigation reads the next location's data from `GET /_data/<path>?<search>` through a small store
+  read with React's `use()` (`app/lib/data-store.ts`).
 - **Head.** The document renders the head of the current page directly: title, description, robots,
   canonical URL, Open Graph and X card tags, JSON-LD (`app/lib/head.ts`, `app/components/Meta.tsx`).
 - **SSR.** `renderToPipeableStream` with the nonce, the client entry from Vite's manifest as the
-  bootstrap module, `onShellReady` for browsers and `onAllReady` for crawlers, a stream timeout and
-  the abort on disconnect (`app/entry.server.tsx`).
+  bootstrap module, `onShellReady` for browsers and `onAllReady` for crawlers, a stream timeout, the
+  abort on disconnect, and a second render as the 500 page when the first one fails before the
+  response starts (`app/entry.server.tsx`).
 - **Scroll.** A hook keeps the scroll position of each history entry, restores it on back and
-  forward, and starts other locations at their hash target or the top (`app/lib/scroll.ts`).
+  forward, and starts other locations at their hash target or the top; the entry a document is
+  loaded in gets a key of its own first (`app/lib/scroll.ts`).
 - **Error boundary.** A class component shows the 500 output when a page fails to render and resets
   on the next location (`app/components/PageErrorBoundary.tsx`).
-- **Resource routes.** Express routes, through a small adapter from Express to the Web `Request` and
-  `Response` (`app/server/resources.server.ts`, `app/server/web-adapter.server.ts`).
+- **Resource routes.** A route table of their own, matched with `matchRoutes` like the pages, and a
+  small adapter from Express to the Web `Request` and `Response` (`app/server/site.server.ts`,
+  `app/server/resources.server.ts`, `app/server/web-adapter.server.ts`).
 - **Build.** `vite.config.ts` builds the client (with its manifest) and the server bundle
   `build/server/index.js`; a plugin fails the client build when it would bundle server-only code
   (`vite-plugins/server-only.ts`), and another precompresses the client files with Brotli and gzip
@@ -172,7 +177,8 @@ The website implements what framework mode provided, in small modules of its own
 - Vite: the Environment API (`builder.buildApp`, client and ssr environments), `build.manifest` and
   the backend integration guide, `ssr.noExternal`, middleware mode and `server.ws.server`;
   `@vitejs/plugin-react` (React Refresh preamble for backend integrations).
-- Express 5 (`res.sendFile`, `express.static`) and `compression` (responses that already have a
+- Express 5 (`res.sendFile`, `express.static`, path parameters decoded by its router, a malformed
+  one failing the request with status 400) and `compression` (responses that already have a
   `Content-Encoding` are not compressed again).
 - Next.js: "Content Security Policy" guide (nonces through `proxy.ts`, dynamic rendering,
   `connection()`) and the App Router React import map (`crates/next-core/src/next_import_map.rs`).
