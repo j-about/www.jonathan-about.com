@@ -332,21 +332,24 @@
 			"degree": "Professional qualification",
 			"field_of_study": "Data Engineering",
 			"start_month": "2024-10",
-			"end_month": "2024-11"
+			"end_month": "2024-11",
+			"sort": 1
 		},
 		{
 			"school": "Le Wagon",
 			"degree": "Professional qualification",
 			"field_of_study": "Data Science & AI",
 			"start_month": "2024-04",
-			"end_month": "2024-06"
+			"end_month": "2024-06",
+			"sort": 2
 		},
 		{
 			"school": "SUPDEWEB",
 			"degree": "Bachelor",
 			"field_of_study": "Web Development",
 			"start_month": "2013-10",
-			"end_month": "2016-06"
+			"end_month": "2016-06",
+			"sort": 3
 		}
 	],
 	"contact_links": [
@@ -407,7 +410,7 @@
 		{
 			"slug": "terms-of-use",
 			"title": "Terms of use",
-			"body": "### Purpose\n\nThis website is a personal and professional portfolio presenting the skills, projects, and experience of its owner.\n\n### Intellectual property\n\nThe source code of this website is published under the MIT License at [github.com/j-about/www.jonathan-about.com](https://github.com/j-about/www.jonathan-about.com). Unless otherwise stated, all other content (texts, images, ASCII art, personal information) is the property of the website owner, and its reproduction without prior written consent is prohibited.\n\n### Liability\n\nThe owner strives for accuracy but cannot guarantee the completeness or currentness of information. External links are provided for convenience; the owner is not responsible for third-party content.\n\n### Applicable law\n\nThese terms are governed by French law. Any dispute shall be subject to the exclusive jurisdiction of the courts of Paris, France.",
+			"body": "### Purpose\n\nThis website is a personal and professional portfolio presenting the skills, projects, and experience of its owner.\n\n### Intellectual property\n\nThe source code of this website is published under the MIT License at [https://github.com/j-about/www.jonathan-about.com](https://github.com/j-about/www.jonathan-about.com). Unless otherwise stated, all other content (texts, images, ASCII art, personal information) is the property of the website owner, and its reproduction without prior written consent is prohibited.\n\n### Liability\n\nThe owner strives for accuracy but cannot guarantee the completeness or currentness of information. External links are provided for convenience; the owner is not responsible for third-party content.\n\n### Applicable law\n\nThese terms are governed by French law. Any dispute shall be subject to the exclusive jurisdiction of the courts of Paris, France.",
 			"sort": 3
 		}
 	]

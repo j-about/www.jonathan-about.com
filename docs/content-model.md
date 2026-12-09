@@ -10,12 +10,16 @@ Conventions:
 
 - Database identifiers are in English and `snake_case`.
 - Every collection uses an auto-incremented integer primary key `id`, hidden in the Studio.
-- Every manually ordered collection has an integer `sort` field, hidden, which the Studio uses for
-  drag-and-drop ordering.
-- The Studio is in French. Collection and field names carry English and French `translations`;
-  help notes and validation messages are `$t:` keys (`ja_note_<collection>_<field>`,
-  `ja_validation_<collection>_<field>`) stored in English and French in `directus_translations`.
-  The administrator account gets the French interface at its first startup.
+- Every list (every collection that is not a singleton) has an integer `sort` field, hidden, which
+  the Studio uses for drag-and-drop ordering and the website for the order of the list.
+- The Studio is in French. Collection and field names carry English and French `translations`; a
+  list collection also names one item in the singular and several in the plural (`Projet`,
+  `Projets`), which the Studio uses in its headings and counts; help notes, validation messages and
+  the labels of the repeater add buttons are `$t:` keys (`ja_note_<collection>_<field>`,
+  `ja_validation_<collection>_<field>`, `ja_add_<collection>_<field>`) stored in English and French
+  in `directus_translations`. Notes are plain text: the Studio renders them as Markdown. The flow,
+  its operation, the policy and role descriptions and the project descriptor (`Contenu du site`) are
+  written in French. The administrator account gets the French interface at its first startup.
 - Lengths are maximum numbers of characters, chosen to fit the terminal layout at the smallest
   supported viewport (320 × 568 CSS px, 36 columns of terminal text). The command field's
   placeholder is set in a 16 px font on one line: its validation keeps it to 24 characters, which
@@ -124,10 +128,18 @@ replays the title and the boot messages from the unsaved form values.
 | Dive                           | `phase10_duration_ms`            | 1200                                       | Point of light, bloom, terminal fade-in.                                                         |
 | Dive                           | `phase10_terminal_fade_start_ms` | 500                                        | Offset at which the terminal starts fading in.                                                   |
 
-Each offset must lie within its phase, the phase 3 cues must be in the order of the table and the
-first lock must not follow the last one. The Studio validates each field on its own; these rules
-across fields are checked by `computeIntroTimeline`, which the `intro-preview` interface runs on
-the form values and the website runs on the stored values.
+The Studio refuses to save a field outside its range, with the field's validation message. The
+durations and offsets have validation rules. Directus field validation cannot reach the items of a
+list, so the `intro-validation` hook ([extensions](./extensions.md#intro-validation)) checks the two
+repeaters when the item is saved: at least one boot message, each within the bounds above, and cut
+offsets in increasing order; it refuses the save and names the field and the faulty item.
+
+Each offset must also lie within its phase, the phase 3 cues must be in the order of the table and
+the first lock must not follow the last one. These rules across fields are not checked on save:
+`computeIntroTimeline` checks them, and the `intro-preview` interface runs it on the form values,
+names the broken rule and disables Play. The website runs it on the stored values; when they break a
+rule, it logs `Intro settings unusable, the intro is skipped` and serves every page without the
+intro (the gate leads straight to the page) until the settings are corrected.
 
 Seeded boot messages (character interval measured on the reference, about 20 ms):
 
@@ -194,10 +206,17 @@ in the group form deletes the skill.
 | `field_of_study` | string(60) | yes      |                               |                 |
 | `start_month`    | string(7)  | yes      | `^[0-9]{4}-(0[1-9]\|1[0-2])$` | `YYYY-MM`       |
 | `end_month`      | string(7)  | no       | same pattern                  | Empty: ongoing. |
+| `sort`           | integer    |          |                               |                 |
 
-The website lists education entries most recent first (by `start_month`, then `end_month`), so this
-collection has no manual `sort` field; a shared Studio preset sorts the list by `start_month`,
-descending. Display template: `{{school}} — {{field_of_study}} ({{start_month}})`.
+The website lists education entries in the order of the Studio list, by `sort`, like the other
+lists; the seed orders them most recent first. An entry created without a `sort` value, as the
+Studio creates it, takes the place of its dates: the `education-order` hook puts it before the
+first entry of the list that it is more recent than (a later start month, or the same start month
+and a later end month, an ongoing entry ending last), or last when there is none, and renumbers the
+list from 1 ([extensions](./extensions.md#education-order)). Changing the months of an entry
+afterwards does not move it; dragging it does. A shared Studio preset shows the school, degree,
+field of study and months in columns, sorted by `sort` so that the rows can be dragged. Display
+template: `{{school}} — {{field_of_study}} ({{start_month}})`.
 
 ### `contact_links`
 
@@ -240,12 +259,20 @@ The `site-reader` user belongs to the `Site reader` role and authenticates with 
 of `SITE_READER_TOKEN`. See [`architecture.md`](./architecture.md#configuration-and-seed) for the
 service account and the Studio seat budget.
 
+Role and policy names are in English, because Environment Sync identifies roles and policies by
+name and Directus creates the `Administrator` role and policy under that name; their descriptions
+are in French.
+
 ## Flow
 
-`Invalidate website cache` runs after every create, update and delete in the content collections
-and after every file upload. Its single operation sends `POST {{$env.REVALIDATE_URL}}` with
-`Authorization: Bearer {{$env.REVALIDATE_TOKEN}}` and the event and collection as JSON; both
-variables are exposed to flows through `FLOWS_ENV_ALLOW_LIST`.
+The cache invalidation flow, `Invalider le cache du site` in the Studio, runs after every create,
+update and delete in the content collections, after every reordering of a list and after every file
+upload. A drag and drop in a Studio list is saved through `POST /utils/sort/<collection>`, which
+Directus emits as `items.sort`, not as an update; Directus does not limit that event to the
+collections the flow lists, so the flow runs on the reordering of any list. Its single operation,
+`Appeler le site`, sends `POST {{$env.REVALIDATE_URL}}` with the event and collection as JSON and
+the header `Authorization: Bearer {{$env.REVALIDATE_TOKEN}}`; both variables are exposed to flows
+through `FLOWS_ENV_ALLOW_LIST`.
 
 ## Seed mapping
 

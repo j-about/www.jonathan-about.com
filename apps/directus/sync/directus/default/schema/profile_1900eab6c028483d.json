@@ -122,7 +122,7 @@
         "interface": "list",
         "note": "$t:ja_note_profile_expertise",
         "options": {
-          "addLabel": "Add an area",
+          "addLabel": "$t:ja_add_profile_expertise",
           "fields": [
             {
               "field": "label",

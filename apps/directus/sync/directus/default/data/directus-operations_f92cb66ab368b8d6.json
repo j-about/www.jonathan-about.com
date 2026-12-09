@@ -6,7 +6,7 @@
       "flow": "4d0bc351-77e8-4bd9-9cb5-da3c70e270a0",
       "id": "f2209014-3ee5-4ae4-aaed-cd5ac9d72c6a",
       "key": "revalidate",
-      "name": "Call the website",
+      "name": "Appeler le site",
       "options": {
         "body": "{\"event\":\"{{$trigger.event}}\",\"collection\":\"{{$trigger.collection}}\"}",
         "headers": [

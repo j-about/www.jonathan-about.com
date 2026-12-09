@@ -114,3 +114,56 @@ export async function updateProfileField(
 	});
 	expect(response.status()).toBe(200);
 }
+
+/** One item of a list, as `readListOrder` reads it. */
+export interface ListItem {
+	readonly id: number;
+	readonly label: string;
+}
+
+/** Reads the items of a list in the order of the Studio list (by `sort`), with one text field each. */
+export async function readListOrder(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	collection: string,
+	labelField: string,
+): Promise<readonly ListItem[]> {
+	const response = await request.get(
+		`${stackEnvironment().directusUrl}/items/${collection}?fields=id,${labelField}&sort=sort,id&limit=-1`,
+		{ headers: authorization },
+	);
+	expect(response.status()).toBe(200);
+	const body: unknown = await response.json();
+	const rows =
+		typeof body === 'object' && body !== null && 'data' in body && Array.isArray(body.data)
+			? body.data
+			: [];
+	return rows.map((row: unknown) => {
+		const id = typeof row === 'object' && row !== null && 'id' in row ? row.id : undefined;
+		const label =
+			typeof row === 'object' && row !== null ? Reflect.get(row, labelField) : undefined;
+		if (typeof id !== 'number' || typeof label !== 'string') {
+			throw new Error(`${collection} answered an item without a numeric id or a ${labelField}`);
+		}
+		return { id, label };
+	});
+}
+
+/**
+ * Moves an item of a list to the place of another, as the Studio does when a
+ * row is dragged (`POST /utils/sort/<collection>`), which Directus emits as
+ * `items.sort`.
+ */
+export async function moveListItem(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	collection: string,
+	item: number,
+	to: number,
+): Promise<void> {
+	const response = await request.post(
+		`${stackEnvironment().directusUrl}/utils/sort/${collection}`,
+		{ headers: authorization, data: { item, to } },
+	);
+	expect(response.status()).toBe(200);
+}

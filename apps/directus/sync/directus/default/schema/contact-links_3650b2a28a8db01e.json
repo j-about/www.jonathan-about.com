@@ -26,13 +26,13 @@
         {
           "language": "en-US",
           "plural": "Contact links",
-          "singular": "Contact links",
+          "singular": "Contact link",
           "translation": "Contact links"
         },
         {
           "language": "fr-FR",
           "plural": "Liens de contact",
-          "singular": "Liens de contact",
+          "singular": "Lien de contact",
           "translation": "Liens de contact"
         }
       ],

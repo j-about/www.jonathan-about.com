@@ -29,9 +29,10 @@ function project(id: number, slug: string, overrides: Partial<Project> = {}): Pr
 	};
 }
 
-function education(id: number, start: string, end: string | null): Education {
+function education(id: number, sort: number | null, start: string, end: string | null): Education {
 	return {
 		id,
+		sort,
 		school: `School ${id}`,
 		degree: 'Degree',
 		field_of_study: 'Field',
@@ -83,17 +84,19 @@ describe('content validation', () => {
 		expect(links.map((link) => link.label)).toEqual(['Site', 'Phone']);
 	});
 
-	it('sorts education most recent first, an ongoing entry before a finished one', () => {
+	it('orders education as the Studio list does, by sort then ID, whatever the dates', () => {
 		const entries = toEducation(
 			[
-				education(1, '2015-09', '2017-06'),
-				education(2, '2024-10', null),
-				education(3, '2024-10', '2025-06'),
-				education(4, '2020-13', null),
+				education(1, 3, '2024-10', null),
+				education(2, null, '2025-01', null),
+				education(3, 1, '2015-09', '2017-06'),
+				education(4, 2, '2020-01', '2020-06'),
+				education(5, 2, '2019-01', '2019-06'),
+				education(6, 0, '2020-13', null),
 			],
 			recordingLogger(),
 		);
-		expect(entries.map((entry) => entry.id)).toEqual([2, 3, 1]);
+		expect(entries.map((entry) => entry.id)).toEqual([3, 4, 5, 1, 2]);
 	});
 
 	it('keeps the first legal section of each slug', () => {

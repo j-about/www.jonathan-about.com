@@ -169,6 +169,28 @@ function violations(
 /** Keys set by Directus itself or by the import rather than by the seed. */
 const GENERATED = new Set(['id', 'date_created', 'date_updated', 'user_created', 'user_updated']);
 
+/** Texts of `<privacyPolicy>` and `<termsOfUse>` in the content Jonathan supplied, by section. */
+const SUPPLIED_LEGAL_TEXTS: Readonly<Record<string, readonly string[]>> = {
+	'privacy-policy': [
+		'Jonathan About',
+		'This website does not collect or process personal data directly.',
+		'Google Tag Manager is used to load other third-party services for statistics, marketing, and/or other purposes. See Cookies below for details.',
+		'Cookie details are available in the consent banner (Details tab). You may withdraw consent at any time.',
+		'For questions regarding third-party data processing, refer to their respective privacy policies.',
+	],
+	'terms-of-use': [
+		'This website is a personal and professional portfolio presenting the skills, projects, and experience of its owner.',
+		'The source code of this website is published under the MIT License at https://github.com/j-about/www.jonathan-about.com. Unless otherwise stated, all other content (texts, images, ASCII art, personal information) is the property of the website owner, and its reproduction without prior written consent is prohibited.',
+		'The owner strives for accuracy but cannot guarantee the completeness or currentness of information. External links are provided for convenience; the owner is not responsible for third-party content.',
+		'These terms are governed by French law. Any dispute shall be subject to the exclusive jurisdiction of the courts of Paris, France.',
+	],
+};
+
+/** Markdown as a reader sees it: each inline link replaced by its text. */
+function visibleText(markdown: string): string {
+	return markdown.replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+}
+
 let snapshot: SchemaSnapshot;
 let content: SeedContent;
 
@@ -249,6 +271,30 @@ describe('content seed', () => {
 		expect(new Set(commands).size).toBe(commands.length);
 	});
 
+	it.each([
+		'pages',
+		'skill_groups',
+		'projects',
+		'education',
+		'contact_links',
+		'legal_sections',
+	] as const)(
+		'numbers the %s in the order of the seed, through the sort field of the list',
+		(collection) => {
+			const definition = snapshot.collections.find((entry) => entry.collection === collection);
+			expect(record(definition?.meta).sort_field).toBe('sort');
+			const items: readonly { readonly sort: number | null }[] = content[collection];
+			expect(items.map((item) => item.sort)).toEqual(items.map((_item, index) => index + 1));
+		},
+	);
+
+	it('lists the education entries most recent first, in the order of their sort field', () => {
+		const months = [...content.education]
+			.sort((left, right) => (left.sort ?? 0) - (right.sort ?? 0))
+			.map((entry) => entry.start_month);
+		expect(months).toEqual([...months].sort().reverse());
+	});
+
 	it('gives the projects and the legal sections unique slugs', () => {
 		for (const items of [content.projects, content.legal_sections]) {
 			const slugs = items.map((item) => item.slug);
@@ -261,6 +307,18 @@ describe('content seed', () => {
 			computeIntroTimeline(introTimingFromContent(content.intro_settings)),
 		).not.toThrow();
 	});
+
+	it.each(Object.entries(SUPPLIED_LEGAL_TEXTS))(
+		'keeps the texts of the %s section as supplied, word for word',
+		(slug, texts) => {
+			const section = content.legal_sections.find((item) => item.slug === slug);
+			expect(section).toBeDefined();
+			const visible = visibleText(section?.body ?? '');
+			for (const text of texts) {
+				expect(visible).toContain(text);
+			}
+		},
+	);
 
 	it('keeps the ASCII logo exactly as supplied', () => {
 		const [project] = content.projects;

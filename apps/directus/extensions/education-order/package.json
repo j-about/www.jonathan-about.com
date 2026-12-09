@@ -1,0 +1,25 @@
+{
+	"name": "@jonathan-about/directus-extension-education-order",
+	"version": "1.0.0",
+	"private": true,
+	"description": "Directus hook that places a new education entry in the list by its dates, most recent first.",
+	"icon": "sort",
+	"license": "MIT",
+	"type": "module",
+	"directus:extension": {
+		"type": "hook",
+		"path": "dist/index.js",
+		"source": "src/index.ts",
+		"host": "^12.7.0"
+	},
+	"scripts": {
+		"build": "directus-extension build",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@directus/extensions-sdk": "18.1.2",
+		"typescript": "catalog:",
+		"vitest": "5.1.2"
+	}
+}

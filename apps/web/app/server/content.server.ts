@@ -265,40 +265,28 @@ export function toProjects(projects: readonly Project[], logger: Logger): Projec
 	});
 }
 
-/** Most recent first: by start month, then by end month, an ongoing entry first. */
+/** In the order of the Studio list, like the other lists. */
 export function toEducation(entries: readonly Education[], logger: Logger): EducationContent[] {
-	return entries
-		.flatMap((entry) => {
-			const endMonth = optionalText(entry.end_month);
-			if (!MONTH.test(entry.start_month) || (endMonth !== null && !MONTH.test(endMonth))) {
-				logger.warn('Education entry with an invalid month ignored', {
-					collection: 'education',
-					id: entry.id,
-				});
-				return [];
-			}
-			return [
-				{
-					id: entry.id,
-					school: text(entry.school),
-					degree: text(entry.degree),
-					fieldOfStudy: text(entry.field_of_study),
-					startMonth: entry.start_month,
-					endMonth,
-				},
-			];
-		})
-		.sort((left, right) => {
-			if (left.startMonth !== right.startMonth) {
-				return left.startMonth < right.startMonth ? 1 : -1;
-			}
-			const leftEnd = left.endMonth ?? '9999-99';
-			const rightEnd = right.endMonth ?? '9999-99';
-			if (leftEnd !== rightEnd) {
-				return leftEnd < rightEnd ? 1 : -1;
-			}
-			return left.id - right.id;
-		});
+	return [...entries].sort(bySortThenId).flatMap((entry) => {
+		const endMonth = optionalText(entry.end_month);
+		if (!MONTH.test(entry.start_month) || (endMonth !== null && !MONTH.test(endMonth))) {
+			logger.warn('Education entry with an invalid month ignored', {
+				collection: 'education',
+				id: entry.id,
+			});
+			return [];
+		}
+		return [
+			{
+				id: entry.id,
+				school: text(entry.school),
+				degree: text(entry.degree),
+				fieldOfStudy: text(entry.field_of_study),
+				startMonth: entry.start_month,
+				endMonth,
+			},
+		];
+	});
 }
 
 export function toContactLinks(

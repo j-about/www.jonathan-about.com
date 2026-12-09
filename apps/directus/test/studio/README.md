@@ -1,8 +1,11 @@
 # Studio browser tests
 
-Playwright tests of the `ascii-art` and `intro-preview` extensions in the real Directus Studio, in
-Chromium. They sign in as the administrator, edit the seeded content, save through the Studio and
-check what the API stored, then put the seeded values back.
+Playwright tests of the `ascii-art`, `intro-preview`, `intro-validation` and `education-order`
+extensions in the real Directus Studio, in Chromium. They sign in as the administrator, edit the
+seeded content, save through the Studio and check what the API stored, then put the seeded values
+back; the `intro-validation` test checks that a refused save leaves the stored value unchanged, and
+the `education-order` test creates an entry, checks that it heads the list, then deletes it and
+puts the sort values back.
 
 Run them against a Compose stack started from an image built with the current extensions, with an
 empty database (the tests expect the seeded content):

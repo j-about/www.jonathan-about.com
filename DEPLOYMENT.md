@@ -68,11 +68,12 @@ volume and its backups.
 | Docker build stage  | empty (the final stage)          |
 | Autodeploy          | off: GitHub Actions deploys      |
 
-The image is `directus/directus:12.7.0` pinned by digest, with the Studio extensions built in a
+The image is `directus/directus:12.7.0` pinned by digest, with the Directus extensions built in a
 Node.js 26.14.0 stage, the startup runtime, the versioned configuration and the seed. Its build
-needs no secret and no build argument. At startup, Directus logs the two Studio extensions,
-`ascii-art` and `intro-preview` ([`docs/extensions.md`](./docs/extensions.md)), as loaded; with
-`EXTENSIONS_MUST_LOAD`, a container whose extensions fail to load does not start.
+needs no secret and no build argument. At startup, Directus logs the four extensions, the Studio
+interfaces `ascii-art` and `intro-preview` and the hooks `intro-validation` and `education-order`
+([`docs/extensions.md`](./docs/extensions.md)), as loaded; with `EXTENSIONS_MUST_LOAD`, a container
+whose extensions fail to load does not start.
 
 ### Environment
 
@@ -243,7 +244,7 @@ entered in Dokploy).
 | `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA`             | Lets one start apply destructive schema changes (see [Operations](#operations)).         | `false`                                         | no     |                                          | contract        |
 | `NODE_ENV`                                      | Production mode.                                                                         | `production`                                    | no     |                                          | image           |
 | `LOG_STYLE`                                     | One JSON object per log line.                                                            | `raw`                                           | no     |                                          | image           |
-| `EXTENSIONS_PATH`                               | Directory of the Studio extensions.                                                      | `/directus/extensions`                          | no     |                                          | image           |
+| `EXTENSIONS_PATH`                               | Directory of the Directus extensions.                                                    | `/directus/extensions`                          | no     |                                          | image           |
 | `EXTENSIONS_MUST_LOAD`                          | Refuses to start when an extension does not load.                                        | `true`                                          | no     |                                          | image           |
 | `EXTENSIONS_AUTO_RELOAD`                        | No extension reload at runtime.                                                          | `false`                                         | no     |                                          | image           |
 | `GRAPHQL_INTROSPECTION`                         | Hides the GraphQL schema.                                                                | `false`                                         | no     |                                          | image           |

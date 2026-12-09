@@ -26,13 +26,13 @@
         {
           "language": "en-US",
           "plural": "Legal sections",
-          "singular": "Legal sections",
+          "singular": "Legal section",
           "translation": "Legal sections"
         },
         {
           "language": "fr-FR",
           "plural": "Sections légales",
-          "singular": "Sections légales",
+          "singular": "Section légale",
           "translation": "Sections légales"
         }
       ],

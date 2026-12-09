@@ -24,8 +24,9 @@ export const SERVICE_ACCOUNT = {
 		id: '59ddd21e-dbd3-4cd7-b0dd-5e7a1f0ebf9f',
 		name: 'Configuration sync',
 		icon: 'sync',
+		/** Shown in the Studio, in French like the other Studio texts of the versioned configuration. */
 		description:
-			'Administrator access for the startup service account that applies the versioned configuration and the seed. The account is suspended outside startup.',
+			'Accès administrateur du compte de service qui applique la configuration versionnée et le contenu initial au démarrage. Le compte est suspendu en dehors du démarrage.',
 	},
 } as const;
 

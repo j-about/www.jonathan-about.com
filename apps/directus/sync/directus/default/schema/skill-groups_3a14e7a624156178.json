@@ -26,13 +26,13 @@
         {
           "language": "en-US",
           "plural": "Skill groups",
-          "singular": "Skill groups",
+          "singular": "Skill group",
           "translation": "Skill groups"
         },
         {
           "language": "fr-FR",
           "plural": "Groupes de compétences",
-          "singular": "Groupes de compétences",
+          "singular": "Groupe de compétences",
           "translation": "Groupes de compétences"
         }
       ],

@@ -26,13 +26,13 @@
         {
           "language": "en-US",
           "plural": "Skills",
-          "singular": "Skills",
+          "singular": "Skill",
           "translation": "Skills"
         },
         {
           "language": "fr-FR",
           "plural": "Compétences",
-          "singular": "Compétences",
+          "singular": "Compétence",
           "translation": "Compétences"
         }
       ],

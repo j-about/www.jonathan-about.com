@@ -21,7 +21,7 @@
             "end_month"
           ],
           "sort": [
-            "-start_month"
+            "sort"
           ]
         }
       },

@@ -3,7 +3,7 @@
   "primaryKey": "id",
   "records": [
     {
-      "description": "Role of the website’s read-only service account.",
+      "description": "Rôle du compte de service en lecture seule du site.",
       "icon": "menu_book",
       "id": "5ed7d025-221a-4e8f-bada-e8c25d311720",
       "name": "Site reader",

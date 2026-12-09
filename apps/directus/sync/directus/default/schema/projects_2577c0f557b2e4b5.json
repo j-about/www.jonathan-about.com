@@ -26,13 +26,13 @@
         {
           "language": "en-US",
           "plural": "Projects",
-          "singular": "Projects",
+          "singular": "Project",
           "translation": "Projects"
         },
         {
           "language": "fr-FR",
           "plural": "Projets",
-          "singular": "Projets",
+          "singular": "Projet",
           "translation": "Projets"
         }
       ],

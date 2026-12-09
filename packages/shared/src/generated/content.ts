@@ -18,10 +18,12 @@ export interface ContactLink {
 	url: string;
 }
 
-/** Shown on /education, most recent first. */
+/** Entries shown on /education, in the order of this list. A new entry takes the place of its dates, most recent first; drag the rows to change the order. */
 export interface Education {
 	/** ID */
 	id: number;
+	/** Order */
+	sort: number | null;
 	/** School */
 	school: string;
 	/** Degree */
@@ -163,7 +165,7 @@ export interface Project {
 	sort: number | null;
 	/** Title */
 	title: string;
-	/** Slug. Last part of the page URL: /projects/<slug>. */
+	/** Slug. Last part of the page URL, after /projects/ (for example suretbon for /projects/suretbon). */
 	slug: string;
 	/** Description. Markdown: paragraphs, headings, lists, links, emphasis and inline code. */
 	description: string;

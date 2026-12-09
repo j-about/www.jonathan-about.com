@@ -223,3 +223,103 @@ test('ascii-art speaks French in the French Studio', async ({ page }) => {
 	await page.getByTestId('ascii-art-editor').scrollIntoViewIfNeeded();
 	await screenshot(page, 'ascii-art-seeded-fr');
 });
+
+test('intro-validation refuses a boot message out of range, with the French message', async ({
+	page,
+}) => {
+	await signInWithLanguage(page, 'fr-FR');
+	const before = recordOf(
+		await apiData(page, '/items/intro_settings?fields=boot_messages'),
+		'The intro settings',
+	);
+	await openItem(page, '/admin/content/intro_settings');
+	await page.getByRole('button', { name: /Phases 4–5/ }).click();
+	const field = page.locator('[data-field="boot_messages"]');
+	await field.getByText('Trace program: running').click();
+	const drawer = page.locator('.v-drawer');
+	await drawer.locator('[data-field="char_interval_ms"] input').fill('5000');
+	await drawer.locator('[data-field="hold_ms"] input').fill('-50');
+	await drawer.getByRole('button', { name: 'Enregistrer' }).click();
+	await expect(drawer).toHaveCount(0);
+
+	const refused = page.waitForResponse(
+		(answer) =>
+			answer.request().method() === 'PATCH' && answer.url().includes('/items/intro_settings'),
+	);
+	await page.locator('header').getByRole('button', { name: 'Enregistrer' }).click();
+	expect((await refused).status()).toBe(400);
+	const notice = page.locator('.validation-errors');
+	await expect(notice).toContainText('Messages de démarrage');
+	await expect(notice).toContainText(
+		'Ajoutez au moins un message de démarrage. Chaque texte compte de 1 à 60 caractères',
+	);
+	await notice.scrollIntoViewIfNeeded();
+	await screenshot(page, 'intro-validation-refused-fr');
+
+	const after = recordOf(
+		await apiData(page, '/items/intro_settings?fields=boot_messages'),
+		'The intro settings',
+	);
+	expect(after).toEqual(before);
+});
+
+interface ListedEducation {
+	readonly id: number;
+	readonly sort: number | null;
+}
+
+/** The education entries in the order of the Studio list. */
+async function educationOrder(page: Page): Promise<ListedEducation[]> {
+	const items = await apiData(page, '/items/education?fields=id,sort&sort=sort,id&limit=-1');
+	return (Array.isArray(items) ? items : []).map((item: unknown) => {
+		const entry = recordOf(item, 'An education entry');
+		if (typeof entry.id !== 'number' || (entry.sort !== null && typeof entry.sort !== 'number')) {
+			throw new Error('An education entry has no numeric id or sort value.');
+		}
+		return { id: entry.id, sort: entry.sort };
+	});
+}
+
+test('education-order puts an entry created in the Studio at its dates', async ({ page }) => {
+	await signInWithLanguage(page, 'fr-FR');
+	const seeded = await educationOrder(page);
+	expect(seeded.length).toBeGreaterThan(0);
+
+	await openItem(page, '/admin/content/education/+');
+	const form = page.locator('.v-form').first();
+	await form.locator('[data-field="school"] input').fill('École de test');
+	await form.locator('[data-field="degree"] input').fill('Diplôme de test');
+	await form.locator('[data-field="field_of_study"] input').fill('Domaine de test');
+	await form.locator('[data-field="start_month"] input').fill('2099-09');
+	const created = page.waitForResponse(
+		(answer) =>
+			answer.request().method() === 'POST' && /\/items\/education(\?|$)/.test(answer.url()),
+	);
+	await page.locator('header').getByRole('button', { name: 'Enregistrer' }).click();
+	const answer = await created;
+	expect(answer.status()).toBe(200);
+	expect(answer.request().postDataJSON()).not.toHaveProperty('sort');
+	const id = recordOf(recordOf(await answer.json(), 'The answer').data, 'The new entry').id;
+	if (typeof id !== 'number') {
+		throw new Error('The new education entry has no numeric id.');
+	}
+
+	try {
+		expect(await educationOrder(page)).toEqual(
+			[id, ...seeded.map((entry) => entry.id)].map((entryId, index) => ({
+				id: entryId,
+				sort: index + 1,
+			})),
+		);
+		await page.goto('/admin/content/education');
+		await expect(page.locator('table tbody tr').first()).toContainText('École de test');
+		await screenshot(page, 'education-order-new-entry-fr');
+	} finally {
+		const deleted = await page.request.delete(`/items/education/${id}`);
+		expect(deleted.status()).toBe(204);
+		for (const entry of seeded) {
+			await apiPatch(page, `/items/education/${entry.id}`, { sort: entry.sort });
+		}
+	}
+	expect(await educationOrder(page)).toEqual(seeded);
+});

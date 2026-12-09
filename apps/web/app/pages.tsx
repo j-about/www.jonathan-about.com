@@ -7,7 +7,8 @@
  *   secondary tag;
  * - `/projects`: the list of projects, each linking to its page;
  * - `/projects/<slug>`: one project, opened with `cat <slug>`;
- * - `/education`: education entries, most recent first, with their dates;
+ * - `/education`: education entries in the order of the Studio list, with
+ *   their dates;
  * - `/contact`: the contact links; `https:` links are external;
  * - `/legal`: the legal sections, each with its own anchor
  *   (`/legal#<slug>`).

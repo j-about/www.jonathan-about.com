@@ -2,7 +2,7 @@
 	"name": "@jonathan-about/ops",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Operations tooling: domain redirects, the CI deployment to Dokploy, and tests of the local stack script, the deployment documentation and the pinned versions.",
+	"description": "Operations tooling: domain redirects, the CI deployment to Dokploy, and tests of the local stack script, the deployment documentation, the pinned versions and the Markdown tables of the documentation.",
 	"license": "MIT",
 	"type": "module",
 	"scripts": {

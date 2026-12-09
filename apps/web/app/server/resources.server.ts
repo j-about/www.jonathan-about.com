@@ -4,7 +4,7 @@
  * (`app/server/site.server.ts`).
  *
  * - `POST /api/revalidate`: cache invalidation webhook, called by the
- *   Directus flow "Invalidate website cache" on every content change. The
+ *   Directus cache invalidation flow on every content change. The
  *   request must carry `Authorization: Bearer <REVALIDATE_TOKEN>`; the token
  *   is compared in constant time. The optional JSON body (`{"event":
  *   "items.update", "collection": "projects"}`) is only logged. Every cached

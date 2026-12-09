@@ -67,34 +67,38 @@ becomes a `skills` row of that group, `name` from the text, `sort` in order.
 
 | Element         | Field                                                                                                                       |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `<title>`       | `title`; `seo_title` is `<title>                                                                                            | Jonathan About`. |
+| `<title>`       | `title`; `seo_title` is `<title> \| Jonathan About`.                                                                        |
 | `<description>` | `description`; also `seo_description`.                                                                                      |
 | `<website>`     | `website_url`.                                                                                                              |
 | `<github>`      | `github_url`.                                                                                                               |
 | `<asciiLogo>`   | `ascii_logo`, byte for byte, without the line break that follows the opening tag and the one that precedes the closing tag. |
 
-The slug, `suretbon`, is the project title in lower case. The logo has 18 lines of 33 to 35
-characters; its SHA-256 is recorded in the seed test.
+The slug, `suretbon`, is the project title in lower case without its diacritic (`SûrEtBon`
+becomes `suretbon`). The logo has 18 lines of 33 to 35 characters; its SHA-256 is recorded in the
+seed test.
 
 ## `<education>`
 
 Each `<entry>` becomes an `education` row. `<school>`, `<degree>` and `<fieldOfStudy>` map to
 `school`, `degree` and `field_of_study`. The `id` attribute, of the form `oct-2024-nov-2024`, gives
-`start_month` and `end_month` in `YYYY-MM` form (`2024-10` and `2024-11`).
+`start_month` and `end_month` in `YYYY-MM` form (`2024-10` and `2024-11`). `sort` follows the order
+of the entries, which is most recent first.
 
 ## `<legalNotice>`
 
 The legal notice becomes three `legal_sections`, in this order. Bodies are Markdown with `###`
 subheadings; e-mail addresses and phone numbers become `mailto:` and `tel:` links.
 
-| `slug`           | `title`        | Body                                                                                                                                                   |
-| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `legal-notice`   | Legal notice   | `Website owner` (name, address, email, phone, RCS, SIREN of `<websiteOwner>`) and `Hosting provider` (company, address, phone of `<hostingProvider>`). |
-| `privacy-policy` | Privacy policy | `Data controller`, `Personal data`, `Third-party services`, `Cookies` and `Your rights`, from the elements of `<privacyPolicy>`.                       |
-| `terms-of-use`   | Terms of use   | `Purpose`, `Intellectual property`, `Liability` and `Applicable law`, from the elements of `<termsOfUse>`; the repository URL is a link.               |
+| `slug`           | `title`        | Body                                                                                                                                                           |
+| ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `legal-notice`   | Legal notice   | `Website owner` (name, address, email, phone, RCS, SIREN of `<websiteOwner>`) and `Hosting provider` (company, address, phone of `<hostingProvider>`).         |
+| `privacy-policy` | Privacy policy | `Data controller`, `Personal data`, `Third-party services`, `Cookies` and `Your rights`, from the elements of `<privacyPolicy>`.                               |
+| `terms-of-use`   | Terms of use   | `Purpose`, `Intellectual property`, `Liability` and `Applicable law`, from the elements of `<termsOfUse>`; the repository URL is a link whose text is the URL. |
 
-The `<intellectualProperty>` clause is the version Jonathan supplied for the public MIT
-repository.
+The texts of `<privacyPolicy>` and `<termsOfUse>` are imported word for word; the
+`<intellectualProperty>` clause is the version Jonathan supplied for the public MIT repository. The
+seed test checks that the text a reader sees, each link replaced by its text, contains every one of
+them.
 
 ## Interface strings
 

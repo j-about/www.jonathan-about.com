@@ -14,21 +14,21 @@ place of the title.
 
 ## Repository
 
-| Path                | Content                                                                                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/web`          | The public website: React, routed by React Router in declarative mode and streamed from its own Node.js server, with its Dockerfile and browser tests. |
-| `apps/directus`     | The Directus image: Dockerfile, Studio extensions, versioned schema and configuration, content seed and startup runtime.                               |
-| `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.                                     |
-| `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                                                         |
-| `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                                                            |
-| `packages/intro`    | The intro engine: sequencer, Three.js, Canvas 2D and still renderers, development harness and browser tests.                                           |
-| `packages/studio`   | Code shared by the Studio extensions: Studio language, terminal face, reduced motion and build tooling.                                                |
-| `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract and the pins.                                   |
-| `tools/share-image` | The renderer of the seed's default share image.                                                                                                        |
-| `scripts/`          | The local stack command (`stack.sh`), the secret scan of the pre-commit hook and the Playwright image runner.                                          |
-| `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                                                          |
-| `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                                                          |
-| `docs/`             | Architecture, content model, seed mapping, Studio extensions, typography, sound, intro, accessibility, security, measurements, decisions and progress. |
+| Path                | Content                                                                                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`          | The public website: React, routed by React Router in declarative mode and streamed from its own Node.js server, with its Dockerfile and browser tests.   |
+| `apps/directus`     | The Directus image: Dockerfile, extensions, versioned schema and configuration, content seed and startup runtime.                                        |
+| `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.                                       |
+| `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                                                           |
+| `packages/sound`    | The synthesised sound engine of the intro and the terminal.                                                                                              |
+| `packages/intro`    | The intro engine: sequencer, Three.js, Canvas 2D and still renderers, development harness and browser tests.                                             |
+| `packages/studio`   | Code shared by the Studio extensions: Studio language, terminal face, reduced motion and build tooling.                                                  |
+| `tools/ops`         | Domain redirects, the CI deployment to Dokploy, and tests of the stack script, the deployment contract, the pins and the documentation tables.           |
+| `tools/share-image` | The renderer of the seed's default share image.                                                                                                          |
+| `scripts/`          | The local stack command (`stack.sh`), the secret scan of the pre-commit hook and the Playwright image runner.                                            |
+| `compose.yaml`      | The local stack: the production images and the same PostgreSQL major version.                                                                            |
+| `DEPLOYMENT.md`     | The deployment contract with every concrete value, the Dokploy settings and the manual steps.                                                            |
+| `docs/`             | Architecture, content model, seed mapping, Directus extensions, typography, sound, intro, accessibility, security, measurements, decisions and progress. |
 
 ## Prerequisites
 
@@ -41,7 +41,7 @@ place of the title.
 ## Local stack
 
 From a clean clone, one command generates the git-ignored `.env` with random local secrets, builds
-the images and starts PostgreSQL, Directus (configuration applied, Studio extensions loaded, seed
+the images and starts PostgreSQL, Directus (configuration applied, extensions loaded, seed
 imported) and the website, then waits until every service is healthy:
 
 ```bash
@@ -91,7 +91,7 @@ and Gitleaks on the staged changes.
 | `pnpm types:check`                                           | Fails when the generated content types differ from the versioned schema.                                           |
 | `pnpm --filter @jonathan-about/directus sync:pull`           | Exports the configuration of the local Directus into `apps/directus/sync`.                                         |
 | `pnpm --filter @jonathan-about/directus test:integration`    | Runs the Docker integration tests of the Directus image (build it first).                                          |
-| `pnpm --filter "./apps/directus/extensions/*" run build`     | Builds the Studio extensions; `typecheck` and `test` check them.                                                   |
+| `pnpm --filter "./apps/directus/extensions/*" run build`     | Builds the Directus extensions; `typecheck` and `test` check them.                                                 |
 | `pnpm --filter @jonathan-about/directus test:studio`         | Runs the Studio extensions in Chromium against a running stack ([details](./apps/directus/test/studio/README.md)). |
 | `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.                                  |
 | `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.                                     |
@@ -141,7 +141,7 @@ and the release flow.
 - [`docs/content-model.md`](./docs/content-model.md): collections, fields, access and flow.
 - [`docs/seed-mapping.md`](./docs/seed-mapping.md): how the previous content became the seed.
 - [`docs/extensions.md`](./docs/extensions.md): the `ascii-art` and `intro-preview` Studio
-  interfaces.
+  interfaces and the `intro-validation` and `education-order` hooks.
 - [`docs/typography.md`](./docs/typography.md) and [`docs/sound.md`](./docs/sound.md): fonts and
   sound.
 - [`docs/intro.md`](./docs/intro.md): the intro engine, its screenshots, flashes, frame times and

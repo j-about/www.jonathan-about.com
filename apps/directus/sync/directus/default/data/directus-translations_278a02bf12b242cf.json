@@ -6,7 +6,7 @@
       "id": "005fa72f-a72f-44c6-b8ea-b6c0c79e47a0",
       "key": "ja_validation_intro_settings_boot_messages",
       "language": "fr-FR",
-      "value": "Ajoutez au moins un message de démarrage."
+      "value": "Ajoutez au moins un message de démarrage. Chaque texte compte de 1 à 60 caractères ; chaque intervalle par caractère est un nombre entier de millisecondes entre 0 et 1000, et chaque maintien entre 0 et 60000."
     },
     {
       "id": "01593bea-be99-4418-a85a-2e3e3c6287f6",
@@ -163,6 +163,12 @@
       "key": "ja_note_collection_pages",
       "language": "en-US",
       "value": "Pages of the website: menu and search engine metadata."
+    },
+    {
+      "id": "1d219b22-2a38-4a1d-b66d-0d86728c8737",
+      "key": "ja_validation_intro_settings_phase6_cuts",
+      "language": "en-US",
+      "value": "Enter each offset as a whole number of milliseconds between 0 and 120000, in increasing order."
     },
     {
       "id": "1d40fade-c4a8-4f13-a32c-50fade9537f2",
@@ -408,7 +414,7 @@
       "id": "497d69e7-27e7-4a90-9cc2-a4667a1b985a",
       "key": "ja_validation_intro_settings_boot_messages",
       "language": "en-US",
-      "value": "Add at least one boot message."
+      "value": "Add at least one boot message. Each text has 1 to 60 characters; each interval per character is a whole number of milliseconds between 0 and 1000, and each hold between 0 and 60000."
     },
     {
       "id": "4a235a1a-36db-4112-863f-5fc8b7cc0641",
@@ -453,6 +459,12 @@
       "value": "Shown by search engines and social networks (160 characters max)."
     },
     {
+      "id": "55562437-db6d-4009-a71b-d06d2bc8bd5e",
+      "key": "ja_validation_intro_settings_phase6_cuts",
+      "language": "fr-FR",
+      "value": "Saisissez chaque décalage en nombre entier de millisecondes entre 0 et 120000, par ordre croissant."
+    },
+    {
       "id": "580f0571-8a8f-4337-9bf6-9b211ec94e3e",
       "key": "ja_note_site_settings_ui_help",
       "language": "fr-FR",
@@ -468,7 +480,7 @@
       "id": "5a329bef-ec47-40db-b40f-52cb673c8996",
       "key": "ja_note_projects_slug",
       "language": "en-US",
-      "value": "Last part of the page URL: /projects/<slug>."
+      "value": "Last part of the page URL, after /projects/ (for example suretbon for /projects/suretbon)."
     },
     {
       "id": "5b3d86f0-5394-4d03-9bb9-5052aa8d7f12",
@@ -687,6 +699,12 @@
       "value": "Use the container ID shown in Google Tag Manager: GTM- followed by capital letters and digits (for example GTM-ABC1234)."
     },
     {
+      "id": "817b86fa-b6c7-4063-bca7-a9ac4aedf76e",
+      "key": "ja_add_profile_expertise",
+      "language": "fr-FR",
+      "value": "Ajouter un domaine"
+    },
+    {
       "id": "81998307-9b00-48c9-a7f2-88aed4d7b359",
       "key": "ja_note_site_settings_csp_extra_origins",
       "language": "en-US",
@@ -709,6 +727,12 @@
       "key": "ja_note_intro_settings_phase6_first_lock_ms",
       "language": "en-US",
       "value": "Offset from the start of phase 6."
+    },
+    {
+      "id": "84d86ef4-2caa-4db1-a25b-a49425f147f7",
+      "key": "ja_add_profile_expertise",
+      "language": "en-US",
+      "value": "Add an area"
     },
     {
       "id": "862bc027-10bc-4bfc-861e-fc4558e11331",
@@ -1008,7 +1032,7 @@
       "id": "c3ce992d-b9de-494a-8acd-b6bccf53a208",
       "key": "ja_note_collection_education",
       "language": "en-US",
-      "value": "Shown on /education, most recent first."
+      "value": "Entries shown on /education, in the order of this list. A new entry takes the place of its dates, most recent first; drag the rows to change the order."
     },
     {
       "id": "c432204b-ed27-47df-ac8a-51b486fa3b2e",
@@ -1062,7 +1086,7 @@
       "id": "cbdaae12-5c2b-4f36-b415-94b232044593",
       "key": "ja_note_collection_education",
       "language": "fr-FR",
-      "value": "Affichée sur /education, de la plus récente à la plus ancienne."
+      "value": "Entrées affichées sur /education, dans l’ordre de cette liste. Une nouvelle entrée prend la place de ses dates, la plus récente en premier ; faites glisser les lignes pour changer l’ordre."
     },
     {
       "id": "cc23d835-fb28-4315-9650-1d74d705aea3",
@@ -1248,7 +1272,7 @@
       "id": "ebe730ca-b5a5-4b2a-8a68-7ac4f73da8a7",
       "key": "ja_note_projects_slug",
       "language": "fr-FR",
-      "value": "Dernière partie de l’URL de la page : /projects/<identifiant>."
+      "value": "Dernière partie de l’URL de la page, après /projects/ (par exemple suretbon pour /projects/suretbon)."
     },
     {
       "id": "ef2446ad-2304-4ca3-acda-d93054bf40aa",

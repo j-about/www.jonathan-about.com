@@ -5,11 +5,11 @@
     {
       "accountability": "all",
       "color": "#2CB54D",
-      "description": "Asks the website to purge its content cache whenever website content or a file changes.",
+      "description": "Demande au site de vider son cache de contenu à chaque modification d’un contenu ou d’un fichier.",
       "folder": null,
       "icon": "cached",
       "id": "4d0bc351-77e8-4bd9-9cb5-da3c70e270a0",
-      "name": "Invalidate website cache",
+      "name": "Invalider le cache du site",
       "operation": "f2209014-3ee5-4ae4-aaed-cd5ac9d72c6a",
       "options": {
         "collections": [
@@ -29,6 +29,7 @@
           "items.create",
           "items.update",
           "items.delete",
+          "items.sort",
           "files.upload"
         ],
         "type": "action"

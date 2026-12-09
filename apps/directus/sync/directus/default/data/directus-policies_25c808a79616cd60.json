@@ -15,7 +15,7 @@
     {
       "admin_access": true,
       "app_access": false,
-      "description": "Administrator access for the startup service account that applies the versioned configuration and the seed. The account is suspended outside startup.",
+      "description": "Accès administrateur du compte de service qui applique la configuration versionnée et le contenu initial au démarrage. Le compte est suspendu en dehors du démarrage.",
       "enforce_tfa": false,
       "icon": "sync",
       "id": "59ddd21e-dbd3-4cd7-b0dd-5e7a1f0ebf9f",
@@ -25,7 +25,7 @@
     {
       "admin_access": false,
       "app_access": false,
-      "description": "Read-only access to the website content, used by the website through a static token.",
+      "description": "Accès en lecture seule au contenu du site, utilisé par le site au moyen d’un jeton statique.",
       "enforce_tfa": false,
       "icon": "menu_book",
       "id": "7967e34d-4037-4bca-8cf5-ad6783ac2871",

@@ -14,22 +14,22 @@ volume mounted at `/directus/uploads`.
 
 ## Repository layout
 
-| Path                         | Content                                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------------------------- |
-| `apps/directus/Dockerfile`   | Directus image: Studio extensions, startup runtime, hardening settings, health check.     |
-| `apps/directus/extensions/`  | Studio extensions `ascii-art` and `intro-preview` ([extensions](extensions.md)).          |
-| `apps/directus/src/runtime/` | Startup runtime: lock, bootstrap, configuration, seed, service account.                   |
-| `apps/directus/src/tools/`   | `sync:pull` (export the configuration) and `types:generate` (content types).              |
-| `apps/directus/sync/`        | Versioned configuration in the Environment Sync format.                                   |
-| `apps/directus/seed/`        | Content seed and default share image.                                                     |
-| `apps/directus/test/`        | Tests: `unit`, Docker `integration`, and Studio browser tests in `studio`.                |
-| `apps/web/`                  | Website: React application, streaming SSR server on Express, Vite build, Dockerfile.      |
-| `apps/web/app/server/`       | Server-only modules: site router, loaders, Directus, cache, CSP, preview, media, SEO.     |
-| `apps/web/test/`             | Unit and component tests (Vitest); `apps/web/e2e/`: browser tests (Playwright).           |
-| `apps/web/scripts/`          | Bundle size per page and Lighthouse CI audits; `apps/web/lighthouse/`: their settings.    |
-| `packages/shared/`           | Generated content types and the intro timeline, shared by the website and the extensions. |
-| `packages/studio/`           | Shared by the Studio extensions: language, terminal face, Rollup plugins, `vue-tsc6`.     |
-| `compose.yaml`               | Local stack.                                                                              |
+| Path                         | Content                                                                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/directus/Dockerfile`   | Directus image: extensions, startup runtime, hardening settings, health check.                                                   |
+| `apps/directus/extensions/`  | Studio interfaces `ascii-art` and `intro-preview`, hooks `intro-validation` and `education-order` ([extensions](extensions.md)). |
+| `apps/directus/src/runtime/` | Startup runtime: lock, bootstrap, configuration, seed, service account.                                                          |
+| `apps/directus/src/tools/`   | `sync:pull` (export the configuration) and `types:generate` (content types).                                                     |
+| `apps/directus/sync/`        | Versioned configuration in the Environment Sync format.                                                                          |
+| `apps/directus/seed/`        | Content seed and default share image.                                                                                            |
+| `apps/directus/test/`        | Tests: `unit`, Docker `integration`, and Studio browser tests in `studio`.                                                       |
+| `apps/web/`                  | Website: React application, streaming SSR server on Express, Vite build, Dockerfile.                                             |
+| `apps/web/app/server/`       | Server-only modules: site router, loaders, Directus, cache, CSP, preview, media, SEO.                                            |
+| `apps/web/test/`             | Unit and component tests (Vitest); `apps/web/e2e/`: browser tests (Playwright).                                                  |
+| `apps/web/scripts/`          | Bundle size per page and Lighthouse CI audits; `apps/web/lighthouse/`: their settings.                                           |
+| `packages/shared/`           | Generated content types and the intro timeline, shared by the website and the extensions.                                        |
+| `packages/studio/`           | Shared by the Studio extensions: language, terminal face, Rollup plugins, `vue-tsc6`.                                            |
+| `compose.yaml`               | Local stack.                                                                                                                     |
 
 ## Directus image
 
@@ -183,7 +183,7 @@ document.
 | `/`                             | `whoami`: name, job title, expertise                                       |
 | `/skills`                       | skill groups, category first and Matrix alias as a secondary tag           |
 | `/projects`, `/projects/<slug>` | project list; project page with its ASCII logo, description and links      |
-| `/education`                    | education entries, most recent first                                       |
+| `/education`                    | education entries, in the order of the Studio list                         |
 | `/contact`                      | contact links                                                              |
 | `/legal`                        | legal notice, privacy policy and terms of use, each an anchored section    |
 | any other path                  | 404 "command not found" with the closest commands                          |
@@ -571,7 +571,7 @@ stale-while-revalidate semantics:
 
 ### Revalidation
 
-The Directus flow "Invalidate website cache" calls `POST /api/revalidate` on every content change,
+The Directus cache invalidation flow calls `POST /api/revalidate` on every content change,
 with `Authorization: Bearer <REVALIDATE_TOKEN>` and the body `{"event": …, "collection": …}`. The
 token is compared in constant time; the body is only logged. Every cache entry is marked invalid:
 the next request for it waits for a fresh load from Directus, and falls back to the invalid entry

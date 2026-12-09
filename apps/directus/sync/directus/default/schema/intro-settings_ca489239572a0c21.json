@@ -1469,7 +1469,7 @@
           }
         ],
         "validation": null,
-        "validation_message": null,
+        "validation_message": "$t:ja_validation_intro_settings_phase6_cuts",
         "width": "full"
       },
       "schema": {

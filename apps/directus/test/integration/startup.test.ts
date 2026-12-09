@@ -1,7 +1,9 @@
 /**
  * Startup of the Directus image against a real PostgreSQL database: first
- * boot and seed, restart without ADMIN_PASSWORD, concurrent startups and the
- * refusal of destructive schema changes.
+ * boot and seed, the place of a new education entry, the cache invalidation
+ * flow on a change and on a reordering, the refusal of intro settings that
+ * break their limits, restart without ADMIN_PASSWORD, concurrent startups and
+ * the refusal of destructive schema changes.
  *
  * Requires Docker and the image named by DIRECTUS_IMAGE (by default
  * `jonathan-about-directus:local`, built by `docker compose build`).
@@ -19,6 +21,9 @@ import { Stack } from './docker.ts';
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const STARTUP_TIMEOUT_MS = 240_000;
+
+/** Primary key of the cache invalidation flow in the versioned configuration. */
+const CACHE_FLOW_ID = '4d0bc351-77e8-4bd9-9cb5-da3c70e270a0';
 
 function messages(records: readonly Record<string, unknown>[]): unknown[] {
 	return records.map((record) => record.msg);
@@ -117,11 +122,86 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 			});
 			expect(update.status).toBe(200);
 			const flowRuns = `SELECT count(*) FROM directus_activity a JOIN directus_flows f ON f.id::text = a.item
-				WHERE a.collection = 'directus_flows' AND a.action = 'run' AND f.name = 'Invalidate website cache'`;
+				WHERE a.collection = 'directus_flows' AND a.action = 'run' AND f.id = '${CACHE_FLOW_ID}'`;
 			expect(
 				await eventually(async () => (await stack.sql(flowRuns))[0] !== '0', 10_000),
 				'the cache invalidation flow runs on the first content change after a first boot',
 			).toBe(true);
+
+			const seededEducation = await stack.sql('SELECT id FROM education ORDER BY sort, id');
+			const createEducation = async (months: {
+				start_month: string;
+				end_month: string | null;
+			}): Promise<string> => {
+				const response = await fetch(`${await stack.baseUrl(container)}/items/education`, {
+					method: 'POST',
+					headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+					body: JSON.stringify({
+						school: 'Integration school',
+						degree: 'Degree',
+						field_of_study: 'Field',
+						...months,
+					}),
+				});
+				expect(response.status).toBe(200);
+				return String(((await response.json()) as { data: { id: number } }).data.id);
+			};
+			const newest = await createEducation({ start_month: '2030-09', end_month: null });
+			const oldest = await createEducation({ start_month: '2001-09', end_month: '2002-06' });
+			expect(
+				await stack.sql('SELECT id, sort FROM education ORDER BY sort, id'),
+				'a new education entry takes the place of its dates, most recent first',
+			).toEqual([newest, ...seededEducation, oldest].map((id, index) => `${id}\t${index + 1}`));
+			for (const id of [newest, oldest]) {
+				const deleted = await fetch(`${await stack.baseUrl(container)}/items/education/${id}`, {
+					method: 'DELETE',
+					headers: { authorization: `Bearer ${token}` },
+				});
+				expect(deleted.status).toBe(204);
+			}
+
+			const [firstEducation, , lastEducation] = seededEducation;
+			const sortRuns = `SELECT count(*) FROM directus_revisions
+				WHERE collection = 'directus_flows' AND item = '${CACHE_FLOW_ID}'
+				AND data::jsonb #>> '{data,$trigger,event}' = 'items.sort'`;
+			expect(await stack.sql(sortRuns)).toEqual(['0']);
+			const sorted = await fetch(`${await stack.baseUrl(container)}/utils/sort/education`, {
+				method: 'POST',
+				headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+				body: JSON.stringify({ item: Number(lastEducation), to: Number(firstEducation) }),
+			});
+			expect(sorted.status).toBe(200);
+			expect(await stack.sql('SELECT id FROM education ORDER BY sort, id LIMIT 1')).toEqual([
+				lastEducation,
+			]);
+			expect(
+				await eventually(async () => (await stack.sql(sortRuns))[0] === '1', 10_000),
+				'the cache invalidation flow runs when a list is reordered by drag and drop',
+			).toBe(true);
+
+			const storedMessages = await stack.sql('SELECT boot_messages FROM intro_settings');
+			const refused = await fetch(`${await stack.baseUrl(container)}/items/intro_settings`, {
+				method: 'PATCH',
+				headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+				body: JSON.stringify({
+					boot_messages: [{ text: 'Trace program: running', char_interval_ms: 20, hold_ms: -5 }],
+				}),
+			});
+			expect(refused.status).toBe(400);
+			expect(await refused.json()).toMatchObject({
+				errors: [
+					{
+						extensions: {
+							code: 'FAILED_VALIDATION',
+							field: 'boot_messages',
+							path: [0, 'hold_ms'],
+							type: 'gte',
+							valid: 0,
+						},
+					},
+				],
+			});
+			expect(await stack.sql('SELECT boot_messages FROM intro_settings')).toEqual(storedMessages);
 
 			const settings = await stack.sql(
 				"SELECT preview_base_url, visual_editor_urls->0->>'url' FROM directus_settings",

@@ -1,5 +1,14 @@
 export { type IntroTimingContent, introTimingFromContent } from './from-content.ts';
 export {
+	BOOT_MESSAGE_LIMITS,
+	bootMessagesProblems,
+	type IntegerRange,
+	PHASE6_CUT_LIMITS,
+	phase6CutsProblems,
+	type RepeaterProblem,
+	type RepeaterRule,
+} from './repeater-rules.ts';
+export {
 	type BootMessage,
 	computeIntroTimeline,
 	countCharacters,

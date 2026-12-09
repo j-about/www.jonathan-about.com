@@ -1,7 +1,7 @@
-# Studio extensions
+# Directus extensions
 
-Two Directus Studio interfaces, built with `@directus/extensions-sdk` 18.1.2 for Directus 12.7.0,
-live in `apps/directus/extensions/`. Code they share is in `packages/studio`
+Two Studio interfaces and two API hooks, built with `@directus/extensions-sdk` 18.1.2 for Directus
+12.7.0, live in `apps/directus/extensions/`. Code the interfaces share is in `packages/studio`
 (`@jonathan-about/studio`). Both previews draw in the website's terminal face and colours
 (`TERMINAL_COLOURS` and `TERMINAL_FONT_SIZE_PX` from `@jonathan-about/shared/terminal`, the face
 from `@jonathan-about/fonts`), and both follow the Studio language: French when the Studio shows
@@ -12,7 +12,9 @@ French, English otherwise.
 | `ascii-art`     | `ascii-art`     | `projects.ascii_logo`          | `text`                       | 30.5 kB |
 | `intro-preview` | `intro-preview` | `intro_settings.intro_preview` | alias, no data, presentation | 48.7 kB |
 
-The fields are assigned in the versioned configuration (`apps/directus/sync/`).
+The fields are assigned in the versioned configuration (`apps/directus/sync/`). The hooks run on
+saves: `intro-validation` (2.6 kB bundle) checks the repeaters of `intro_settings`, and
+`education-order` (1.7 kB bundle) places a new education entry at its dates.
 
 ## ascii-art
 
@@ -63,6 +65,54 @@ each boot message with its typing and hold times.
 With `prefers-reduced-motion: reduce`, the preview shows the title and every boot message at once,
 without animation, and a notice says so. The preference is followed while the page is open.
 
+## intro-validation
+
+An API hook on the filter events `intro_settings.items.create` and `intro_settings.items.update`,
+which Directus emits before it stores an item. Directus field validation applies a filter to the
+submitted value and cannot reach the items of a JSON list, so the hook checks the two repeaters of
+the intro settings with the rules of `@jonathan-about/shared/intro` (`bootMessagesProblems` and
+`phase6CutsProblems`). The numbers are whole milliseconds.
+
+| Field           | Rule                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `boot_messages` | At least one message; `text` of 1 to 60 characters; `char_interval_ms` from 0 to 1000; `hold_ms` from 0 to 60000. |
+| `phase6_cuts`   | `offset_ms` from 0 to 120000, never before the previous cut.                                                      |
+
+A repeater the payload leaves out keeps its stored value and is not checked. For each repeater that
+breaks a rule, the hook throws a Directus `FAILED_VALIDATION` error (status 400) naming the field,
+the position of the first faulty value (`path`, for example `[1, "hold_ms"]`), the Directus
+validation type and the bound, and Directus refuses the whole save. The Studio lists the field with
+its validation message (`ja_validation_intro_settings_boot_messages` or
+`ja_validation_intro_settings_phase6_cuts`, in French in the French Studio) above the form and keeps
+the edits unsaved. The Studio inputs carry the same bounds (minimum, maximum, maximum length); a
+unit test of `apps/directus` checks that they match the rules. Rules across fields, such as a cut
+within phase 6, are left to `computeIntroTimeline` (see [content
+model](./content-model.md#intro_settings)).
+
+The bundle imports nothing: `defineHook` of the SDK only types the hook, and the error is built in
+the form Directus gives its own errors (name `DirectusError`, `code`, `status`, `extensions`).
+
+## education-order
+
+An API hook on the filter event `education.items.create`, which Directus emits inside the
+transaction of the save, before it stores the item. The website lists education entries in the
+order of the Studio list (`sort`), and Directus stores no `sort` value for an item created in the
+Studio, which would list a new entry last. When the payload has no `sort` value, the hook reads the
+list in its order (by `sort`, entries without one last, then by ID), puts the new entry before the
+first entry it is more recent than, or last when there is none, and renumbers the list from 1
+around it through the transaction's Knex connection, as Directus does when a row is dragged
+(`POST /utils/sort/<collection>`). An entry is more recent than another when it starts in a later
+month, or in the same month and ends later; an ongoing entry ends last, and an entry without a valid
+start month is more recent than none. In a list ordered most recent first, the new entry lands at
+its date.
+
+An entry created with a `sort` value, as the seed creates them, keeps it. Updates are not handled:
+changing the months of an entry does not move it, and dragging it moves it like any other row. If
+the save fails, for example on a field that breaks its validation, the transaction is rolled back
+with the new sort values.
+
+The bundle imports nothing: the type of the Knex connection comes from the types of the SDK.
+
 ## Shared code: `packages/studio`
 
 | Export                              | Content                                                                                |
@@ -77,7 +127,7 @@ without animation, and a notice says so. The preference is followed while the pa
 | `@jonathan-about/studio/rollup`     | Rollup plugins for `extension.config.js` (see below).                                  |
 | `vue-tsc6` (bin)                    | vue-tsc on TypeScript 6 (see below).                                                   |
 
-Extensions may only rely on the Studio for `@directus/extensions-sdk`, `vue` and `vue-i18n`. The
+Interfaces may only rely on the Studio for `@directus/extensions-sdk`, `vue` and `vue-i18n`. The
 `studioImportsPlugin` of `@jonathan-about/studio/rollup` fails the build when the bundle imports
 any other module, so that a workspace package left unresolved cannot reach the Studio as a bare
 import that breaks the extension at run time.
@@ -112,12 +162,13 @@ The repository compiles with TypeScript 7.0.2 (`tsc`), which has no programmatic
 one, so `.vue` files are checked with vue-tsc 3.4.1 running TypeScript 6:
 `@typescript/typescript6` 6.0.2, published by the TypeScript team, installs TypeScript 6.0.3 under
 the npm alias `@typescript/old`, and the `vue-tsc6` command of `packages/studio` hands its `tsc` to
-vue-tsc. Each extension has two configurations:
+vue-tsc. Each interface has two configurations:
 
 - `tsconfig.json`: the `.ts` sources and tests, checked by `tsc` 7.0.2;
 - `tsconfig.vue.json`: the `.vue` components, checked by `vue-tsc6`.
 
-`pnpm run typecheck` in an extension runs both.
+`pnpm run typecheck` in an interface runs both. The hooks have no `.vue` file and only
+`tsconfig.json`.
 
 ## Build and test
 
@@ -127,15 +178,18 @@ pnpm --filter "./apps/directus/extensions/*" --filter @jonathan-about/studio run
 pnpm --filter "./apps/directus/extensions/*" --filter @jonathan-about/studio run test
 ```
 
-The unit tests run in Vitest with happy-dom and `@vue/test-utils`. They mount the components with a
-vue-i18n instance in the locale under test, the component contracts of
+The unit tests of the interfaces run in Vitest with happy-dom and `@vue/test-utils`. They mount the
+components with a vue-i18n instance in the locale under test, the component contracts of
 `@jonathan-about/studio/components` and the doubles of `@jonathan-about/studio/testing`; the SDK's
-`useApi` is mocked.
+`useApi` is mocked. The unit tests of the hooks run in Node.js: they call the check or the placement
+with payloads and an in-memory list, and register each hook with a recording `filter`. The Docker
+integration test of `apps/directus` checks that the API refuses a boot message out of range and
+places new education entries at their dates.
 
 The Directus image builds the extensions in its build stage (`apps/directus/Dockerfile`): the
 install selects the extensions and their workspace dependencies with the
 `{./apps/directus/extensions/*}...` filter, and the image copies each extension's `package.json`
 and `dist/` to `/directus/extensions`. Directus logs the loaded extensions at startup.
 
-`apps/directus/test/studio/` holds Playwright tests that run both extensions in the real Studio, in
-Chromium, against a Compose stack; its README says how to run them.
+`apps/directus/test/studio/` holds Playwright tests that run the four extensions in the real
+Studio, in Chromium, against a Compose stack; its README says how to run them.
