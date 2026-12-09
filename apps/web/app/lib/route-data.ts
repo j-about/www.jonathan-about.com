@@ -114,6 +114,11 @@ export interface DocumentState {
 	readonly preview: boolean;
 	/** Origin of the Directus Studio that may frame the website in preview mode. */
 	readonly visualEditorOrigin: string | null;
+	/**
+	 * Paths of the intro engine's module scripts, which the gate preloads at
+	 * low priority once it is interactive; empty without the gate.
+	 */
+	readonly introModules: readonly string[];
 }
 
 export interface DocumentPayload {
@@ -183,12 +188,17 @@ export function isRouteData(value: unknown): value is RouteData {
 	);
 }
 
+function isStringList(value: unknown): value is readonly string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
 function isDocumentState(value: unknown): value is DocumentState {
 	return (
 		isRecord(value) &&
 		typeof value.showGate === 'boolean' &&
 		typeof value.preview === 'boolean' &&
-		(value.visualEditorOrigin === null || typeof value.visualEditorOrigin === 'string')
+		(value.visualEditorOrigin === null || typeof value.visualEditorOrigin === 'string') &&
+		isStringList(value.introModules)
 	);
 }
 

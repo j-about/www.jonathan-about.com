@@ -8,7 +8,7 @@
  * as long as the document.
  */
 
-import type { IntroContent } from '@jonathan-about/intro';
+import type { IntroContent, IntroPhaseId } from '@jonathan-about/intro';
 import {
 	createContext,
 	type ReactNode,
@@ -23,7 +23,7 @@ import {
 } from 'react';
 import { Gate } from '../components/Gate.tsx';
 import type { InterfaceLabels } from './content.ts';
-import { GATE_ATTRIBUTE, markIntroSeen, takeQueuedGateAction } from './gate.ts';
+import { GATE_ATTRIBUTE, markIntroSeen, REVEAL_ATTRIBUTE, takeQueuedGateAction } from './gate.ts';
 import { createIntroHost, type IntroHost, type IntroSession } from './intro-host.ts';
 import { INTRO_LOADER } from './intro-loader.ts';
 import { prefersReducedMotion, soundController } from './sound.ts';
@@ -46,6 +46,12 @@ export interface Experience {
 }
 
 const ExperienceContext = createContext<Experience | null>(null);
+
+/** Keys that activate the focused button. */
+const ACTIVATION_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
+
+/** Phase of the intro in which the terminal fades in under the intro's layer. */
+const TERMINAL_PHASE: IntroPhaseId = 10;
 
 /** Sound is on by default; the server cannot read the visitor's stored choice. */
 const SERVER_SOUND_ENABLED = true;
@@ -79,9 +85,17 @@ function focusContent(): void {
 	document.getElementById('content')?.focus({ preventScroll: true });
 }
 
+/** Shows the terminal under the intro's layer during its last phase. */
+function showTerminalUnderIntro(phase: IntroPhaseId): void {
+	if (phase === TERMINAL_PHASE) {
+		document.documentElement.setAttribute(REVEAL_ATTRIBUTE, '');
+	}
+}
+
 export function ExperienceProvider({
 	showGate,
 	intro,
+	introModules,
 	labels,
 	name,
 	children,
@@ -89,6 +103,8 @@ export function ExperienceProvider({
 	/** Whether the server rendered the gate (first visit of the browser session). */
 	readonly showGate: boolean;
 	readonly intro: IntroContent | null;
+	/** Paths of the engine's module scripts, preloaded at low priority while the gate shows. */
+	readonly introModules: readonly string[];
 	/** Labels of `site_settings`; `null` when content is unavailable (no gate then). */
 	readonly labels: InterfaceLabels | null;
 	/** Accessible name of the gate. */
@@ -104,19 +120,24 @@ export function ExperienceProvider({
 	);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const sessionRef = useRef<IntroSession | null>(null);
-	const introAvailable = INTRO_LOADER !== null && intro !== null;
+	const introAvailable = intro !== null;
 
 	const announce = useCallback((message: string): void => {
 		setAnnouncement('');
 		window.requestAnimationFrame(() => setAnnouncement(message));
 	}, []);
 
+	/** Set when the gate or the intro ends: focus moves to the page once the terminal is shown. */
+	const focusPendingRef = useRef(false);
+
 	const reveal = useCallback((): void => {
 		sessionRef.current = null;
-		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+		const root = document.documentElement;
+		root.removeAttribute(GATE_ATTRIBUTE);
+		root.removeAttribute(REVEAL_ATTRIBUTE);
 		soundController().engine.startHum();
+		focusPendingRef.current = true;
 		setOverlay('none');
-		window.requestAnimationFrame(focusContent);
 		announce(document.title);
 	}, [announce]);
 
@@ -135,6 +156,7 @@ export function ExperienceProvider({
 			reducedMotion: prefersReducedMotion(),
 			sound: soundController().engine,
 			showFps: showFps(),
+			onPhaseChange: showTerminalUnderIntro,
 			onEnd: reveal,
 		});
 	}, [intro, reveal]);
@@ -202,7 +224,9 @@ export function ExperienceProvider({
 			setOverlay('none');
 			return;
 		}
-		sharedIntroHost().prefetch();
+		if (introAvailable) {
+			sharedIntroHost().prefetch(introModules);
+		}
 		const queued = takeQueuedGateAction();
 		if (queued === 'connect') {
 			connect();
@@ -218,13 +242,31 @@ export function ExperienceProvider({
 		}
 	}, [overlay, startPendingIntro]);
 
+	// Once the gate or the intro is gone, the terminal is no longer hidden or
+	// inert, and focus moves to the page.
+	useLayoutEffect(() => {
+		if (overlay === 'none' && focusPendingRef.current) {
+			focusPendingRef.current = false;
+			focusContent();
+		}
+	}, [overlay]);
+
 	// Enter connects (unless a control has focus) and Escape skips, on the gate and during the intro.
+	// A key held down acts once: its repeats activate nothing, so the Enter that connected or
+	// replayed does not also press `Skip intro`, which takes focus when the intro starts.
 	useEffect(() => {
 		if (overlay === 'none') {
 			return;
 		}
 		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+			if (event.defaultPrevented) {
+				return;
+			}
+			if (event.repeat && ACTIVATION_KEYS.has(event.key)) {
+				event.preventDefault();
+				return;
+			}
+			if (event.altKey || event.ctrlKey || event.metaKey) {
 				return;
 			}
 			if (event.key === 'Escape') {

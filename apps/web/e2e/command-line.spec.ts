@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
+import { expectIntroPlaying, expectPageRevealed } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import {
 	commandInput,
@@ -168,9 +169,11 @@ test.describe('command line', () => {
 		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 	});
 
-	test('replay says so when no intro is available', async ({ page }) => {
+	test('replay plays the intro again', async ({ page }) => {
 		await runCommand(page, 'replay');
-		await expect(transcript(page)).toContainText('replay: the intro is not available');
+		await expectIntroPlaying(page);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
 	});
 
 	test('controls are large enough to touch', async ({ page }) => {

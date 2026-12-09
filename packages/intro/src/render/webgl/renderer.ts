@@ -410,6 +410,15 @@ export class WebGlFrameRenderer implements FrameRenderer {
 		this.#texture.dispose();
 		this.#renderer.renderLists.dispose();
 		this.#renderer.dispose();
+		/*
+		 * `dispose()` frees the resources but keeps the context until the canvas
+		 * is garbage collected, and browsers cap the live contexts of a page
+		 * (16 in Chromium, which then loses the oldest). Losing the context
+		 * here frees it at once, so that every play can create its own.
+		 */
+		if (!this.#renderer.getContext().isContextLost()) {
+			this.#renderer.forceContextLoss();
+		}
 	}
 }
 

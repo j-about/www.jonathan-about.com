@@ -15,6 +15,13 @@ import { join } from 'node:path';
 /** Manifest key of the client entry: its path from the application root. */
 export const CLIENT_ENTRY = 'app/entry.client.tsx';
 
+/**
+ * Manifest key of the intro engine, which the client entry imports on demand
+ * (`app/lib/intro-loader.ts`): the path of the package's entry from the
+ * application root.
+ */
+export const INTRO_ENTRY = '../../packages/intro/src/index.ts';
+
 /** Path of the manifest, relative to the client build directory. */
 export const MANIFEST_PATH = '.vite/manifest.json';
 
@@ -96,10 +103,16 @@ export function staticImportFiles(manifest: ClientManifest, entry: string): read
 	return files;
 }
 
-/** Scripts of the document: the bootstrap module and the module preloads of its imports. */
+/**
+ * Scripts of the document: the bootstrap module and the module preloads of
+ * its imports, and the modules of the intro engine, which the gate preloads
+ * at low priority once it is interactive (`app/lib/intro-host.ts`).
+ */
 export interface DocumentScripts {
 	readonly bootstrapModules: readonly string[];
 	readonly modulePreloads: readonly string[];
+	/** The engine's chunk and the chunks it imports; empty when the client entry does not import it. */
+	readonly introModules: readonly string[];
 }
 
 /** Scripts of the document for a production build served from `/`. */
@@ -108,5 +121,12 @@ export function documentScripts(manifest: ClientManifest): DocumentScripts {
 	if (entry === undefined) {
 		throw new ManifestError(`The manifest has no entry ${CLIENT_ENTRY}`);
 	}
-	return { bootstrapModules: [entry], modulePreloads: imports };
+	const importsIntro = manifest.get(CLIENT_ENTRY)?.dynamicImports.includes(INTRO_ENTRY) === true;
+	return {
+		bootstrapModules: [entry],
+		modulePreloads: imports,
+		introModules: importsIntro
+			? staticImportFiles(manifest, INTRO_ENTRY).map((file) => `/${file}`)
+			: [],
+	};
 }

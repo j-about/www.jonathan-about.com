@@ -3,7 +3,10 @@ import type { IntroSettings } from '@jonathan-about/shared/content';
 import { describe, expect, it, vi } from 'vitest';
 import { introSeen, takeQueuedGateAction } from '../app/lib/gate.ts';
 import {
+	afterNextFrame,
 	createIntroHost,
+	type FrameHost,
+	type FrameScheduler,
 	type IntroModule,
 	type IntroOutcome,
 	type IntroStartOptions,
@@ -145,6 +148,47 @@ function fakeEngine(): {
 	};
 }
 
+/** Frame scheduler driven by the test: `present()` runs the callbacks waiting for a frame. */
+function manualFrames(): {
+	readonly schedule: FrameScheduler;
+	present(): void;
+	readonly waiting: number;
+	readonly cancelled: number;
+} {
+	let callbacks: (() => void)[] = [];
+	let cancelled = 0;
+	return {
+		schedule(callback) {
+			callbacks.push(callback);
+			return () => {
+				if (callbacks.includes(callback)) {
+					cancelled += 1;
+					callbacks = callbacks.filter((waiting) => waiting !== callback);
+				}
+			};
+		},
+		present() {
+			const due = callbacks;
+			callbacks = [];
+			for (const callback of due) {
+				callback();
+			}
+		},
+		get waiting() {
+			return callbacks.length;
+		},
+		get cancelled() {
+			return cancelled;
+		},
+	};
+}
+
+/** Frame scheduler that presents a frame at once. */
+const immediateFrame: FrameScheduler = (callback) => {
+	callback();
+	return () => {};
+};
+
 function startOptions(onEnd: (outcome: IntroOutcome) => void): IntroStartOptions {
 	const content = toIntroContent(SETTINGS, LAYOUT.profile, recordingLogger());
 	return {
@@ -163,7 +207,7 @@ async function settle(): Promise<void> {
 
 describe('createIntroHost', () => {
 	it('ends at once without a loader', async () => {
-		const host = createIntroHost({ loader: null });
+		const host = createIntroHost({ loader: null, scheduleAfterFrame: immediateFrame });
 		const onEnd = vi.fn();
 		host.start(startOptions(onEnd));
 		expect(host.available).toBe(false);
@@ -171,22 +215,39 @@ describe('createIntroHost', () => {
 		expect(onEnd).toHaveBeenCalledExactlyOnceWith('unavailable');
 	});
 
+	it('ends at once without content, and loads nothing', async () => {
+		const loader = vi.fn(async () => fakeEngine().module);
+		const host = createIntroHost({ loader, scheduleAfterFrame: immediateFrame });
+		const onEnd = vi.fn();
+		host.start({ ...startOptions(onEnd), content: null });
+		await settle();
+		expect(onEnd).toHaveBeenCalledExactlyOnceWith('unavailable');
+		expect(loader).not.toHaveBeenCalled();
+	});
+
 	it('prefetches once at idle time and starts the engine with the content', async () => {
 		const engine = fakeEngine();
 		const loader = vi.fn(async () => engine.module);
 		const idle: (() => void)[] = [];
-		const host = createIntroHost({ loader, scheduleIdle: (callback) => idle.push(callback) });
+		const host = createIntroHost({
+			loader,
+			scheduleIdle: (callback) => idle.push(callback),
+			scheduleAfterFrame: immediateFrame,
+		});
 		host.prefetch();
 		host.prefetch();
 		expect(idle).toHaveLength(1);
 		expect(loader).not.toHaveBeenCalled();
 		idle[0]?.();
 		expect(loader).toHaveBeenCalledTimes(1);
+		host.prefetch();
+		expect(idle).toHaveLength(1);
 		const onEnd = vi.fn();
-		const session = host.start({ ...startOptions(onEnd), reducedMotion: true });
+		const onPhaseChange = vi.fn();
+		const session = host.start({ ...startOptions(onEnd), reducedMotion: true, onPhaseChange });
 		await settle();
 		expect(loader).toHaveBeenCalledTimes(1);
-		expect(engine.started[0]).toMatchObject({ reducedMotion: true, sound: null });
+		expect(engine.started[0]).toMatchObject({ reducedMotion: true, sound: null, onPhaseChange });
 		expect(engine.started[0]?.content.title).toBe('JANE DOE');
 		expect(session.renderer).toBe('canvas2d');
 		engine.started[0]?.onComplete();
@@ -194,9 +255,118 @@ describe('createIntroHost', () => {
 		expect(session.renderer).toBeNull();
 	});
 
+	it('does not prefetch without a loader, or once the engine is loading', () => {
+		const idle = vi.fn();
+		createIntroHost({ loader: null, scheduleIdle: idle }).prefetch();
+		expect(idle).not.toHaveBeenCalled();
+		const frames = manualFrames();
+		const host = createIntroHost({
+			loader: async () => fakeEngine().module,
+			scheduleIdle: idle,
+			scheduleAfterFrame: frames.schedule,
+		});
+		host.start(startOptions(vi.fn()));
+		host.prefetch();
+		expect(idle).not.toHaveBeenCalled();
+	});
+
+	it('loads again on the next prefetch after a failed one', async () => {
+		const loader = vi
+			.fn<() => Promise<IntroModule>>()
+			.mockRejectedValueOnce(new Error('offline'))
+			.mockResolvedValue(fakeEngine().module);
+		const idle: (() => void)[] = [];
+		const host = createIntroHost({ loader, scheduleIdle: (callback) => idle.push(callback) });
+		host.prefetch();
+		idle[0]?.();
+		await settle();
+		host.prefetch();
+		expect(idle).toHaveLength(2);
+		idle[1]?.();
+		expect(loader).toHaveBeenCalledTimes(2);
+	});
+
+	it('preloads the engine modules at low priority at idle time, then loads the engine', () => {
+		const calls: string[] = [];
+		const idle: (() => void)[] = [];
+		const host = createIntroHost({
+			loader: async () => {
+				calls.push('load');
+				return fakeEngine().module;
+			},
+			scheduleIdle: (callback) => idle.push(callback),
+			preloadModules: (paths) => calls.push(`preload ${paths.join(' ')}`),
+		});
+		host.prefetch(['/assets/intro.js', '/assets/three.js']);
+		expect(calls).toEqual([]);
+		idle[0]?.();
+		expect(calls).toEqual(['preload /assets/intro.js /assets/three.js', 'load']);
+	});
+
+	it('preloads nothing without module paths, or once the intro has started loading the engine', () => {
+		const preloadModules = vi.fn();
+		const idle: (() => void)[] = [];
+		const loader = vi.fn(async () => fakeEngine().module);
+		const host = createIntroHost({
+			loader,
+			scheduleIdle: (callback) => idle.push(callback),
+			scheduleAfterFrame: manualFrames().schedule,
+			preloadModules,
+		});
+		host.prefetch();
+		idle[0]?.();
+		expect(preloadModules).not.toHaveBeenCalled();
+		expect(loader).toHaveBeenCalledTimes(1);
+
+		const startedFirst = createIntroHost({
+			loader,
+			scheduleIdle: (callback) => idle.push(callback),
+			scheduleAfterFrame: manualFrames().schedule,
+			preloadModules,
+		});
+		startedFirst.prefetch(['/assets/intro.js']);
+		startedFirst.start(startOptions(vi.fn()));
+		idle[1]?.();
+		expect(preloadModules).not.toHaveBeenCalled();
+		expect(loader).toHaveBeenCalledTimes(2);
+	});
+
+	it('starts a loaded engine only after the next frame is presented', async () => {
+		const engine = fakeEngine();
+		const frames = manualFrames();
+		const host = createIntroHost({
+			loader: async () => engine.module,
+			scheduleAfterFrame: frames.schedule,
+		});
+		host.start(startOptions(vi.fn()));
+		await settle();
+		expect(frames.waiting).toBe(1);
+		expect(engine.started).toHaveLength(0);
+		frames.present();
+		await settle();
+		expect(engine.started).toHaveLength(1);
+	});
+
+	it('starts the engine when it arrives after the frame', async () => {
+		const engine = fakeEngine();
+		const { promise: loaded, resolve: arrive } = Promise.withResolvers<IntroModule>();
+		const frames = manualFrames();
+		const host = createIntroHost({ loader: () => loaded, scheduleAfterFrame: frames.schedule });
+		host.start(startOptions(vi.fn()));
+		frames.present();
+		await settle();
+		expect(engine.started).toHaveLength(0);
+		arrive(engine.module);
+		await settle();
+		expect(engine.started).toHaveLength(1);
+	});
+
 	it('reports a skip once, through the engine', async () => {
 		const engine = fakeEngine();
-		const host = createIntroHost({ loader: async () => engine.module });
+		const host = createIntroHost({
+			loader: async () => engine.module,
+			scheduleAfterFrame: immediateFrame,
+		});
 		const onEnd = vi.fn();
 		const session = host.start(startOptions(onEnd));
 		await settle();
@@ -208,7 +378,10 @@ describe('createIntroHost', () => {
 
 	it('ends on a skip before the engine has loaded, and never starts it', async () => {
 		const engine = fakeEngine();
-		const host = createIntroHost({ loader: async () => engine.module });
+		const host = createIntroHost({
+			loader: async () => engine.module,
+			scheduleAfterFrame: immediateFrame,
+		});
 		const onEnd = vi.fn();
 		host.start(startOptions(onEnd)).skip();
 		await settle();
@@ -216,19 +389,57 @@ describe('createIntroHost', () => {
 		expect(engine.started).toHaveLength(0);
 	});
 
-	it('ends when loading fails and loads again on the next start', async () => {
+	it('ends on a skip before the deferred start, cancels it and never starts the engine', async () => {
+		const engine = fakeEngine();
+		const frames = manualFrames();
+		const host = createIntroHost({
+			loader: async () => engine.module,
+			scheduleAfterFrame: frames.schedule,
+		});
+		const onEnd = vi.fn();
+		const session = host.start(startOptions(onEnd));
+		await settle();
+		session.skip();
+		expect(onEnd).toHaveBeenCalledExactlyOnceWith('skipped');
+		expect(frames.cancelled).toBe(1);
+		frames.present();
+		await settle();
+		expect(engine.started).toHaveLength(0);
+		expect(onEnd).toHaveBeenCalledTimes(1);
+	});
+
+	it('destroys before the deferred start without starting the engine or reporting an end', async () => {
+		const engine = fakeEngine();
+		const frames = manualFrames();
+		const host = createIntroHost({
+			loader: async () => engine.module,
+			scheduleAfterFrame: frames.schedule,
+		});
+		const onEnd = vi.fn();
+		host.start(startOptions(onEnd)).destroy();
+		expect(frames.cancelled).toBe(1);
+		frames.present();
+		await settle();
+		expect(engine.started).toHaveLength(0);
+		expect(onEnd).not.toHaveBeenCalled();
+	});
+
+	it('ends when loading fails, before the frame, and loads again on the next start', async () => {
 		const engine = fakeEngine();
 		const loader = vi
 			.fn<() => Promise<IntroModule>>()
 			.mockRejectedValueOnce(new Error('offline'))
 			.mockResolvedValue(engine.module);
-		const host = createIntroHost({ loader });
+		const frames = manualFrames();
+		const host = createIntroHost({ loader, scheduleAfterFrame: frames.schedule });
 		const first = vi.fn();
 		host.start(startOptions(first));
 		await settle();
 		expect(first).toHaveBeenCalledExactlyOnceWith('load-failed');
+		expect(frames.cancelled).toBe(1);
 		const second = vi.fn();
 		host.start(startOptions(second));
+		frames.present();
 		await settle();
 		expect(loader).toHaveBeenCalledTimes(2);
 		expect(engine.started).toHaveLength(1);
@@ -241,6 +452,7 @@ describe('createIntroHost', () => {
 					throw new Error('no renderer');
 				},
 			}),
+			scheduleAfterFrame: immediateFrame,
 		});
 		const onEnd = vi.fn();
 		host.start(startOptions(onEnd));
@@ -250,13 +462,110 @@ describe('createIntroHost', () => {
 
 	it('destroys the engine without reporting an end', async () => {
 		const engine = fakeEngine();
-		const host = createIntroHost({ loader: async () => engine.module });
+		const host = createIntroHost({
+			loader: async () => engine.module,
+			scheduleAfterFrame: immediateFrame,
+		});
 		const onEnd = vi.fn();
 		const session = host.start(startOptions(onEnd));
 		await settle();
 		session.destroy();
 		expect(engine.controllers[0]?.destroy).toHaveBeenCalledTimes(1);
 		expect(onEnd).not.toHaveBeenCalled();
+	});
+});
+
+/** Window of `afterNextFrame` driven by the test. */
+function fakeFrameHost(withScheduler: boolean): {
+	readonly host: FrameHost;
+	readonly frames: Map<number, FrameRequestCallback>;
+	readonly tasks: (() => void)[];
+	readonly priorities: (TaskPriority | undefined)[];
+} {
+	const frames = new Map<number, FrameRequestCallback>();
+	const tasks: (() => void)[] = [];
+	const priorities: (TaskPriority | undefined)[] = [];
+	let nextFrame = 1;
+	class FakeChannel {
+		readonly port1 = {
+			onmessage: null as (() => void) | null,
+			close: (): void => {},
+		};
+		readonly port2 = {
+			postMessage: (): void => {
+				tasks.push(() => this.port1.onmessage?.());
+			},
+		};
+	}
+	const scheduler: Pick<Scheduler, 'postTask'> = {
+		postTask<T>(callback: () => T, options?: SchedulerPostTaskOptions): Promise<T> {
+			priorities.push(options?.priority);
+			return new Promise<T>((resolve) => {
+				tasks.push(() => resolve(callback()));
+			});
+		},
+	};
+	const host: FrameHost = {
+		requestAnimationFrame(callback) {
+			const handle = nextFrame;
+			nextFrame += 1;
+			frames.set(handle, callback);
+			return handle;
+		},
+		cancelAnimationFrame(handle) {
+			frames.delete(handle);
+		},
+		MessageChannel: FakeChannel as unknown as typeof MessageChannel,
+		...(withScheduler ? { scheduler } : {}),
+	};
+	return { host, frames, tasks, priorities };
+}
+
+function runFrames(frames: Map<number, FrameRequestCallback>): void {
+	const due = [...frames.values()];
+	frames.clear();
+	for (const frame of due) {
+		frame(0);
+	}
+}
+
+describe('afterNextFrame', () => {
+	it('runs the callback in a user-visible task posted from the next frame', () => {
+		const { host, frames, tasks, priorities } = fakeFrameHost(true);
+		const callback = vi.fn();
+		afterNextFrame(host)(callback);
+		expect(tasks).toHaveLength(0);
+		runFrames(frames);
+		expect(callback).not.toHaveBeenCalled();
+		expect(priorities).toEqual(['user-visible']);
+		tasks.shift()?.();
+		expect(callback).toHaveBeenCalledTimes(1);
+	});
+
+	it('posts the task as a channel message without scheduler.postTask', () => {
+		const { host, frames, tasks } = fakeFrameHost(false);
+		const callback = vi.fn();
+		afterNextFrame(host)(callback);
+		runFrames(frames);
+		expect(callback).not.toHaveBeenCalled();
+		tasks.shift()?.();
+		expect(callback).toHaveBeenCalledTimes(1);
+	});
+
+	it('never runs a callback cancelled before the frame or before the task', () => {
+		const { host, frames, tasks } = fakeFrameHost(true);
+		const beforeFrame = vi.fn();
+		afterNextFrame(host)(beforeFrame)();
+		expect(frames.size).toBe(0);
+		const beforeTask = vi.fn();
+		const cancel = afterNextFrame(host)(beforeTask);
+		runFrames(frames);
+		cancel();
+		for (const task of tasks.splice(0)) {
+			task();
+		}
+		expect(beforeFrame).not.toHaveBeenCalled();
+		expect(beforeTask).not.toHaveBeenCalled();
 	});
 });
 

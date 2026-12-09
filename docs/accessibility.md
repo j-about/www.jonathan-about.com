@@ -26,8 +26,16 @@ tests check, and the manual checks with screen readers that the automated tests 
   or button (menu, status bar, suggestions), so typing is never required.
 - **Gate.** The gate is a region named after the site, its connect button has focus, and
   `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
-  last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`)
-  while the gate shows, so focus cannot reach it.
+  last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`) while
+  the gate shows, so focus cannot reach it. Connecting moves focus to `Skip intro`, which stays
+  focused, visible and above the intro until its end. The stage and what the intro draws in it are
+  `aria-hidden`, and its phases are not announced; the page is `inert` while the intro plays,
+  including the last phase, when it shows through the fading light. When the intro ends or is
+  skipped, focus moves to the main area and the page title is announced, once; a page opened
+  meanwhile (browser Back during a replay) is announced then, not before. A key held down acts once:
+  the repeats of a held Enter or Space activate nothing while the gate or the intro shows, so
+  holding Enter on connect or on `replay` plays the intro without pressing `Skip intro`, which has
+  focus by then.
 - **Motion and sound.** With `prefers-reduced-motion: reduce`, page changes show at once, the gate's
   cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven
   times (under five seconds). Nothing plays before the first click or key press; the hum then
@@ -42,15 +50,18 @@ tests check, and the manual checks with screen readers that the automated tests 
 
 ## Automated checks
 
-- **axe-core** (`@axe-core/playwright`, `e2e/accessibility.spec.ts`): WCAG 2.0, 2.1 and 2.2 A and
-  AA rules and axe's best practices on every page, the 404 page, a second screen, the command
-  transcript and the gate, in Chromium, Firefox and WebKit on desktop and phone; the 503 page at
-  1280x800 and 390x844 (`e2e/stack/directus-down.spec.ts`). No violation is allowed.
-- **Keyboard** (`e2e/terminal.spec.ts`, `e2e/gate.spec.ts`, `e2e/screens.spec.ts`,
-  `e2e/command-line.spec.ts`, `e2e/sound.spec.ts`): Tab order (skip link, output, menu, command line,
-  status bar), the skip link, the menu, the status bar buttons with Enter and Space, screens with
-  Page Up, Page Down and the arrows, focus showing another screen, the command line (Tab
-  completion, history), the sound toggle, and the gate (Tab, Enter, Escape, Space).
+- **axe-core** (`@axe-core/playwright`, `e2e/accessibility.spec.ts`): WCAG 2.0, 2.1 and 2.2 A and AA
+  rules and axe's best practices on every page, the 404 page, a second screen, the command
+  transcript, the gate and the playing intro, in Chromium, Firefox and WebKit on desktop and phone;
+  the 503 page at 1280x800 and 390x844 (`e2e/stack/directus-down.spec.ts`). No violation is allowed.
+- **Keyboard** (`e2e/terminal.spec.ts`, `e2e/gate.spec.ts`, `e2e/intro.spec.ts`,
+  `e2e/screens.spec.ts`, `e2e/command-line.spec.ts`, `e2e/sound.spec.ts`): Tab order (skip link,
+  output, menu, command line, status bar), the skip link, the menu, the status bar buttons with
+  Enter and Space, screens with Page Up, Page Down and the arrows, focus showing another screen, the
+  command line (Tab completion, history), the sound toggle, the gate (Tab, Enter, Escape, Space),
+  and the intro and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on
+  top; Escape at any moment; a held Enter that does not press `Skip intro`; focus on the main area
+  and the title announced once at the end, also after a page change under the intro).
 - **Layout**: every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 %
   zoom, and with WCAG text spacing, without clipped blocks.
 - **Lighthouse**: accessibility score 100 on every page and on the gate
@@ -73,10 +84,29 @@ Record the date, versions and any failure in the pull request.
 - [ ] Tab reaches `Skip intro`, then the sound toggle, announced as a toggle button, pressed.
 - [ ] Space on the sound toggle announces it not pressed; Enter on `Skip intro`, or Escape anywhere,
       removes the gate; the page title is announced and the reading position is at the main area.
-- [ ] Enter on connect plays the intro, with `Skip intro` still reachable, or removes the gate at
-      once when the website loads no intro engine; at the end the page title is announced.
+- [ ] Enter on connect plays the intro and moves focus to `Skip intro`, announced as a button;
+      nothing of the intro is read, and neither Tab nor the reader's browse mode reaches the page
+      until it ends.
+- [ ] Escape, or Enter on `Skip intro`, ends the intro at once; at its end (about 60 s, 3 s with
+      reduced motion) the page title is announced once and the reading position is at the main
+      area.
+- [ ] In a new browser session, holding Enter on connect for a second or more plays the intro; the
+      key's repeats do not end it.
 - [ ] Reloading the page or opening another page of the site in the same session shows no gate.
 - [ ] iOS: the gate's controls are reachable by swiping and activated by double tap.
+
+### Replay
+
+- [ ] `replay` in the status bar, and the `replay` command, play the intro over the current page,
+      with its sound; focus moves to `Skip intro`.
+- [ ] Escape or `Skip intro` ends it; the same page's title is announced and the reading position
+      is at the main area.
+- [ ] After a few pages opened from the menu, `replay` plays over the last one, and the hum goes on
+      after it.
+- [ ] Holding Enter on `replay` (status bar or command) plays the intro; the key's repeats do not
+      end it.
+- [ ] The browser's Back while the replayed intro plays announces nothing; when the intro ends, the
+      title of the page now shown is announced once.
 
 ### Page
 

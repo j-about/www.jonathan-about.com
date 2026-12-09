@@ -28,6 +28,13 @@ export const INTRO_SEEN_VALUE = 'seen';
 /** Attribute of `<html>` that shows the gate and hides the terminal. */
 export const GATE_ATTRIBUTE = 'data-gate';
 
+/**
+ * Attribute of `<html>` set during the last phase of the intro, with
+ * `data-gate`: the gate turns transparent and the terminal shows under the
+ * intro's layer, which fades out.
+ */
+export const REVEAL_ATTRIBUTE = 'data-intro-reveal';
+
 /** Attribute of the gate's buttons naming the action recorded before hydration. */
 export const GATE_ACTION_ATTRIBUTE = 'data-gate-action';
 

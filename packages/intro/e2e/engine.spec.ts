@@ -75,6 +75,8 @@ interface PreparationProbe {
 declare global {
 	interface Window {
 		preparationProbe: PreparationProbe;
+		/** WebGL context of a run, kept by a test after the run has ended. */
+		introContext?: WebGL2RenderingContext | null;
 	}
 }
 
@@ -209,6 +211,22 @@ test('skip completes at once, empties the container and keeps the hum', async ({
 	expect(await page.evaluate(() => window.introHarness.completed)).toBe(true);
 	expect(await page.locator('#intro').evaluate((element) => element.childElementCount)).toBe(0);
 	expect((await soundCalls(page)).map((call) => call.name)).toEqual(['startHum']);
+});
+
+test('the end of a WebGL run loses its context, so that later runs never reach the browser limit', async ({
+	page,
+}) => {
+	const intro = await startPausedIntro(page, 'renderer=webgl');
+	await intro.goTo(3000);
+	const lostBefore = await page.evaluate(() => {
+		const canvas = document.querySelector<HTMLCanvasElement>('#intro canvas');
+		const context = canvas?.getContext('webgl2') ?? null;
+		window.introContext = context;
+		return context?.isContextLost() ?? null;
+	});
+	expect(lostBefore).toBe(false);
+	await page.evaluate(() => window.introHarness.skip());
+	expect(await page.evaluate(() => window.introContext?.isContextLost() ?? null)).toBe(true);
 });
 
 test('draws nothing while the tab is hidden and resumes at wall time', async ({ page }) => {

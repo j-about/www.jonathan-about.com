@@ -97,6 +97,7 @@ function Document({ documentState, payloadText, modulePreloads }: DocumentProps)
 						<ExperienceProvider
 							showGate={showGate}
 							intro={layout?.intro ?? null}
+							introModules={documentState.introModules}
 							labels={layout?.chrome.labels ?? null}
 							name={layout?.siteName ?? ''}
 						>

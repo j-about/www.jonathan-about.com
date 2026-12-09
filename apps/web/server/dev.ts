@@ -12,10 +12,15 @@ import { createServer, isRunnableDevEnvironment } from 'vite';
 import type { SiteRouterFactory } from '../app/server/site.server.ts';
 import type { start } from './app.ts';
 
-/** Scripts of every document: Vite's client, then the application's entry. */
+/**
+ * Scripts of every document: Vite's client, then the application's entry.
+ * Modules are served one by one, so there are no chunks of the intro to
+ * preload.
+ */
 const DEVELOPMENT_SCRIPTS = {
 	bootstrapModules: ['/@vite/client', '/app/entry.client.tsx'],
 	modulePreloads: [],
+	introModules: [],
 } as const;
 
 interface ServerModule {

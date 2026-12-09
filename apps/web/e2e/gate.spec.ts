@@ -1,28 +1,20 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, INTRO_SEEN_COOKIE, test } from './support/fixtures.ts';
+import {
+	connectButton,
+	expectIntroPlaying,
+	expectPageRevealed,
+	gate,
+	gateSoundToggle,
+	skipButton,
+} from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { stackEnvironment } from './support/stack.ts';
-import { announcer, PROMPT, pagePrompt, statusBar, waitForTerminal } from './support/terminal.ts';
+import { PROMPT, pagePrompt, statusBar, waitForTerminal } from './support/terminal.ts';
 
 const { webUrl: baseURL } = stackEnvironment();
 
 test.use({ introSeen: false });
-
-function gate(page: Page): Locator {
-	return page.getByRole('region', { name: SEED.siteName });
-}
-
-function connectButton(page: Page): Locator {
-	return gate(page).getByRole('button', { name: SEED.labels.gateConnect });
-}
-
-function skipButton(page: Page): Locator {
-	return gate(page).getByRole('button', { name: SEED.labels.skipIntro });
-}
-
-function gateSoundToggle(page: Page): Locator {
-	return gate(page).getByRole('button', { name: SEED.labels.sound });
-}
 
 /** Expects the gate to be gone, the terminal shown and the intro marked as seen. */
 async function expectTerminalShown(page: Page): Promise<void> {
@@ -63,13 +55,14 @@ test.describe('gate', () => {
 		await expectTerminalShown(page);
 	});
 
-	test('Enter connects; without an intro engine the page shows at once', async ({ page }) => {
+	test('Enter connects and plays the intro, which Escape ends', async ({ page }) => {
 		await page.goto('/');
 		await waitForTerminal(page);
 		await page.keyboard.press('Enter');
+		await expectIntroPlaying(page);
+		await page.keyboard.press('Escape');
 		await expectTerminalShown(page);
-		await expect(page.getByRole('main')).toBeFocused();
-		await expect(announcer(page)).toHaveText(await page.title());
+		await expectPageRevealed(page);
 	});
 
 	test('Escape skips the gate', async ({ page }) => {

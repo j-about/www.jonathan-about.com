@@ -12,6 +12,10 @@
  * with the block that follows it. In the browser the frame splits the output
  * into screen-sized parts along these blocks (`app/lib/use-screens.ts`) and
  * plays the page change animation (`app/lib/typing.ts`).
+ *
+ * While the intro plays over it, the frame is inert: nothing in it can be
+ * focused or read until the intro ends, including during the intro's last
+ * phase, when the frame shows through the fading intro.
  */
 
 import {
@@ -259,17 +263,19 @@ export function TerminalFrame({
 		}
 	}, [location.key]);
 
-	// Focus and announcement of a new page, once the previous page is gone.
+	// Focus and announcement of a new page, once the previous page is gone. While the
+	// gate or the intro covers the page, neither happens: when it ends, focus moves
+	// to the page and its title is announced then (`app/lib/experience.tsx`).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new page only.
 	useEffect(() => {
 		const previousPath = announcedPathRef.current;
 		announcedPathRef.current = shownPath;
-		if (previousPath === null) {
+		if (previousPath === null || overlay !== 'none') {
 			return;
 		}
 		const main = document.getElementById('content');
 		const typing = document.activeElement?.closest('[data-command-input]') != null;
-		if (overlay === 'none' && !typing && main !== null && !main.contains(document.activeElement)) {
+		if (!typing && main !== null && !main.contains(document.activeElement)) {
 			main.focus({ preventScroll: true });
 		}
 		announce?.(document.title);
@@ -405,7 +411,7 @@ export function TerminalFrame({
 
 	return (
 		<TerminalSessionContext value={session}>
-			<div className="terminal" ref={terminalRef}>
+			<div className="terminal" ref={terminalRef} inert={overlay === 'intro'}>
 				<a className="skip-link" href="#content">
 					{chrome === null || chrome.labels.skipLink === ''
 						? FALLBACK_SKIP_LINK
