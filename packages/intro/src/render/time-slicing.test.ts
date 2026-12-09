@@ -152,12 +152,33 @@ describe('runInSlices', () => {
 });
 
 describe('eventLoopYield', () => {
-	it('uses scheduler.yield when the browser has it', async () => {
-		const scheduler = { yield: vi.fn(async (): Promise<void> => {}) };
-		const yieldToEventLoop = eventLoopYield({ scheduler, MessageChannel });
+	it('posts a user-visible task with scheduler.postTask when the browser has it', async () => {
+		const ran: string[] = [];
+		const scheduler = {
+			postTask: vi.fn(
+				<T>(callback: () => T, _options?: SchedulerPostTaskOptions): Promise<T> =>
+					new Promise<T>((resolve) => {
+						setTimeout(() => {
+							ran.push('task');
+							resolve(callback());
+						}, 0);
+					}),
+			),
+		};
+		const channels = vi.fn();
+		class UnusedChannel extends MessageChannel {
+			constructor() {
+				super();
+				channels();
+			}
+		}
+		const yieldToEventLoop = eventLoopYield({ scheduler, MessageChannel: UnusedChannel });
 		await yieldToEventLoop();
-		expect(scheduler.yield).toHaveBeenCalledTimes(1);
-		expect(scheduler.yield.mock.contexts[0]).toBe(scheduler);
+		expect(ran).toEqual(['task']);
+		expect(scheduler.postTask).toHaveBeenCalledTimes(1);
+		expect(scheduler.postTask.mock.contexts[0]).toBe(scheduler);
+		expect(scheduler.postTask.mock.calls[0]?.[1]).toEqual({ priority: 'user-visible' });
+		expect(channels).not.toHaveBeenCalled();
 	});
 
 	it('posts a message on a channel otherwise, resolving after the pending microtasks', async () => {

@@ -1,7 +1,9 @@
 /**
  * Long computations split into steps and run in slices of a few
- * milliseconds, yielding to the event loop between slices so that input,
- * animation frames and rendering are handled in between.
+ * milliseconds, yielding to the event loop between slices: each slice after
+ * the first runs in a later task of normal priority, so that the input,
+ * animation frames and rendering that fall due meanwhile are handled in
+ * between.
  *
  * A computation is an iterator, usually a generator: each `next()` runs one
  * step and the last one returns the result. `runToEnd` runs every step at
@@ -20,21 +22,28 @@ export const SLICE_BUDGET_MS = 8;
 
 /** What yielding to the event loop needs from the window. */
 export interface YieldHost {
-	readonly scheduler?: Pick<Scheduler, 'yield'>;
+	readonly scheduler?: Pick<Scheduler, 'postTask'>;
 	readonly MessageChannel: typeof MessageChannel;
 }
 
+/** Options of the tasks posted by `eventLoopYield`. */
+const CONTINUATION_TASK: SchedulerPostTaskOptions = { priority: 'user-visible' };
+
+function nothing(): void {}
+
 /**
- * Returns a function whose promise resolves in a later task of `host`:
- * `scheduler.yield()` where the browser has it, otherwise a message posted
- * on a new `MessageChannel`, which is queued as a task at once, without the
- * minimum delay of nested timeouts. The channel is closed when its message
- * arrives.
+ * Returns a function whose promise resolves in a later task of `host`, of
+ * the normal priority of ordinary tasks, so that the input, animation
+ * frames and rendering that are due run before it: a task posted with
+ * `scheduler.postTask` at the `user-visible` priority where the browser has
+ * it, otherwise a message posted on a new `MessageChannel`, which is queued
+ * as a task at once, without the minimum delay of nested timeouts. The
+ * channel is closed when its message arrives.
  */
 export function eventLoopYield(host: YieldHost): () => Promise<void> {
 	const scheduler = host.scheduler;
-	if (scheduler !== undefined && typeof scheduler.yield === 'function') {
-		return () => scheduler.yield();
+	if (scheduler !== undefined && typeof scheduler.postTask === 'function') {
+		return () => scheduler.postTask(nothing, CONTINUATION_TASK);
 	}
 	const Channel = host.MessageChannel;
 	return () =>
