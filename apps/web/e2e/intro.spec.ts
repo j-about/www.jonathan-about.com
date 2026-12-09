@@ -14,7 +14,7 @@ import {
 	skipButton,
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
-import { runCommand, statusBar, waitForTerminal } from './support/terminal.ts';
+import { PROMPT, pagePrompt, runCommand, statusBar, waitForTerminal } from './support/terminal.ts';
 
 declare global {
 	interface Window {
@@ -279,9 +279,10 @@ test.describe('replay', () => {
 		});
 		await page.getByRole('navigation').getByRole('link', { name: 'skills', exact: true }).click();
 		await expect(page).toHaveURL('/skills');
-		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(pagePrompt(page)).toHaveText(`${PROMPT} cd skills`);
 		await page.getByRole('navigation').getByRole('link', { name: 'projects', exact: true }).click();
 		await expect(page).toHaveURL('/projects');
+		await expect(pagePrompt(page)).toHaveText(`${PROMPT} cd projects`);
 		const heading = await page.getByRole('heading', { level: 1 }).textContent();
 		await expect.poll(() => audioStates(page)).toEqual(['running']);
 
@@ -290,6 +291,7 @@ test.describe('replay', () => {
 		await skipButton(page).click();
 		await expectPageRevealed(page);
 		await expect(page).toHaveURL('/projects');
+		await expect(pagePrompt(page)).toHaveText(`${PROMPT} cd projects`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading ?? '');
 		expect(documents, 'no document request').toEqual([]);
 		expect(await audioStates(page), 'the same audio context').toEqual(['running']);
