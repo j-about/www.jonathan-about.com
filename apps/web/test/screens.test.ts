@@ -7,6 +7,7 @@ import {
 	parsePageParameter,
 	planScreens,
 	type Screen,
+	screenAnnouncement,
 	screenOf,
 	withPageParameter,
 } from '../app/lib/screens.ts';
@@ -148,6 +149,14 @@ describe('groupExtent', () => {
 		expect(groupExtent(blocks, 2)).toEqual({ group: { start: 1, end: 3 }, height: 262 });
 		expect(groupExtent(blocks, 0)).toEqual({ group: { start: 0, end: 1 }, height: 24 });
 		expect(groupExtent(blocks, 4)).toBeNull();
+	});
+});
+
+describe('screenAnnouncement', () => {
+	it('fills in the position and the count of the template from site settings', () => {
+		expect(screenAnnouncement('Screen {position} of {count}', 2, 5)).toBe('Screen 2 of 5');
+		expect(screenAnnouncement('{position}/{count} ({position})', 3, 4)).toBe('3/4 (3)');
+		expect(screenAnnouncement('Next screen', 1, 2)).toBe('Next screen');
 	});
 });
 

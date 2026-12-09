@@ -21,13 +21,25 @@ export interface InterfaceLabels {
 	readonly gateConnect: string;
 	readonly skipIntro: string;
 	readonly skipLink: string;
+	/** Announcement of a screen change, with `{position}` and `{count}` to fill in. */
+	readonly screenAnnouncement: string;
 	readonly previous: string;
 	readonly next: string;
 	readonly sound: string;
+	/** State shown after the sound toggle's label, and printed by `sound`, while sound is on. */
+	readonly soundOn: string;
+	/** The same while sound is off. */
+	readonly soundOff: string;
 	readonly replay: string;
+	/** Printed by `replay` when there is no intro to play. */
+	readonly replayUnavailable: string;
 	readonly legal: string;
 	readonly cookieSettings: string;
+	/** Shown in place of the end month of an ongoing education entry. */
+	readonly ongoing: string;
 	readonly commandPlaceholder: string;
+	/** Label of the button beside the command line that runs `help`. */
+	readonly help: string;
 	readonly notFound: string;
 	readonly suggestions: string;
 }

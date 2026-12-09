@@ -5,10 +5,12 @@ import { SEED_CONTENT } from '@jonathan-about/intro/fixtures/seed-content';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UnavailableOutput } from '../app/components/Outputs.tsx';
 import { TerminalFrame, TerminalPage } from '../app/components/Terminal.tsx';
 import { ExperienceProvider } from '../app/lib/experience.tsx';
 import { GATE_ATTRIBUTE } from '../app/lib/gate.ts';
 import type { IntroModule } from '../app/lib/intro-host.ts';
+import { STATIC_LABELS } from '../app/lib/static-labels.ts';
 import { LABELS, PAGES } from './fixtures.ts';
 
 /** The engine the website loads, replaced by one that records its runs. */
@@ -100,7 +102,7 @@ describe('ExperienceProvider without intro content', () => {
 		expect(engine.started).toHaveLength(0);
 	});
 
-	it('disables the replay button, and the replay command says the intro is not available', async () => {
+	it('disables the replay button, and the replay command prints ui_replay_unavailable', async () => {
 		renderSite(null);
 		fireEvent.keyDown(document.body, { key: 'Escape' });
 		await expectPageRevealed();
@@ -113,9 +115,51 @@ describe('ExperienceProvider without intro content', () => {
 		const input = screen.getByRole('textbox', { name: LABELS.commandPlaceholder });
 		fireEvent.change(input, { target: { value: 'replay' } });
 		fireEvent.submit(input);
-		expect(screen.getByRole('log').textContent).toContain('replay: the intro is not available');
+		expect(screen.getByRole('log').textContent).toContain(`replay: ${LABELS.replayUnavailable}`);
 		expect(gate()).toBeNull();
 		expect(engine.loads.count).toBe(0);
+	});
+
+	it('shows the sound state with the labels of site settings, in the status bar and the log', async () => {
+		renderSite(null);
+		fireEvent.keyDown(document.body, { key: 'Escape' });
+		await expectPageRevealed();
+		const toggle = within(screen.getByRole('contentinfo')).getByRole('button', {
+			name: LABELS.sound,
+		});
+		const pressed = toggle.getAttribute('aria-pressed') === 'true';
+		const state = (on: boolean): string => (on ? LABELS.soundOn : LABELS.soundOff);
+		expect(toggle.textContent).toBe(`[ ${LABELS.sound}: ${state(pressed)} ]`);
+		const input = screen.getByRole('textbox', { name: LABELS.commandPlaceholder });
+		fireEvent.change(input, { target: { value: 'sound' } });
+		fireEvent.submit(input);
+		expect(screen.getByRole('log').textContent).toContain(`${LABELS.sound}: ${state(!pressed)}`);
+		expect(toggle.getAttribute('aria-pressed')).toBe(String(!pressed));
+		expect(toggle.textContent).toBe(`[ ${LABELS.sound}: ${state(!pressed)} ]`);
+	});
+});
+
+describe('ExperienceProvider without content', () => {
+	it('shows the sound toggle in the status bar, so the hum it requests can be stopped', async () => {
+		render(
+			<MemoryRouter initialEntries={['/skills']}>
+				<ExperienceProvider showGate={false} intro={null} introModules={[]} labels={null} name="">
+					<TerminalFrame chrome={null} commands={null}>
+						<TerminalPage command="">
+							<UnavailableOutput />
+						</TerminalPage>
+					</TerminalFrame>
+				</ExperienceProvider>
+			</MemoryRouter>,
+		);
+		await settle();
+		const toggle = within(screen.getByRole('contentinfo')).getByRole('button', {
+			name: STATIC_LABELS.sound,
+		});
+		const pressed = toggle.getAttribute('aria-pressed');
+		expect(pressed === 'true' || pressed === 'false').toBe(true);
+		fireEvent.click(toggle);
+		expect(toggle.getAttribute('aria-pressed')).toBe(pressed === 'true' ? 'false' : 'true');
 	});
 });
 

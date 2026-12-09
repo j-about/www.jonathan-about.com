@@ -66,6 +66,8 @@ export interface ProjectPageData {
 export interface EducationPageData extends PageBaseData {
 	readonly route: 'education';
 	readonly entries: readonly EducationContent[];
+	/** Shown in place of the end month of an ongoing entry (`ui_ongoing`). */
+	readonly ongoing: string;
 }
 
 export interface ContactPageData extends PageBaseData {

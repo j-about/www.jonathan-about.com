@@ -371,7 +371,9 @@ the real clock with the CPU slowed 4× (`Emulation.setCPUThrottlingRate`). It re
 between frames and the main-thread work of each frame (composing the display list and submitting
 the draw) and writes `docs/measurements/intro-frame-times.json`. This is a regression baseline,
 not a gate: headless Chromium renders WebGL with SwiftShader on the CPU, so the intervals measure
-software rasterisation, not a GPU. The 60 fps check on a mid-range laptop is manual.
+software rasterisation, not a GPU. The 60 fps check on a mid-range laptop is manual: it is the last
+section of Jonathan's manual checklist,
+[Intro frame rate on a mid-range laptop](./accessibility.md#intro-frame-rate-on-a-mid-range-laptop).
 
 | Phase | Interval p50 | p95   | p99   | max   | Work p50 | Work p95 | Work max |
 | ----- | ------------ | ----- | ----- | ----- | -------- | -------- | -------- |

@@ -50,12 +50,20 @@ export interface SeedLabels {
 	readonly next: string;
 	readonly legal: string;
 	readonly sound: string;
+	readonly soundOn: string;
+	readonly soundOff: string;
+	/** Announcement of a screen change, with `{position}` and `{count}` to fill in. */
+	readonly screenAnnouncement: string;
 	readonly replay: string;
 	readonly cookieSettings: string;
 	readonly skipLink: string;
 	readonly gateConnect: string;
 	readonly skipIntro: string;
 	readonly commandPlaceholder: string;
+	/** Label of the button beside the command line that runs `help`. */
+	readonly help: string;
+	/** Shown in place of the end month of an ongoing education entry. */
+	readonly ongoing: string;
 	/** Commands listed by `help`, in order. */
 	readonly helpCommands: readonly string[];
 }
@@ -86,6 +94,8 @@ export interface SeedEducation {
 	readonly degree: string;
 	readonly fieldOfStudy: string;
 	readonly startMonth: string;
+	/** `null` while the entry is ongoing. */
+	readonly endMonth: string | null;
 }
 
 export interface SeedContactLink {
@@ -138,12 +148,17 @@ function readSeed(): SeedContent {
 			next: text(settings, 'ui_next', 'site_settings'),
 			legal: text(settings, 'ui_legal', 'site_settings'),
 			sound: text(settings, 'ui_sound', 'site_settings'),
+			soundOn: text(settings, 'ui_sound_on', 'site_settings'),
+			soundOff: text(settings, 'ui_sound_off', 'site_settings'),
+			screenAnnouncement: text(settings, 'ui_screen_announcement', 'site_settings'),
 			replay: text(settings, 'ui_replay', 'site_settings'),
 			cookieSettings: text(settings, 'ui_cookie_settings', 'site_settings'),
 			skipLink: text(settings, 'ui_skip_link', 'site_settings'),
 			gateConnect: text(settings, 'ui_gate_connect', 'site_settings'),
 			skipIntro: text(settings, 'ui_skip_intro', 'site_settings'),
 			commandPlaceholder: text(settings, 'ui_command_placeholder', 'site_settings'),
+			help: text(settings, 'ui_help', 'site_settings'),
+			ongoing: text(settings, 'ui_ongoing', 'site_settings'),
 			helpCommands: list(settings.ui_command_help, 'site_settings.ui_command_help').map(
 				(entry, index) =>
 					text(object(entry, `ui_command_help[${index}]`), 'command', `ui_command_help[${index}]`),
@@ -174,6 +189,7 @@ function readSeed(): SeedContent {
 			degree: text(entry, 'degree', 'education'),
 			fieldOfStudy: text(entry, 'field_of_study', 'education'),
 			startMonth: text(entry, 'start_month', 'education'),
+			endMonth: optionalText(entry, 'end_month', 'education'),
 		})),
 		contactLinks: items('contact_links').map((link) => ({
 			label: text(link, 'label', 'contact_links'),

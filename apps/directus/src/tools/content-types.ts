@@ -141,13 +141,22 @@ function readRelation(value: UnknownRecord): RelationDefinition {
 /** Resolves `$t:` keys against the English custom translations. */
 export type Translate = (value: unknown) => string | undefined;
 
+/**
+ * Text of a custom translation as the Studio shows it. The Studio reads custom
+ * translations as vue-i18n messages, where braces start an interpolation, so
+ * a brace shown as such is stored as a literal interpolation: `{'{'}`.
+ */
+export function translationText(message: string): string {
+	return message.replace(/\{'([^']*)'\}/g, '$1');
+}
+
 export function createTranslator(
 	translations: readonly { key: string; language: string; value: string }[],
 ): Translate {
 	const english = new Map(
 		translations
 			.filter((entry) => entry.language === 'en-US')
-			.map((entry) => [entry.key, entry.value]),
+			.map((entry) => [entry.key, translationText(entry.value)]),
 	);
 	return (value) => {
 		if (typeof value !== 'string') {

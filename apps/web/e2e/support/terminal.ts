@@ -31,6 +31,51 @@ export function commandInput(page: Page): Locator {
 	return page.getByRole('textbox', { name: SEED.labels.commandPlaceholder });
 }
 
+/** Widths, in CSS pixels, of the command field's text area and of its placeholder. */
+interface PlaceholderFit {
+	readonly field: number;
+	/** The placeholder set on one line in the field's font, letter and word spacing. */
+	readonly placeholder: number;
+}
+
+/** Layout units round box widths: a field this much narrower than its text still shows it whole. */
+const ROUNDING_PX = 0.5;
+
+/** Measures the room the command field gives its placeholder, and the room the placeholder needs. */
+async function placeholderFit(page: Page): Promise<PlaceholderFit> {
+	return page.locator('[data-command-input]').evaluate((input) => {
+		if (!(input instanceof HTMLInputElement)) {
+			throw new Error('the command field is not an input');
+		}
+		const style = getComputedStyle(input);
+		const probe = document.createElement('span');
+		probe.textContent = input.placeholder;
+		probe.style.position = 'absolute';
+		probe.style.visibility = 'hidden';
+		probe.style.whiteSpace = 'pre';
+		probe.style.fontFamily = style.fontFamily;
+		probe.style.fontSize = style.fontSize;
+		probe.style.fontStyle = style.fontStyle;
+		probe.style.fontWeight = style.fontWeight;
+		probe.style.letterSpacing = style.letterSpacing;
+		probe.style.wordSpacing = style.wordSpacing;
+		document.body.append(probe);
+		const placeholder = probe.getBoundingClientRect().width;
+		probe.remove();
+		const edges = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'] as const;
+		const insets = edges.reduce((sum, edge) => sum + Number.parseFloat(style[edge]), 0);
+		return { field: input.getBoundingClientRect().width - insets, placeholder };
+	});
+}
+
+/** Expects the command field to be at least as wide as its placeholder. */
+export async function expectWholePlaceholder(page: Page, label: string): Promise<void> {
+	const fit = await placeholderFit(page);
+	expect(fit.field, `width of the command field ${label}`).toBeGreaterThanOrEqual(
+		fit.placeholder - ROUNDING_PX,
+	);
+}
+
 export function statusBar(page: Page): Locator {
 	return page.getByRole('contentinfo');
 }

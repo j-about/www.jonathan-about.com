@@ -266,8 +266,9 @@ React Router shows, and the address is left as it is while it names another page
 changes the address at once, but the page shown changes only once its data has arrived
 (`pageAddress`, `app/lib/screens.ts`). The canonical URL and the sitemap never carry `page`, and a
 navigation that changes only `page` does not load the page's data again (`dataKey`,
-`app/lib/route-data.ts`). Page changes announce the document title, and screen changes "Screen n of
-m", in a polite live region.
+`app/lib/route-data.ts`). Page changes announce the document title, and screen changes
+`ui_screen_announcement` with the screen's position and the number of screens ("Screen 2 of 5"), in
+a polite live region.
 
 **Page change.** On a client-side navigation the command of the new prompt line types itself
 (20 ms per character, at most 200 ms), then the output prints from the top in 180 ms
@@ -282,16 +283,29 @@ it is already there (a menu link) or in the command line.
 and lists the candidates as buttons; Up and Down browse the commands typed so far, kept for the life
 of the document. Commands that open a page navigate like the menu; the others print below the page's
 output, after an echo of the prompt, in a log (`role="log"`) that is in the page, empty, from the
-first render, and the terminal shows its last screen. `help` prints `site_settings.ui_command_help`,
+first render, and the terminal shows its last screen. `help`, which the button after the field
+(labelled `ui_help`) also runs, prints `site_settings.ui_command_help` with each command as a link
+to the page it opens typed alone (`cd`, `whoami`, `contact`, `legal`) or as a button that runs it,
 and an unknown command prints `<command>: <ui_not_found>`, then `ui_suggestions` and up to three of
-the closest commands (edit distance with transpositions) as links or buttons. `clear` empties the
-output until the next page. Every command is also a visible link or button, so typing is never
-required. In windows narrower than 30em the console's prompt keeps the working directory only
-(`~$`), so the field has room.
+the closest commands as links or buttons (edit distance with transpositions, from the whole line,
+its first word or its last word, so `skils`, `ls -la` and `cd projets` find their command), or a
+`help` button when none is close. `clear` empties the output until the next page. Every command is
+also a visible link or button, so typing is never required. In windows narrower than 30em the
+console's prompt keeps the working directory only (`~$`), and in windows of 21.25em (340 px) or less
+it is hidden, so that the field and the button share a line. The field asks for the width of its
+placeholder: a hidden copy of it (`data-placeholder`, drawn by `::after`) sizes the only column of
+`.command-field`, which the input fills. The row wraps: when it is narrower than the prompt, the
+placeholder and the button, the button moves to the end of the next line, and the field to a line of
+its own if the prompt leaves it too little room. The validation of `ui_command_placeholder` allows
+at most 24 characters, which fit a line of a 320 px window with WCAG text spacing, so the
+placeholder is never cut at the supported sizes.
 
-**Targets.** Buttons and links of lists are at least 24 px high, and 44 px on touch screens
-(`pointer: coarse`); the command field uses a 16 px font at least, so that mobile browsers do not
-zoom into it.
+**Targets.** Every link and button is at least 24 px wide and high, and 44 px on touch screens
+(`pointer: coarse`): buttons by their line height, and the links of the terminal (lists, running
+text, the skip link) and the buttons of the log as inline blocks padded to that height
+(`app/app.css`). The command field is as high, and uses a 16 px font at least, so that mobile
+browsers do not zoom into it. A focused or hovered link or button is black on the text colour, and
+a disabled button is dimmed and struck through.
 
 ### Gate and intro
 
@@ -366,7 +380,8 @@ itself, as browsers start audio only within a user gesture; everything else foll
   its audio context stay. Each play creates its own WebGL context and loses it when it ends
   (`forceContextLoss()` after `dispose()` in the engine), so repeated plays never reach the
   browser's limit of live contexts. `replay` does nothing while an intro plays (the terminal is
-  inert then) and is disabled when there is no intro to play.
+  inert then); when there is no intro to play the status bar's button is disabled and the command
+  prints `replay: <ui_replay_unavailable>`.
 - **Content-Security-Policy.** The chunks are imported by the client entry, which carries the nonce,
   so `'strict-dynamic'` lets them run; their `modulepreload` links, the host's on the gate and
   Vite's preload helper's otherwise, carry the nonce of `<meta property="csp-nonce">`. The engine's
@@ -385,12 +400,14 @@ cannot make an intro are logged and leave the website without one.
 ### Sound
 
 The sound engine of `@jonathan-about/sound` is created once per document (`app/lib/sound.ts`), so
-the hum survives client-side navigation. Any click or key press unlocks it; nothing plays before.
-On a page shown without the gate, the hum is requested at hydration and starts with the first
+the hum survives client-side navigation. Any click or key press unlocks it; nothing plays before. On
+a page shown without the gate, the hum is requested at hydration and starts with the first
 interaction, so after a reload it resumes on the next click or key press. Audio is suspended while
-the tab is hidden, and with reduced motion only the thump and the hum play. The sound toggle (in
-the gate and the status bar) is a button with `aria-pressed`, labelled by `ui_sound` and followed by
-a visible `on` or `off`; the choice is stored in `localStorage` (`ja:sound`, on by default). The
+the tab is hidden, and with reduced motion only the thump and the hum play. The sound toggle (in the
+gate and in the status bar, which every page has, the 503 and 500 pages included) is a button with
+`aria-pressed`, labelled by `ui_sound` and followed by a visible `ui_sound_on` or `ui_sound_off`,
+which the `sound` command also prints; on a page shown without the layout its labels are those of
+`app/lib/static-labels.ts`. The choice is stored in `localStorage` (`ja:sound`, on by default). The
 server renders the default state and the client corrects it after hydration.
 
 ### Consent and analytics
@@ -494,7 +511,9 @@ router starts, the entry the document is loaded in gets a key of its own when it
 
 The layout loader (labels, menu, tracking IDs, intro, commands of the command line) and the loader
 of the matched page (`app/server/loaders.server.ts`) run in parallel (`app/server/route.server.ts`).
-Without the layout, the location shows the 503 page (content unavailable) or the 500 page. Otherwise
+Without the layout, the location shows the 503 page (content unavailable) or the 500 page, in a
+terminal without menu and command line whose skip link, screen announcements and status bar use the
+fixed English labels of `app/lib/static-labels.ts`, as the text of these pages is fixed. Otherwise
 an unknown project or a missing page row is the 404 result, with the closest commands as
 suggestions, unavailable content is the 503 result, and any other error is the 500 result, logged.
 
@@ -634,21 +653,25 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at
   200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys; focus moving to
   another screen; fragments, also when the page scrolls; resizing; text spacing applied after load
-  at 320x568, 1280x800 and 200 % zoom; the style sheet applied after the script; the output of
-  commands; the ASCII logo at 320x568, without layout shift in Chromium, which reports it), focus
-  kept on the screen shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing,
-  Page Down; the main area after the log's `clear`; the focused link on the display when zooming up
-  to 400 %, and the place of a page scrolled away from it), the command line (the log in the page
-  before the first command, focus back in the field after a completion candidate), sound (no audio
-  context before an interaction, one context across pages, suspended while hidden, the stored
-  preference), consent with fake IDs set through the Directus API and both services stubbed with
-  Playwright routing, keyboard use, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best
-  practices) on every page, the 404 page, the gate, the intro and the transcript. The accessibility
-  design and the manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
+  at the same six sizes; the style sheet applied after the script; the output of commands; the ASCII
+  logo at 320x568, without layout shift in Chromium, which reports it), focus kept on the screen
+  shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing, Page Down; the main
+  area after the log's `clear`; the focused link on the display when zooming up to 400 %, and the
+  place of a page scrolled away from it), the command line (the log in the page before the first
+  command, focus back in the field after a completion candidate), sound (no audio context before an
+  interaction, one context across pages, suspended while hidden, the stored preference), consent
+  with fake IDs set through the Directus API and both services stubbed with Playwright routing,
+  keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of
+  every page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px on touch
+  screens), the colours of focus and of disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and
+  AA rules and best practices) on every page, the 404 page, the gate, the intro and the transcript.
+  The accessibility design and the manual checks with screen readers are in
+  [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
-  stale content and the 503 page (with axe at 1280x800 and 390x844), then starts Directus again.
+  stale content and the 503 page (with axe at 1280x800 and 390x844, and its status bar's sound
+  toggle, which stops the hum), then starts Directus again.
 
 ### Performance
 

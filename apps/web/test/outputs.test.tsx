@@ -24,6 +24,7 @@ import {
 	TerminalPage,
 } from '../app/components/Terminal.tsx';
 import { EditableProvider } from '../app/lib/editable.tsx';
+import { STATIC_LABELS } from '../app/lib/static-labels.ts';
 import {
 	CONTACT_LINKS,
 	EDUCATION,
@@ -102,15 +103,19 @@ describe('TerminalFrame', () => {
 		expect(within(menu).getByRole('link', { current: 'page' }).getAttribute('href')).toBe(
 			'/skills',
 		);
-		const statusBar = screen.getByRole('contentinfo');
-		expect(within(statusBar).getByRole('link').getAttribute('href')).toBe('/legal');
+		const consoleArea = screen.getByRole('contentinfo');
+		expect(within(consoleArea).getByRole('link').getAttribute('href')).toBe('/legal');
 		expect(
-			within(statusBar).getByRole('textbox', { name: LABELS.commandPlaceholder }),
+			within(consoleArea).getByRole('textbox', { name: LABELS.commandPlaceholder }),
 		).toBeDefined();
-		for (const button of within(statusBar).getAllByRole('button')) {
+		const help = within(consoleArea).getByRole('button', { name: LABELS.help });
+		expect(help.getAttribute('aria-disabled')).toBeNull();
+		const statusBar = container.querySelector<HTMLElement>('.status-bar');
+		expect(statusBar).not.toBeNull();
+		for (const button of within(statusBar ?? consoleArea).getAllByRole('button')) {
 			expect(button.getAttribute('aria-disabled')).toBe('true');
 		}
-		expect(within(statusBar).queryByText(LABELS.cookieSettings)).toBeNull();
+		expect(within(consoleArea).queryByText(LABELS.cookieSettings)).toBeNull();
 	});
 
 	it('ends the output with an empty log before the first command', () => {
@@ -123,6 +128,40 @@ describe('TerminalFrame', () => {
 		const log = screen.getByRole('log');
 		expect(log.childElementCount).toBe(0);
 		expect(log.closest('[data-output]')?.lastElementChild).toBe(log);
+	});
+
+	it('runs help from its button, labelled ui_help, and makes every command of help a link or a button', () => {
+		renderTerminal(
+			'/skills',
+			{ labels: LABELS, pages: PAGES, tracking: null },
+			'cd skills',
+			<p data-block="">output</p>,
+		);
+		const help = within(screen.getByRole('contentinfo')).getByRole('button', { name: LABELS.help });
+		expect(help.textContent).toBe(`[ ${LABELS.help} ]`);
+		fireEvent.click(help);
+		const log = screen.getByRole('log');
+		expect(log.querySelector('.prompt')?.textContent).toBe(`${PROMPT} help`);
+		const commands = [...log.querySelectorAll('.help-command > *')];
+		expect(commands.map((control) => [control.tagName, control.textContent])).toEqual([
+			['BUTTON', 'help'],
+			['BUTTON', 'ls'],
+			['A', 'cd'],
+			['BUTTON', 'cat'],
+			['A', 'whoami'],
+			['A', 'contact'],
+			['A', 'legal'],
+			['BUTTON', 'clear'],
+			['BUTTON', 'replay'],
+			['BUTTON', 'sound'],
+		]);
+		fireEvent.click(within(log).getByRole('button', { name: 'ls' }));
+		expect(within(log).getByRole('link', { name: 'education' }).getAttribute('href')).toBe(
+			'/education',
+		);
+		fireEvent.click(within(log).getByRole('button', { name: 'clear' }));
+		expect(log.childElementCount).toBe(0);
+		expect(screen.queryByText('output')).toBeNull();
 	});
 
 	it('hands focus to the main area when a button of the log clears the output', () => {
@@ -175,7 +214,26 @@ describe('TerminalFrame', () => {
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('503: service unavailable');
 		expect(screen.queryByRole('navigation')).toBeNull();
 		expect(screen.queryByRole('log')).toBeNull();
-		expect(screen.getByRole('link', { name: 'Skip to content' })).toBeDefined();
+		expect(screen.queryByRole('textbox')).toBeNull();
+		expect(screen.getByRole('link', { name: STATIC_LABELS.skipLink })).toBeDefined();
+	});
+
+	it('keeps the status bar, with its fixed labels, on a page without content', () => {
+		renderTerminal('/', null, '', <UnavailableOutput />);
+		const consoleArea = screen.getByRole('contentinfo');
+		expect(
+			within(consoleArea)
+				.getAllByRole('button')
+				.map((button) => button.textContent),
+		).toEqual([
+			`[ ${STATIC_LABELS.previous} ]`,
+			`[ ${STATIC_LABELS.next} ]`,
+			`[ ${STATIC_LABELS.sound} ]`,
+			`[ ${STATIC_LABELS.replay} ]`,
+		]);
+		expect(
+			within(consoleArea).getByRole('link', { name: STATIC_LABELS.legal }).getAttribute('href'),
+		).toBe('/legal');
 	});
 });
 
@@ -236,11 +294,14 @@ describe('page outputs', () => {
 		expect(art?.style.getPropertyValue('--ascii-line-height')).toBe(String(ASCII_ART_LINE_HEIGHT));
 	});
 
-	it('education: dates, field, degree and school, ongoing entries end with present', () => {
-		renderAt('/education', <EducationOutput title="education" entries={EDUCATION} />);
+	it('education: dates, field, degree and school, ongoing entries end with ui_ongoing', () => {
+		renderAt(
+			'/education',
+			<EducationOutput title="education" entries={EDUCATION} ongoing={LABELS.ongoing} />,
+		);
 		const items = screen.getAllByRole('listitem');
 		expect(items[0]?.textContent).toBe(
-			'Oct 2024 – presentMachine LearningCertificate, Night School',
+			`Oct 2024 – ${LABELS.ongoing}Machine LearningCertificate, Night School`,
 		);
 		expect(items[1]?.querySelector('time')?.getAttribute('dateTime')).toBe('2015-09');
 	});

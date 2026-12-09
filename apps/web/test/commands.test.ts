@@ -37,6 +37,12 @@ describe('suggestCommands', () => {
 		});
 	});
 
+	it('suggests the page named by the first segment of a deeper path', () => {
+		expect(suggestCommands('skills/backend', CANDIDATES, FALLBACK)).toEqual([
+			{ command: 'cd skills', path: '/skills' },
+		]);
+	});
+
 	it('returns at most three suggestions', () => {
 		expect(suggestCommands('c', CANDIDATES, FALLBACK).length).toBeLessThanOrEqual(MAX_SUGGESTIONS);
 	});

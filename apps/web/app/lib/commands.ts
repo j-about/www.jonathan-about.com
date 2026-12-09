@@ -2,25 +2,25 @@
  * The optional command line: what each typed command does, and the
  * completion of a partly typed one.
  *
- * | Command          | Effect                                                    |
- * | ---------------- | --------------------------------------------------------- |
- * | `help`           | prints `site_settings.ui_command_help`                    |
- * | `ls`             | prints the pages of the menu, as links                    |
- * | `cd <page>`      | opens a page (`cd`, `cd ~` and `cd /` open the home page) |
- * | `cat <project>`  | opens a project                                           |
- * | `whoami`         | opens the home page                                       |
- * | `contact`        | opens the contact page                                    |
- * | `legal`          | opens the legal page                                      |
- * | `clear`          | clears the screen                                         |
- * | `replay`         | plays the intro again                                     |
- * | `sound [on|off]` | switches sound (toggles without an argument)              |
+ * | Command          | Effect                                                             |
+ * | ---------------- | ------------------------------------------------------------------ |
+ * | `help`           | prints `site_settings.ui_command_help`, each command a control     |
+ * | `ls`             | prints the pages of the menu, as links                             |
+ * | `cd <page>`      | opens a page (`cd`, `cd ~` and `cd /` open the home page)          |
+ * | `cat <project>`  | opens a project                                                    |
+ * | `whoami`         | opens the home page                                                |
+ * | `contact`        | opens the contact page                                             |
+ * | `legal`          | opens the legal page                                               |
+ * | `clear`          | clears the screen                                                  |
+ * | `replay`         | plays the intro again, or prints `replay: <ui_replay_unavailable>` |
+ * | `sound [on|off]` | switches sound (toggles without an argument) and prints its state  |
  *
  * Anything else answers `<typed>: <ui_not_found>` followed by
- * `<ui_suggestions>` and the closest commands. Every result is data; the
- * terminal renders it and performs the navigation.
+ * `<ui_suggestions>` and the closest commands, or `help` when none is close.
+ * Every result is data; the terminal renders it and performs the navigation.
  */
 
-import type { CommandHelpEntry, PageEntry } from './content.ts';
+import type { CommandHelpEntry, InterfaceLabels, PageEntry } from './content.ts';
 import { BUILT_IN_COMMANDS, isBuiltInCommand, pageCommand, projectCommand } from './routes.ts';
 import { closestCandidates } from './suggestions.ts';
 
@@ -30,22 +30,38 @@ export interface ProjectEntry {
 	readonly title: string;
 }
 
+/** Strings of `site_settings` that the commands print. */
+export type CommandLabels = Pick<
+	InterfaceLabels,
+	'notFound' | 'suggestions' | 'sound' | 'soundOn' | 'soundOff' | 'replayUnavailable'
+>;
+
 export interface CommandContext {
 	/** Pages the website renders, in menu order. */
 	readonly pages: readonly PageEntry[];
 	readonly projects: readonly ProjectEntry[];
 	readonly help: readonly CommandHelpEntry[];
-	readonly notFound: string;
-	readonly suggestions: string;
+	readonly labels: CommandLabels;
 	/** Path of the page on screen. */
 	readonly currentPath: string;
 	readonly soundEnabled: boolean;
+	/** Whether `replay` has an intro to play. */
+	readonly introAvailable: boolean;
 }
 
 /** One line printed by a command. */
 export type OutputLine =
 	| { readonly kind: 'text'; readonly text: string }
-	| { readonly kind: 'help'; readonly command: string; readonly description: string }
+	/**
+	 * An entry of `help`: the command, rendered as a link to `path` when it
+	 * opens a page typed alone, otherwise as a button that runs it.
+	 */
+	| {
+			readonly kind: 'help';
+			readonly command: string;
+			readonly description: string;
+			readonly path: string | null;
+	  }
 	/** A command that opens a page; rendered as a link to `path`. */
 	| { readonly kind: 'link'; readonly label: string; readonly path: string }
 	/** A command that does not open a page; rendered as a button that runs it. */
@@ -139,24 +155,41 @@ function suggestionLine(candidate: Candidate): OutputLine {
 		: { kind: 'link', label: candidate.command, path: candidate.path };
 }
 
-/** `<typed>: command not found`, then the closest commands, if any. */
+/** Suggested when no command is close to what was typed. */
+const FALLBACK_SUGGESTION: OutputLine = { kind: 'run', command: 'help' };
+
+/**
+ * `<typed>: <ui_not_found>`, then `<ui_suggestions>` and the closest
+ * commands, or `help` when none is close.
+ */
 export function notFoundLines(context: CommandContext, typed: string): OutputLine[] {
-	const lines: OutputLine[] = [{ kind: 'text', text: `${typed}: ${context.notFound}` }];
 	const closest = closestCandidates(typed, candidates(context));
-	if (closest.length > 0) {
-		lines.push({ kind: 'text', text: context.suggestions }, ...closest.map(suggestionLine));
+	return [
+		{ kind: 'text', text: `${typed}: ${context.labels.notFound}` },
+		{ kind: 'text', text: context.labels.suggestions },
+		...(closest.length > 0 ? closest.map(suggestionLine) : [FALLBACK_SUGGESTION]),
+	];
+}
+
+/** Path of the page that `command`, typed alone, opens; `null` when it opens none. */
+function pageOpenedBy(context: CommandContext, command: string): string | null {
+	if (command === 'help') {
+		return null;
 	}
-	return lines;
+	const result = runCommand(command, context);
+	return result.kind === 'navigate' ? result.path : null;
 }
 
 function helpLines(context: CommandContext): OutputLine[] {
-	if (context.help.length === 0) {
-		return BUILT_IN_COMMANDS.map((command) => ({ kind: 'help', command, description: '' }));
-	}
-	return context.help.map((entry) => ({
+	const entries =
+		context.help.length === 0
+			? BUILT_IN_COMMANDS.map((command) => ({ command, description: '' }))
+			: context.help;
+	return entries.map((entry) => ({
 		kind: 'help',
 		command: entry.command,
 		description: entry.description,
+		path: pageOpenedBy(context, entry.command),
 	}));
 }
 
@@ -181,11 +214,23 @@ function soundResult(context: CommandContext, argument: string | undefined): Com
 	} else {
 		return null;
 	}
+	const { labels } = context;
 	return {
 		kind: 'sound',
 		enabled,
-		lines: [{ kind: 'text', text: `sound: ${enabled ? 'on' : 'off'}` }],
+		lines: [
+			{ kind: 'text', text: `${labels.sound}: ${enabled ? labels.soundOn : labels.soundOff}` },
+		],
 	};
+}
+
+function replayResult(context: CommandContext): CommandResult {
+	return context.introAvailable
+		? { kind: 'replay' }
+		: {
+				kind: 'print',
+				lines: [{ kind: 'text', text: `replay: ${context.labels.replayUnavailable}` }],
+			};
 }
 
 /** What `input` does. */
@@ -235,7 +280,7 @@ export function runCommand(input: string, context: CommandContext): CommandResul
 		case 'clear':
 			return argument === undefined ? { kind: 'clear' } : notFound(context, typed);
 		case 'replay':
-			return argument === undefined ? { kind: 'replay' } : notFound(context, typed);
+			return argument === undefined ? replayResult(context) : notFound(context, typed);
 		case 'sound':
 			return (extra ? null : soundResult(context, argument)) ?? notFound(context, typed);
 		default:

@@ -60,9 +60,9 @@ export const MAX_SUGGESTIONS = 3;
  * Candidates whose name is close to `typed`, closest first and at most
  * `MAX_SUGGESTIONS`: within a third of the longer length, or containing it
  * (or contained in it). The typed text is compared with each candidate's
- * name and with its full command, and its last word (after a space or a
- * slash) with the name, so `skils`, `cd skils` and `projects/alpah` find
- * their command.
+ * name and with its full command, and its first and last words (split on
+ * spaces and slashes) with the name, so `skils`, `cd skils`,
+ * `projects/alpah` and `ls -la` find their command.
  */
 export function closestCandidates<Candidate extends SuggestionCandidate>(
 	typed: string,
@@ -73,17 +73,25 @@ export function closestCandidates<Candidate extends SuggestionCandidate>(
 		return [];
 	}
 	const words = input.split(/[\s/]+/).filter((word) => word !== '');
+	const firstWord = words[0] ?? input;
 	const lastWord = words.at(-1) ?? input;
 	const scored = candidates.flatMap((candidate) => {
 		const name = candidate.name.toLowerCase();
+		const threshold = (word: string): number =>
+			Math.max(1, Math.floor(Math.max(name.length, word.length) / 3));
 		const distance = Math.min(
 			editDistance(input, name),
 			editDistance(lastWord, name),
 			editDistance(input, candidate.command.toLowerCase()),
 		);
-		const threshold = Math.max(1, Math.floor(Math.max(name.length, lastWord.length) / 3));
+		const firstWordDistance = editDistance(firstWord, name);
 		const related = name.includes(lastWord) || lastWord.includes(name);
-		return distance <= threshold || related ? [{ candidate, distance }] : [];
+		if (distance <= threshold(lastWord) || related) {
+			return [{ candidate, distance }];
+		}
+		return firstWordDistance <= threshold(firstWord)
+			? [{ candidate, distance: firstWordDistance }]
+			: [];
 	});
 	return scored
 		.sort((left, right) => left.distance - right.distance)

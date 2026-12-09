@@ -107,12 +107,8 @@ a {
 	overflow-wrap: anywhere;
 }
 
-:where(.entries, .toc, .suggestions, .links, .contact-links, .command-link) a {
-	display: inline-block;
-	min-height: 24px;
-}
-
-a:hover {
+a:hover,
+a:focus-visible {
 	background-color: var(--colour-text);
 	color: var(--colour-background);
 	text-shadow: none;
@@ -434,6 +430,7 @@ code::after {
 
 .button {
 	display: inline-block;
+	min-width: 24px;
 	padding: 0;
 	border: 0;
 	background: none;
@@ -449,6 +446,7 @@ code::after {
 .button:disabled,
 .button[aria-disabled="true"] {
 	color: var(--colour-glow);
+	text-decoration: line-through;
 	cursor: default;
 }
 
@@ -479,6 +477,22 @@ code::after {
 	cursor: pointer;
 }
 
+/*
+ * Targets of at least 24 px, 44 px on touch screens (below): every link of the
+ * terminal but its buttons, and the buttons of the log, are boxes at least
+ * that wide and that high, their text centred by the padding. Buttons get
+ * their height from their line height.
+ */
+
+:where(.terminal) a:not(.button),
+.link-button {
+	display: inline-block;
+	min-width: 24px;
+	min-height: 24px;
+	padding-block: max(0px, (24px - 1lh) / 2);
+}
+
+.link-button:focus-visible,
 .link-button:hover:not(:disabled) {
 	background-color: var(--colour-text);
 	color: var(--colour-background);
@@ -510,14 +524,46 @@ code::after {
 	gap: 0 2ch;
 }
 
+/*
+ * Prompt, field and help button on one line when they fit. The field asks for
+ * the width of its placeholder: a hidden copy of it (`data-placeholder`) sizes
+ * the field's only column, which the input fills. When the row is narrower,
+ * the help button moves to the end of the next line rather than cut the
+ * placeholder, and the field to a line of its own if the prompt leaves it too
+ * little room.
+ */
+
 .command-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 1ch;
+	column-gap: 1ch;
 }
 
-.command-row .prompt-path {
+.command-row .prompt-path,
+.command-row .help-button {
 	flex: none;
+}
+
+.command-row .help-button {
+	margin-inline-start: auto;
+}
+
+.command-field {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: max(1em, 16px);
+}
+
+.command-field::after {
+	content: attr(data-placeholder);
+	grid-area: 1 / 1;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	white-space: pre;
 }
 
 /* Narrow windows keep the working directory only, so the command has room. */
@@ -527,15 +573,22 @@ code::after {
 	}
 }
 
+/* The narrowest drop the prompt, so that the field and the help button share a line. */
+@media (max-width: 21.25em) {
+	.command-row .prompt-path {
+		display: none;
+	}
+}
+
 .command-input {
-	flex: 1 1 auto;
-	min-width: 0;
+	grid-area: 1 / 1;
+	width: 0;
+	min-width: 100%;
 	padding: 0;
 	border: 0;
 	background: none;
 	color: inherit;
 	font: inherit;
-	font-size: max(1em, 16px);
 	line-height: 1.5;
 	text-shadow: inherit;
 	caret-color: var(--colour-cursor);
@@ -584,7 +637,7 @@ code::after {
 	color: var(--colour-cursor);
 }
 
-/* Targets of at least 24 px (see the rules of links and buttons), and 44 px on touch screens. */
+/* Targets of 44 px on touch screens. */
 
 @media (pointer: coarse) {
 	.button {
@@ -592,11 +645,11 @@ code::after {
 		line-height: 44px;
 	}
 
-	.link-button,
-	:where(.entries, .toc, .suggestions, .links, .contact-links, .command-link) a {
-		display: inline-flex;
-		align-items: center;
+	:where(.terminal) a:not(.button),
+	.link-button {
+		min-width: 44px;
 		min-height: 44px;
+		padding-block: max(0px, (44px - 1lh) / 2);
 	}
 
 	.command-input {

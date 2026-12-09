@@ -23,8 +23,14 @@ export interface PagerState {
 	readonly onNext?: () => void;
 }
 
+/** Labels of the status bar. */
+export type StatusBarLabels = Pick<
+	InterfaceLabels,
+	'previous' | 'next' | 'sound' | 'soundOn' | 'soundOff' | 'replay' | 'legal' | 'cookieSettings'
+>;
+
 export interface StatusBarProps {
-	readonly labels: InterfaceLabels;
+	readonly labels: StatusBarLabels;
 	readonly pager?: PagerState;
 	/** Sound toggle; absent until the sound engine can run (server rendering keeps it off). */
 	readonly sound?: { readonly on: boolean; readonly onToggle: () => void };
@@ -83,7 +89,7 @@ export function StatusBar({
 						{labels.sound}
 					</StatusButton>
 				) : (
-					<SoundToggle label={labels.sound} enabled={sound.on} onToggle={sound.onToggle} />
+					<SoundToggle labels={labels} enabled={sound.on} onToggle={sound.onToggle} />
 				)}
 				<StatusButton action="replay" onClick={onReplay}>
 					{labels.replay}

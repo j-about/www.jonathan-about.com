@@ -69,12 +69,14 @@ document.addEventListener('visibilitychange', () => sound.setSuspended(document.
 motion.addEventListener('change', (event) => sound.setReducedMotion(event.matches));
 ```
 
-The intro engine receives the same `SoundEngine`. The click on "connect" is a first interaction,
-so `unlock()` runs in its handler; the intro then calls `powerOn()` and `startHum()`,
-`crackle(durationMs)` on each hard cut and for the dive, and `tick()` for each typed character.
-Replaying the intro replays these calls. The
-preference is only known in the browser: the toggle's pressed state must be rendered after
-hydration (or from a value the server already knows), so that server and client markup agree.
+The intro engine receives the same `SoundEngine`. The click on "connect" is a first interaction:
+the website's handler (`connect` in `apps/web/app/lib/experience.tsx`) calls `unlock()` and
+`powerOn()`, then starts the intro, which calls `startHum()` when it starts, `crackle(durationMs)`
+on each hard cut and for the dive, and `tick()` for each typed character. `replay`, in the same
+module, calls `unlock()` and `powerOn()` again before it plays the intro, which makes the same
+calls. The preference is only known in the browser: the toggle's pressed state must be rendered
+after hydration (or from a value the server already knows), so that server and client markup
+agree.
 
 ### Lifecycle
 

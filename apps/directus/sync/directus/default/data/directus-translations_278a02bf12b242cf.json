@@ -39,6 +39,12 @@
       "value": "Enter a whole number of milliseconds between 0 and 120000."
     },
     {
+      "id": "05167db2-8d37-46fc-8ff2-dce1757cc0b2",
+      "key": "ja_note_site_settings_ui_screen_announcement",
+      "language": "fr-FR",
+      "value": "Lue par les lecteurs d’écran au changement d’écran : {'{'}position{'}'} devient le numéro de l’écran affiché, {'{'}count{'}'} le nombre d’écrans."
+    },
+    {
       "id": "0536ecc4-64e0-4d3e-93c6-71f741a9208b",
       "key": "ja_validation_profile_email",
       "language": "en-US",
@@ -93,6 +99,18 @@
       "value": "Write the year and the month as YYYY-MM (for example 2025-06), or leave empty."
     },
     {
+      "id": "12307b72-dc6c-4624-9cb7-f7be1342be61",
+      "key": "ja_note_site_settings_ui_command_placeholder",
+      "language": "fr-FR",
+      "value": "Affiché dans le champ de commande vide, et lu comme son nom par les lecteurs d’écran (24 caractères max, pour qu’il s’affiche en entier sur les plus petits téléphones)."
+    },
+    {
+      "id": "13220ec8-f188-42fb-bbf5-6fd02e89c03c",
+      "key": "ja_note_site_settings_ui_ongoing",
+      "language": "fr-FR",
+      "value": "Affiché à la place du mois de fin d’une formation qui n’en a pas."
+    },
+    {
       "id": "14147bac-edb2-4a46-971d-83b75bc6595a",
       "key": "ja_note_intro_settings_intro_preview",
       "language": "fr-FR",
@@ -103,6 +121,12 @@
       "key": "ja_validation_site_settings_ui_command_help",
       "language": "en-US",
       "value": "Describe at least one command."
+    },
+    {
+      "id": "1577e62e-232e-4943-90fb-cd3becaede7d",
+      "key": "ja_note_site_settings_ui_command_placeholder",
+      "language": "en-US",
+      "value": "Shown in the empty command field, and read as its name by screen readers (24 characters max, so that it shows whole on the smallest phones)."
     },
     {
       "id": "1594327e-210b-404d-a5df-7beeed8edb51",
@@ -147,6 +171,18 @@
       "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
     },
     {
+      "id": "1d923f9a-41ee-44e3-8dee-710aec503691",
+      "key": "ja_note_site_settings_ui_replay_unavailable",
+      "language": "en-US",
+      "value": "Printed by the replay command when the intro settings cannot make an intro."
+    },
+    {
+      "id": "1fb56d59-cb7e-4a40-b810-164752b50650",
+      "key": "ja_validation_site_settings_ui_command_placeholder",
+      "language": "en-US",
+      "value": "Write at most 24 characters, so that the text shows whole in the command field of a phone."
+    },
+    {
       "id": "1fbf6f57-b036-45d4-aa68-71df8aeba8f6",
       "key": "ja_note_intro_settings_intro_preview",
       "language": "en-US",
@@ -175,6 +211,12 @@
       "key": "ja_validation_intro_settings_phase3_duration_ms",
       "language": "fr-FR",
       "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "2919a335-0a75-4b46-8b66-025ee4b537f9",
+      "key": "ja_validation_site_settings_ui_screen_announcement",
+      "language": "en-US",
+      "value": "Keep {'{'}position{'}'} and {'{'}count{'}'} in the text, for example: Screen {'{'}position{'}'} of {'{'}count{'}'}"
     },
     {
       "id": "2b49ddce-e73d-4b6b-8ed4-c13a51c48058",
@@ -249,6 +291,12 @@
       "value": "Facultatif. Remplace l’image de partage par défaut pour cette page. JPEG, PNG ou WebP, 5 Mo max."
     },
     {
+      "id": "31c23984-c233-401b-acf4-4050fd8aab80",
+      "key": "ja_note_site_settings_ui_sound_off",
+      "language": "fr-FR",
+      "value": "Affiché après le libellé de l’interrupteur du son, et par la commande sound, quand le son est coupé."
+    },
+    {
       "id": "33b08c80-0bf1-438f-88f3-fa9ed464e7f8",
       "key": "ja_note_site_settings_site_name",
       "language": "fr-FR",
@@ -297,6 +345,12 @@
       "value": "Réponse à une commande inconnue, aussi utilisée sur la page 404."
     },
     {
+      "id": "3db4e1f9-ec47-4668-95c1-67ba8760152b",
+      "key": "ja_note_site_settings_ui_replay_unavailable",
+      "language": "fr-FR",
+      "value": "Affiché par la commande replay quand les réglages de l’intro ne permettent pas de la jouer."
+    },
+    {
       "id": "3eefaa1c-193b-438c-8b05-74c41d12b714",
       "key": "ja_validation_site_settings_cookiebot_id",
       "language": "en-US",
@@ -319,6 +373,12 @@
       "key": "ja_note_site_settings_default_title",
       "language": "fr-FR",
       "value": "Titre des pages sans titre SEO propre (70 caractères max)."
+    },
+    {
+      "id": "46d4b21d-8234-4790-99d4-906f4291fd81",
+      "key": "ja_note_site_settings_ui_screen_announcement",
+      "language": "en-US",
+      "value": "Read by screen readers when the screen changes: {'{'}position{'}'} becomes the number of the screen shown, {'{'}count{'}'} the number of screens."
     },
     {
       "id": "478ee401-8071-4acf-af85-d1dccf6408c0",
@@ -391,6 +451,12 @@
       "key": "ja_note_site_settings_default_description",
       "language": "en-US",
       "value": "Shown by search engines and social networks (160 characters max)."
+    },
+    {
+      "id": "580f0571-8a8f-4337-9bf6-9b211ec94e3e",
+      "key": "ja_note_site_settings_ui_help",
+      "language": "fr-FR",
+      "value": "Libellé du bouton à côté de la ligne de commande, qui lance la commande help."
     },
     {
       "id": "5a1a2a47-4c16-4924-a816-04f41b1d6c4f",
@@ -795,6 +861,12 @@
       "value": "Saisissez un nombre entier de millisecondes entre 10 et 5000."
     },
     {
+      "id": "afdb041f-c518-4307-b77c-7590dda175b0",
+      "key": "ja_validation_site_settings_ui_command_placeholder",
+      "language": "fr-FR",
+      "value": "Écrivez 24 caractères au plus, pour que le texte s’affiche en entier dans le champ de commande d’un téléphone."
+    },
+    {
       "id": "b0da9b5f-2123-4dce-9498-e60fc86dc6ba",
       "key": "ja_validation_projects_website_url",
       "language": "en-US",
@@ -805,6 +877,12 @@
       "key": "ja_note_profile_full_name",
       "language": "fr-FR",
       "value": "Affiché sur l’accueil et dans l’intro (en capitales)."
+    },
+    {
+      "id": "b14eeb4b-fffb-497c-996f-eaccce031442",
+      "key": "ja_note_site_settings_ui_ongoing",
+      "language": "en-US",
+      "value": "Shown in place of the end month of an education entry that has none."
     },
     {
       "id": "b1d02a0d-8d85-4560-80fd-06b2d78a7103",
@@ -867,6 +945,12 @@
       "value": "Grille de chiffres pendant le traçage du numéro."
     },
     {
+      "id": "b9156d50-331d-4f4d-ba29-9644e7ca72d6",
+      "key": "ja_note_site_settings_ui_help",
+      "language": "en-US",
+      "value": "Label of the button beside the command line, which runs the help command."
+    },
+    {
       "id": "bb2f1017-b227-45b5-a949-33ac72b05aa4",
       "key": "ja_validation_intro_settings_phase6_duration_ms",
       "language": "en-US",
@@ -927,6 +1011,12 @@
       "value": "Shown on /education, most recent first."
     },
     {
+      "id": "c432204b-ed27-47df-ac8a-51b486fa3b2e",
+      "key": "ja_note_site_settings_ui_sound_on",
+      "language": "en-US",
+      "value": "Shown after the sound toggle’s label, and printed by the sound command, while sound is on."
+    },
+    {
       "id": "c6660355-4b4f-4a62-906d-18f2e75bf1e2",
       "key": "ja_note_intro_settings_phase3_duration_ms",
       "language": "fr-FR",
@@ -943,6 +1033,12 @@
       "key": "ja_note_intro_settings_dive_digit_index",
       "language": "fr-FR",
       "value": "Position du chiffre dans lequel la caméra plonge, en ne comptant que les chiffres et à partir de 0. Vide : le dernier chiffre."
+    },
+    {
+      "id": "c85310ee-1053-4c4a-bf42-ce680687c559",
+      "key": "ja_note_site_settings_ui_sound_off",
+      "language": "en-US",
+      "value": "Shown after the sound toggle’s label, and printed by the sound command, while sound is off."
     },
     {
       "id": "c93e72e2-95e1-4272-9253-95682f795305",
@@ -1119,6 +1215,12 @@
       "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
     },
     {
+      "id": "e8de547c-7b12-4240-a7d0-64820e676d28",
+      "key": "ja_validation_site_settings_ui_screen_announcement",
+      "language": "fr-FR",
+      "value": "Gardez {'{'}position{'}'} et {'{'}count{'}'} dans le texte, par exemple : Screen {'{'}position{'}'} of {'{'}count{'}'}"
+    },
+    {
       "id": "e9b2a299-616a-40de-87d2-1a6b80038c17",
       "key": "ja_note_site_settings_ui_skip_link",
       "language": "en-US",
@@ -1195,6 +1297,12 @@
       "key": "ja_note_pages_seo_description",
       "language": "en-US",
       "value": "Search result and share description (160 characters max)."
+    },
+    {
+      "id": "fd4e6ba9-33fa-41e8-8982-13c95730ac8e",
+      "key": "ja_note_site_settings_ui_sound_on",
+      "language": "fr-FR",
+      "value": "Affiché après le libellé de l’interrupteur du son, et par la commande sound, quand le son est activé."
     },
     {
       "id": "fe5d2f8c-d2f5-438b-bea8-9a96243d7af2",

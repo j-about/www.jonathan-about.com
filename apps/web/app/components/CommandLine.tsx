@@ -1,23 +1,29 @@
 /**
  * The optional command line at the bottom of the terminal: a text field after
  * the prompt, with completion (Tab), history (Up and Down) and the commands of
- * `app/lib/commands.ts`. Completion candidates are shown as buttons above the
- * field and announced to screen readers; choosing one completes the field and
- * hands focus back to it (`app/lib/focus.ts`).
+ * `app/lib/commands.ts`, then a button labelled `ui_help` that runs `help`,
+ * whose output makes every command a link or a button. Completion candidates
+ * are shown as buttons above the field and announced to screen readers;
+ * choosing one completes the field and hands focus back to it
+ * (`app/lib/focus.ts`).
  */
 
 import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { type CommandContext, completeCommand } from '../lib/commands.ts';
 import { handFocus } from '../lib/focus.ts';
+import { BracketLabel } from './Menu.tsx';
 import { PROMPT_DIRECTORY, PROMPT_HOST } from './Prompt.tsx';
 
 export function CommandLine({
 	placeholder,
+	helpLabel,
 	context,
 	history,
 	onRun,
 }: {
 	readonly placeholder: string;
+	/** Label of the button that runs `help`. */
+	readonly helpLabel: string;
 	readonly context: CommandContext;
 	/** Commands run so far, oldest first. */
 	readonly history: readonly string[];
@@ -109,28 +115,38 @@ export function CommandLine({
 					<span className="prompt-host">{PROMPT_HOST}</span>
 					{PROMPT_DIRECTORY}
 				</span>
-				<input
-					ref={inputRef}
-					type="text"
-					className="command-input"
-					name="command"
-					value={value}
-					placeholder={placeholder}
-					aria-label={label}
-					aria-describedby={completionsId}
-					autoComplete="off"
-					autoCapitalize="none"
-					autoCorrect="off"
-					spellCheck={false}
-					enterKeyHint="go"
-					data-command-input=""
-					onChange={(event) => {
-						setValue(event.target.value);
-						setCandidates([]);
-						setCursor(null);
-					}}
-					onKeyDown={onKeyDown}
-				/>
+				<span className="command-field" data-placeholder={placeholder}>
+					<input
+						ref={inputRef}
+						type="text"
+						className="command-input"
+						name="command"
+						value={value}
+						placeholder={placeholder}
+						aria-label={label}
+						aria-describedby={completionsId}
+						autoComplete="off"
+						autoCapitalize="none"
+						autoCorrect="off"
+						spellCheck={false}
+						enterKeyHint="go"
+						data-command-input=""
+						onChange={(event) => {
+							setValue(event.target.value);
+							setCandidates([]);
+							setCursor(null);
+						}}
+						onKeyDown={onKeyDown}
+					/>
+				</span>
+				<button
+					type="button"
+					className="button help-button"
+					data-action="help"
+					onClick={() => onRun('help')}
+				>
+					<BracketLabel>{helpLabel}</BracketLabel>
+				</button>
 			</div>
 		</form>
 	);

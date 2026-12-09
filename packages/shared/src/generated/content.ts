@@ -205,6 +205,8 @@ export interface SiteSettings {
 	ui_skip_intro: string;
 	/** Skip link. Link that lets keyboard users jump to the content. */
 	ui_skip_link: string;
+	/** Screen change announcement. Read by screen readers when the screen changes: {position} becomes the number of the screen shown, {count} the number of screens. */
+	ui_screen_announcement: string;
 	/** Previous screen */
 	ui_previous: string;
 	/** Next screen */
@@ -213,12 +215,22 @@ export interface SiteSettings {
 	ui_sound: string;
 	/** Replay */
 	ui_replay: string;
+	/** Sound on. Shown after the sound toggle’s label, and printed by the sound command, while sound is on. */
+	ui_sound_on: string;
+	/** Sound off. Shown after the sound toggle’s label, and printed by the sound command, while sound is off. */
+	ui_sound_off: string;
 	/** Legal link */
 	ui_legal: string;
 	/** Cookie settings link */
 	ui_cookie_settings: string;
-	/** Command line placeholder */
+	/** Intro unavailable message. Printed by the replay command when the intro settings cannot make an intro. */
+	ui_replay_unavailable: string;
+	/** End of an ongoing education entry. Shown in place of the end month of an education entry that has none. */
+	ui_ongoing: string;
+	/** Command line placeholder. Shown in the empty command field, and read as its name by screen readers (24 characters max, so that it shows whole on the smallest phones). */
 	ui_command_placeholder: string;
+	/** Help button. Label of the button beside the command line, which runs the help command. */
+	ui_help: string;
 	/** Command help. Output of the help command: one line per built-in command. */
 	ui_command_help: SiteSettingsUiCommandHelpItem[];
 	/** Command not found message. Answer to an unknown command, also used on the 404 page. */

@@ -47,7 +47,7 @@ function PageOutput({ data }: { readonly data: PageData }): ReactNode {
 		case 'project':
 			return <ProjectOutput project={data.project} />;
 		case 'education':
-			return <EducationOutput title={data.title} entries={data.entries} />;
+			return <EducationOutput title={data.title} entries={data.entries} ongoing={data.ongoing} />;
 		case 'contact':
 			return <ContactOutput title={data.title} links={data.links} />;
 		case 'legal':

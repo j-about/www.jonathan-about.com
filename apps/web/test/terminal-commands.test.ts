@@ -18,10 +18,10 @@ const CONTEXT: CommandContext = {
 		{ command: 'help', description: 'list the commands' },
 		{ command: 'cd', description: 'open a page' },
 	],
-	notFound: LABELS.notFound,
-	suggestions: LABELS.suggestions,
+	labels: LABELS,
 	currentPath: '/projects/alpha',
 	soundEnabled: true,
+	introAvailable: true,
 };
 
 describe('runCommand', () => {
@@ -50,8 +50,8 @@ describe('runCommand', () => {
 		expect(runCommand('help', CONTEXT)).toEqual({
 			kind: 'print',
 			lines: [
-				{ kind: 'help', command: 'help', description: 'list the commands' },
-				{ kind: 'help', command: 'cd', description: 'open a page' },
+				{ kind: 'help', command: 'help', description: 'list the commands', path: null },
+				{ kind: 'help', command: 'cd', description: 'open a page', path: '/' },
 			],
 		});
 		const ls = runCommand('ls', CONTEXT);
@@ -74,6 +74,33 @@ describe('runCommand', () => {
 		expect(result.kind === 'print' ? result.lines.length : 0).toBe(10);
 	});
 
+	it('makes each command of help a link to the page it opens, or a button that runs it', () => {
+		const result = runCommand('help', { ...CONTEXT, help: [] });
+		const targets = result.kind === 'print' ? result.lines : [];
+		expect(
+			targets.map((line) => (line.kind === 'help' ? [line.command, line.path] : [line.kind])),
+		).toEqual([
+			['help', null],
+			['ls', null],
+			['cd', '/'],
+			['cat', null],
+			['whoami', '/'],
+			['contact', '/contact'],
+			['legal', '/legal'],
+			['clear', null],
+			['replay', null],
+			['sound', null],
+		]);
+		const withoutLegal = runCommand('help', {
+			...CONTEXT,
+			pages: PAGES.filter((page) => page.route !== '/legal'),
+			help: [{ command: 'legal', description: 'open the legal notice' }],
+		});
+		expect(withoutLegal.kind === 'print' ? withoutLegal.lines : []).toEqual([
+			{ kind: 'help', command: 'legal', description: 'open the legal notice', path: null },
+		]);
+	});
+
 	it('clears, replays and switches sound', () => {
 		expect(runCommand('clear', CONTEXT)).toEqual({ kind: 'clear' });
 		expect(runCommand('replay', CONTEXT)).toEqual({ kind: 'replay' });
@@ -83,6 +110,26 @@ describe('runCommand', () => {
 			enabled: true,
 		});
 		expect(runCommand('sound off', CONTEXT)).toMatchObject({ kind: 'sound', enabled: false });
+	});
+
+	it('prints the sound state with the labels of site settings', () => {
+		expect(runCommand('sound on', { ...CONTEXT, soundEnabled: false })).toEqual({
+			kind: 'sound',
+			enabled: true,
+			lines: [{ kind: 'text', text: `${LABELS.sound}: ${LABELS.soundOn}` }],
+		});
+		expect(runCommand('sound off', CONTEXT)).toEqual({
+			kind: 'sound',
+			enabled: false,
+			lines: [{ kind: 'text', text: `${LABELS.sound}: ${LABELS.soundOff}` }],
+		});
+	});
+
+	it('prints the replay label of site settings when there is no intro to play', () => {
+		expect(runCommand('replay', { ...CONTEXT, introAvailable: false })).toEqual({
+			kind: 'print',
+			lines: [{ kind: 'text', text: `replay: ${LABELS.replayUnavailable}` }],
+		});
 	});
 
 	it('answers unknown commands with the label of site settings and suggestions', () => {
@@ -100,13 +147,33 @@ describe('runCommand', () => {
 			label: 'cd skills',
 			path: '/skills',
 		});
-		expect(runCommand('zzzzzzzz', CONTEXT)).toEqual({
-			kind: 'print',
-			lines: [{ kind: 'text', text: 'zzzzzzzz: command not found' }],
-		});
 		expect(runCommand('sound loud', CONTEXT).kind).toBe('print');
 		expect(runCommand('clear now', CONTEXT).kind).toBe('print');
 		expect(runCommand('cat gamma', CONTEXT).kind).toBe('print');
+	});
+
+	it('points to help when no command is close to what was typed', () => {
+		for (const typed of ['zzzzzzzz', 'foo', 'about', 'cd nowhere', 'cat gamma']) {
+			expect(runCommand(typed, CONTEXT), typed).toEqual({
+				kind: 'print',
+				lines: [
+					{ kind: 'text', text: `${typed}: ${LABELS.notFound}` },
+					{ kind: 'text', text: LABELS.suggestions },
+					{ kind: 'run', command: 'help' },
+				],
+			});
+		}
+	});
+
+	it('suggests the command named by the first word of a line it does not accept', () => {
+		const suggestions = (typed: string): readonly unknown[] => {
+			const result = runCommand(typed, CONTEXT);
+			return result.kind === 'print' ? result.lines.slice(2) : [];
+		};
+		expect(suggestions('ls -la')[0]).toEqual({ kind: 'run', command: 'ls' });
+		expect(suggestions('sound loud')[0]).toEqual({ kind: 'run', command: 'sound' });
+		expect(suggestions('clear now')[0]).toEqual({ kind: 'run', command: 'clear' });
+		expect(suggestions('whoami --all')[0]).toEqual({ kind: 'link', label: 'whoami', path: '/' });
 	});
 
 	it('counts an exchange of adjacent letters as one edit', () => {

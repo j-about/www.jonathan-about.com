@@ -76,17 +76,29 @@ export async function readSiteSettings(
 	);
 }
 
+/**
+ * Asks Directus to update fields of the `site_settings` singleton; resolves
+ * with the HTTP status of its answer (400 when a value fails its validation).
+ */
+export async function requestSiteSettingsUpdate(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	patch: SiteSettingsPatch,
+): Promise<number> {
+	const response = await request.patch(`${stackEnvironment().directusUrl}/items/site_settings`, {
+		headers: authorization,
+		data: patch,
+	});
+	return response.status();
+}
+
 /** Updates fields of the `site_settings` singleton, which triggers the cache invalidation flow. */
 export async function updateSiteSettings(
 	request: APIRequestContext,
 	authorization: Record<string, string>,
 	patch: SiteSettingsPatch,
 ): Promise<void> {
-	const response = await request.patch(`${stackEnvironment().directusUrl}/items/site_settings`, {
-		headers: authorization,
-		data: patch,
-	});
-	expect(response.status()).toBe(200);
+	expect(await requestSiteSettingsUpdate(request, authorization, patch)).toBe(200);
 }
 
 /** Updates one text field of the `profile` singleton, which triggers the cache invalidation flow. */

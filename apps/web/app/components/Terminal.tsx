@@ -3,7 +3,10 @@
  *
  * `TerminalFrame` is the window itself, rendered once by the root layout and
  * kept across client-side navigation: skip link, main area, menu, command
- * line and status bar. `TerminalPage` is what each page puts in the main
+ * line and status bar. Without content (the 503 page, and the 500 page when
+ * `site_settings` cannot be read either) it keeps the skip link, the main
+ * area and the status bar, with the labels of `app/lib/static-labels.ts`, so
+ * the sound toggle is there. `TerminalPage` is what each page puts in the main
  * area: the prompt line with the command that opened the page, and the
  * output, followed by the log of what commands typed on this page printed.
  *
@@ -39,7 +42,9 @@ import {
 import type { CommandHelpEntry, InterfaceLabels, PageEntry, TrackingIds } from '../lib/content.ts';
 import { useExperience } from '../lib/experience.tsx';
 import { handFocusFrom } from '../lib/focus.ts';
+import { screenAnnouncement } from '../lib/screens.ts';
 import { prefersReducedMotion } from '../lib/sound.ts';
+import { STATIC_LABELS, type TerminalLabels } from '../lib/static-labels.ts';
 import { openCookieSettings } from '../lib/tracking.ts';
 import { finishOnInteraction, type PageChangeAnimation, playPageChange } from '../lib/typing.ts';
 import { useScreens } from '../lib/use-screens.ts';
@@ -49,12 +54,6 @@ import { PromptLine } from './Prompt.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 export { PROMPT, PromptLine } from './Prompt.tsx';
-
-/** Skip link text when `site_settings` cannot be read. */
-const FALLBACK_SKIP_LINK = 'Skip to content';
-
-/** Answer of `replay` when the website has no intro to play. */
-const REPLAY_UNAVAILABLE = 'replay: the intro is not available';
 
 export interface TerminalChrome {
 	readonly labels: InterfaceLabels;
@@ -103,7 +102,9 @@ function TranscriptLine({
 		case 'help':
 			return (
 				<p data-block="" className="help-line">
-					<span className="help-command">{line.command}</span>
+					<span className="help-command">
+						<CommandControl command={line.command} path={line.path} onRun={onRun} />
+					</span>
 					{line.description === '' ? null : (
 						<span className="help-description"> {line.description}</span>
 					)}
@@ -112,23 +113,41 @@ function TranscriptLine({
 		case 'link':
 			return (
 				<p data-block="" className="command-link">
-					<Link to={line.path}>{line.label}</Link>
+					<CommandControl command={line.label} path={line.path} onRun={onRun} />
 				</p>
 			);
 		case 'run':
 			return (
 				<p data-block="" className="command-link">
-					<button
-						type="button"
-						className="link-button"
-						disabled={onRun === undefined}
-						onClick={() => onRun?.(line.command)}
-					>
-						{line.command}
-					</button>
+					<CommandControl command={line.command} path={null} onRun={onRun} />
 				</p>
 			);
 	}
+}
+
+/** A command of the log: a link to the page it opens, or a button that runs it. */
+function CommandControl({
+	command,
+	path,
+	onRun,
+}: {
+	readonly command: string;
+	readonly path: string | null;
+	readonly onRun: ((command: string) => void) | undefined;
+}): ReactNode {
+	if (path !== null) {
+		return <Link to={path}>{command}</Link>;
+	}
+	return (
+		<button
+			type="button"
+			className="link-button"
+			disabled={onRun === undefined}
+			onClick={() => onRun?.(command)}
+		>
+			{command}
+		</button>
+	);
 }
 
 /**
@@ -297,15 +316,18 @@ export function TerminalFrame({
 		}
 	}, [transcript, cleared]);
 
+	const labels: TerminalLabels = chrome?.labels ?? STATIC_LABELS;
+	const announcementTemplate = labels.screenAnnouncement;
+
 	const goToScreen = useCallback(
 		(index: number): void => {
 			if (!screens.show(index)) {
 				return;
 			}
 			const position = Math.min(Math.max(1, index + 1), screens.state.count);
-			announce?.(`Screen ${position} of ${screens.state.count}`);
+			announce?.(screenAnnouncement(announcementTemplate, position, screens.state.count));
 		},
-		[announce, screens],
+		[announce, announcementTemplate, screens],
 	);
 
 	const position = screens.state.position;
@@ -342,12 +364,12 @@ export function TerminalFrame({
 						pages: chrome.pages,
 						projects: commands?.projects ?? [],
 						help: commands?.help ?? [],
-						notFound: chrome.labels.notFound,
-						suggestions: chrome.labels.suggestions,
+						labels: chrome.labels,
 						currentPath: location.pathname,
 						soundEnabled: experience?.soundEnabled ?? true,
+						introAvailable: experience?.introAvailable === true,
 					},
-		[chrome, commands, location.pathname, experience?.soundEnabled],
+		[chrome, commands, location.pathname, experience?.soundEnabled, experience?.introAvailable],
 	);
 
 	const print = useCallback((command: string, lines: readonly OutputLine[]): void => {
@@ -391,11 +413,7 @@ export function TerminalFrame({
 					setCleared(true);
 					return;
 				case 'replay':
-					if (experience?.introAvailable === true) {
-						experience.replay();
-					} else {
-						print(command, [{ kind: 'text', text: REPLAY_UNAVAILABLE }]);
-					}
+					experience?.replay();
 					return;
 				case 'sound':
 					experience?.setSoundEnabled(result.enabled);
@@ -421,45 +439,44 @@ export function TerminalFrame({
 		<TerminalSessionContext value={session}>
 			<div className="terminal" ref={terminalRef} inert={overlay === 'intro'}>
 				<a className="skip-link" href="#content">
-					{chrome === null || chrome.labels.skipLink === ''
-						? FALLBACK_SKIP_LINK
-						: chrome.labels.skipLink}
+					{labels.skipLink === '' ? STATIC_LABELS.skipLink : labels.skipLink}
 				</a>
 				<main id="content" className="screen" tabIndex={-1}>
 					{children}
 					{chrome === null ? null : <Menu pages={chrome.pages} currentPath={location.pathname} />}
 				</main>
-				{chrome === null ? null : (
-					<footer className="console">
-						{commandContext === null ? null : (
-							<CommandLine
-								placeholder={chrome.labels.commandPlaceholder}
-								context={commandContext}
-								history={history}
-								onRun={run}
-							/>
-						)}
-						<StatusBar
-							labels={chrome.labels}
-							pager={{
-								position,
-								count,
-								onPrevious: () => goToScreen(position - 2),
-								onNext: () => goToScreen(position),
-							}}
-							{...(experience === null
-								? {}
-								: {
-										sound: {
-											on: experience.soundEnabled,
-											onToggle: () => experience.setSoundEnabled(!experience.soundEnabled),
-										},
-									})}
-							{...(experience?.introAvailable === true ? { onReplay: experience.replay } : {})}
-							{...(chrome.tracking === null ? {} : { cookieSettings: { onOpen: openSettings } })}
+				<footer className="console">
+					{chrome === null || commandContext === null ? null : (
+						<CommandLine
+							placeholder={chrome.labels.commandPlaceholder}
+							helpLabel={chrome.labels.help}
+							context={commandContext}
+							history={history}
+							onRun={run}
 						/>
-					</footer>
-				)}
+					)}
+					<StatusBar
+						labels={labels}
+						pager={{
+							position,
+							count,
+							onPrevious: () => goToScreen(position - 2),
+							onNext: () => goToScreen(position),
+						}}
+						{...(experience === null
+							? {}
+							: {
+									sound: {
+										on: experience.soundEnabled,
+										onToggle: () => experience.setSoundEnabled(!experience.soundEnabled),
+									},
+								})}
+						{...(experience?.introAvailable === true ? { onReplay: experience.replay } : {})}
+						{...(chrome === null || chrome.tracking === null
+							? {}
+							: { cookieSettings: { onOpen: openSettings } })}
+					/>
+				</footer>
 			</div>
 		</TerminalSessionContext>
 	);

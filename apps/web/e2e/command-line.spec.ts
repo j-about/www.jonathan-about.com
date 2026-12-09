@@ -1,16 +1,34 @@
 import type { Locator, Page } from '@playwright/test';
+import {
+	adminAuthorization,
+	readSiteSettings,
+	requestSiteSettingsUpdate,
+	updateSiteSettings,
+} from './support/directus.ts';
 import { expect, test } from './support/fixtures.ts';
 import { expectIntroPlaying, expectPageRevealed } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import {
 	commandInput,
+	expectWholePlaceholder,
+	nextFrames,
 	output,
 	PROMPT,
 	pagePrompt,
 	runCommand,
 	statusBar,
+	TEXT_SPACING_CSS,
 	waitForTerminal,
 } from './support/terminal.ts';
+
+/** Time a content change may take to reach the website. */
+const PROPAGATION_TIMEOUT_MS = 10_000;
+
+/**
+ * A placeholder of 24 characters, the most the validation of
+ * `ui_command_placeholder` accepts, made of short words as a hint is.
+ */
+const LONGEST_PLACEHOLDER = 'type ls, cd or cat, help';
 
 function transcript(page: Page): Locator {
 	return page.getByRole('log');
@@ -75,6 +93,36 @@ test.describe('command line', () => {
 		await expect(commandInput(page)).toHaveValue('');
 	});
 
+	test('the help button lists every command as a link or a button, so typing is never required', async ({
+		page,
+	}) => {
+		const help = page
+			.getByRole('contentinfo')
+			.getByRole('button', { name: SEED.labels.help, exact: true });
+		await expect(help).toBeVisible();
+		await expect(help).toHaveText(`[ ${SEED.labels.help} ]`);
+		await help.click();
+		const log = transcript(page);
+		await expect(log.locator('.prompt')).toHaveText(`${PROMPT} help`);
+		const controls = log.locator('.help-command').locator('a, button');
+		await expect(controls).toHaveText([...SEED.labels.helpCommands]);
+		for (const control of await controls.all()) {
+			await expect(control).toBeEnabled();
+		}
+		// The output of help can fill more than one screen: focus shows the screen of a control.
+		const clear = log.getByRole('button', { name: 'clear', exact: true });
+		await clear.focus();
+		await expect(clear).toBeInViewport();
+		await clear.press('Enter');
+		await expect(output(page)).toBeEmpty();
+		await help.click();
+		const contact = log.getByRole('link', { name: 'contact', exact: true });
+		await contact.focus();
+		await expect(contact).toBeInViewport();
+		await contact.press('Enter');
+		await expect(page).toHaveURL('/contact');
+	});
+
 	test('an unknown command answers command not found with suggestions', async ({ page }) => {
 		await runCommand(page, 'hepl');
 		const log = transcript(page);
@@ -83,6 +131,22 @@ test.describe('command line', () => {
 		await expect(log.getByRole('button', { name: 'help' })).toBeVisible();
 		await log.getByRole('button', { name: 'help' }).click();
 		await expect(log.locator('.help-command').last()).toBeVisible();
+	});
+
+	test('a command close to nothing points to help, and a known first word to its command', async ({
+		page,
+	}) => {
+		const log = transcript(page);
+		const { notFound, suggestions } = SEED.labels;
+		await runCommand(page, 'foo');
+		await expect(log.locator('.verbatim-line')).toHaveText([`foo: ${notFound}`, suggestions]);
+		await expect(log.locator('.command-link')).toHaveText(['help']);
+		await runCommand(page, 'clear');
+		await runCommand(page, 'ls -la');
+		await expect(log.locator('.verbatim-line')).toHaveText([`ls -la: ${notFound}`, suggestions]);
+		await log.getByRole('button', { name: 'ls', exact: true }).click();
+		const menu = SEED.pages.filter((entry) => entry.showInMenu).map((entry) => entry.command);
+		await expect(log.locator('.command-link a')).toHaveText(menu);
 	});
 
 	test('Tab completes commands and their arguments', async ({ page }) => {
@@ -204,13 +268,18 @@ test.describe('command line', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	});
 
-	test('sound turns the sound off and on', async ({ page }) => {
-		const toggle = statusBar(page).getByRole('button', { name: SEED.labels.sound });
+	test('sound turns the sound off and on, with the states of site settings', async ({ page }) => {
+		const { sound, soundOn, soundOff } = SEED.labels;
+		const toggle = statusBar(page).getByRole('button', { name: sound });
 		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+		await expect(toggle).toHaveText(`[ ${sound}: ${soundOn} ]`);
 		await runCommand(page, 'sound off');
 		await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+		await expect(toggle).toHaveText(`[ ${sound}: ${soundOff} ]`);
+		await expect(transcript(page)).toContainText(`${sound}: ${soundOff}`);
 		await runCommand(page, 'sound');
 		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+		await expect(transcript(page)).toContainText(`${sound}: ${soundOn}`);
 	});
 
 	test('replay plays the intro again', async ({ page }) => {
@@ -234,6 +303,59 @@ test.describe('command line', () => {
 			const name = (await control.getAttribute('aria-label')) ?? (await control.textContent());
 			expect(box?.height ?? 0, `height of ${name}`).toBeGreaterThanOrEqual(minimum);
 			expect(box?.width ?? 0, `width of ${name}`).toBeGreaterThanOrEqual(minimum);
+		}
+	});
+});
+
+test.describe('command placeholder at 320x568', () => {
+	test.use({ viewport: { width: 320, height: 568 } });
+
+	/** Reloads the page until the command field shows `placeholder`. */
+	async function waitForPlaceholder(page: Page, placeholder: string): Promise<void> {
+		const field = page.locator('[data-command-input]');
+		await expect
+			.poll(
+				async () => {
+					await page.reload();
+					await waitForTerminal(page);
+					return field.getAttribute('placeholder');
+				},
+				{ timeout: PROPAGATION_TIMEOUT_MS, intervals: [250] },
+			)
+			.toBe(placeholder);
+	}
+
+	test('the longest placeholder Directus accepts shows whole, with and without text spacing', async ({
+		page,
+		request,
+	}) => {
+		expect(LONGEST_PLACEHOLDER).toHaveLength(24);
+		const authorization = await adminAuthorization(request);
+		const original = await readSiteSettings(request, authorization, ['ui_command_placeholder']);
+		const longer = { ui_command_placeholder: `${LONGEST_PLACEHOLDER}!` };
+		expect(await requestSiteSettingsUpdate(request, authorization, longer)).toBe(400);
+		await page.goto('/');
+		await waitForTerminal(page);
+		try {
+			await updateSiteSettings(request, authorization, {
+				ui_command_placeholder: LONGEST_PLACEHOLDER,
+			});
+			await waitForPlaceholder(page, LONGEST_PLACEHOLDER);
+			for (const spacing of [false, true]) {
+				const label = spacing ? 'with text spacing' : 'without text spacing';
+				if (spacing) {
+					await page.addStyleTag({ content: TEXT_SPACING_CSS });
+					await nextFrames(page);
+				}
+				await expectWholePlaceholder(page, label);
+				expect(
+					await page.evaluate(() => document.documentElement.scrollWidth),
+					`page width ${label}`,
+				).toBeLessThanOrEqual(320);
+			}
+		} finally {
+			await updateSiteSettings(request, authorization, original);
+			await waitForPlaceholder(page, SEED.labels.commandPlaceholder);
 		}
 	});
 });

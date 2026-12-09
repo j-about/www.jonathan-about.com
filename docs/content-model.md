@@ -17,7 +17,9 @@ Conventions:
   `ja_validation_<collection>_<field>`) stored in English and French in `directus_translations`.
   The administrator account gets the French interface at its first startup.
 - Lengths are maximum numbers of characters, chosen to fit the terminal layout at the smallest
-  supported viewport (320 × 568 CSS px, 36 columns of terminal text).
+  supported viewport (320 × 568 CSS px, 36 columns of terminal text). The command field's
+  placeholder is set in a 16 px font on one line: its validation keeps it to 24 characters, which
+  fit that width with WCAG text spacing.
 - Validation patterns are checked by the Studio when an item is saved; the content seed is checked
   against the same rules by `apps/directus/test/unit/seed-content.test.ts`.
 
@@ -60,13 +62,19 @@ The form is divided into four groups (presentation fields without data): `group_
 | Interface | `ui_gate_connect`        | string(32)   | yes      |                                                | Gate button label (`Click to connect`).                             |
 | Interface | `ui_skip_intro`          | string(32)   | yes      |                                                | `Skip intro`                                                        |
 | Interface | `ui_skip_link`           | string(40)   | yes      |                                                | Skip link (`Skip to content`).                                      |
+| Interface | `ui_screen_announcement` | string(60)   | yes      | contains `{position}` and `{count}`            | Announced on a screen change (`Screen {position} of {count}`).      |
 | Interface | `ui_previous`            | string(16)   | yes      |                                                | Status bar, previous screen.                                        |
 | Interface | `ui_next`                | string(16)   | yes      |                                                | Status bar, next screen.                                            |
 | Interface | `ui_sound`               | string(16)   | yes      |                                                | Sound toggle label (`sound`).                                       |
 | Interface | `ui_replay`              | string(16)   | yes      |                                                | `replay`                                                            |
+| Interface | `ui_sound_on`            | string(8)    | yes      |                                                | Sound state shown while sound is on (`on`).                         |
+| Interface | `ui_sound_off`           | string(8)    | yes      |                                                | Sound state shown while sound is off (`off`).                       |
 | Interface | `ui_legal`               | string(16)   | yes      |                                                | `legal`                                                             |
 | Interface | `ui_cookie_settings`     | string(24)   | yes      |                                                | `cookie settings`                                                   |
-| Interface | `ui_command_placeholder` | string(48)   | yes      |                                                | Placeholder of the optional command line.                           |
+| Interface | `ui_replay_unavailable`  | string(60)   | yes      |                                                | `replay` without an intro to play (`the intro is not available`).   |
+| Interface | `ui_ongoing`             | string(16)   | yes      |                                                | End of an ongoing education entry (`present`).                      |
+| Interface | `ui_command_placeholder` | string(48)   | yes      | at most 24 characters                          | Placeholder and name of the command field.                          |
+| Interface | `ui_help`                | string(16)   | yes      |                                                | Button after the command field that runs `help` (`help`).           |
 | Interface | `ui_command_help`        | json         | yes      | list of `{ command, description: string(60) }` | Output of `help`; `command` is one of the built-in commands.        |
 | Interface | `ui_not_found`           | string(60)   | yes      |                                                | Answer to an unknown command and 404 message (`command not found`). |
 | Interface | `ui_suggestions`         | string(40)   | yes      |                                                | Introduces suggestions (`Did you mean:`).                           |
@@ -76,6 +84,11 @@ The form is divided into four groups (presentation fields without data): `group_
 
 The built-in commands offered by `ui_command_help.command` are `help`, `ls`, `cd`, `cat`,
 `whoami`, `contact`, `legal`, `clear`, `replay` and `sound`.
+
+`ui_screen_announcement`, `ui_sound_on`, `ui_sound_off`, `ui_replay_unavailable`, `ui_ongoing` and
+`ui_help` have a database default equal to their seed value: the seed is imported once per
+database, so a database seeded before these fields existed gets their value when the configuration
+adds them.
 
 ### `intro_settings`
 

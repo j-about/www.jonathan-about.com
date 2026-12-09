@@ -5,6 +5,7 @@ import {
 	announcer,
 	CONTENT_PATHS,
 	commandInput,
+	expectWholePlaceholder,
 	nextFrames,
 	pagerPosition,
 	runCommand,
@@ -145,11 +146,6 @@ async function gotoBeforeStylesheet(page: Page, path: string): Promise<void> {
 	await waitForTerminal(page);
 }
 
-/** Sizes at which the text-spacing overrides are checked after the page has loaded. */
-const TEXT_SPACING_SIZES = SIZES.filter((size) =>
-	['320x568', '1280x800', '1280x800 at 200 %'].includes(size.name),
-);
-
 for (const size of SIZES) {
 	test.describe(`screens at ${size.name}`, () => {
 		test.use({ viewport: size.viewport, deviceScaleFactor: size.deviceScaleFactor });
@@ -173,7 +169,7 @@ for (const size of SIZES) {
 	});
 }
 
-for (const size of TEXT_SPACING_SIZES) {
+for (const size of SIZES) {
 	test.describe(`text spacing after load at ${size.name}`, () => {
 		test.use({ viewport: size.viewport, deviceScaleFactor: size.deviceScaleFactor });
 
@@ -185,6 +181,36 @@ for (const size of TEXT_SPACING_SIZES) {
 				await page.addStyleTag({ content: TEXT_SPACING_CSS });
 				await nextFrames(page);
 				await expectScreens(page, `${path} with text spacing added after load`);
+			}
+		});
+	});
+}
+
+for (const size of SIZES) {
+	test.describe(`command line at ${size.name}`, () => {
+		test.use({ viewport: size.viewport, deviceScaleFactor: size.deviceScaleFactor });
+
+		test('the field shows its whole placeholder and the help button, with and without text spacing', async ({
+			page,
+		}) => {
+			await page.goto('/');
+			await waitForTerminal(page);
+			const help = statusBar(page).getByRole('button', { name: SEED.labels.help, exact: true });
+			for (const spacing of [false, true]) {
+				const label = spacing ? 'with text spacing' : 'without text spacing';
+				if (spacing) {
+					await page.addStyleTag({ content: TEXT_SPACING_CSS });
+					await nextFrames(page);
+				}
+				await expectWholePlaceholder(page, label);
+				const box = await help.boundingBox();
+				if (box === null) {
+					throw new Error(`the help button is not laid out ${label}`);
+				}
+				expect(box.x, `left of the help button ${label}`).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width, `right of the help button ${label}`).toBeLessThanOrEqual(
+					size.viewport.width,
+				);
 			}
 		});
 	});
@@ -229,7 +255,11 @@ test.describe('screens', () => {
 		await page.keyboard.press('PageDown');
 		await expect(pagerPosition(page)).toHaveText(`2/${count}`);
 		await expect(page).toHaveURL('/skills?page=2');
-		await expect(announcer(page)).toHaveText(`Screen 2 of ${count}`);
+		await expect(announcer(page)).toHaveText(
+			SEED.labels.screenAnnouncement
+				.replaceAll('{position}', '2')
+				.replaceAll('{count}', String(count)),
+		);
 		await page.keyboard.press('PageUp');
 		await expect(pagerPosition(page)).toHaveText(`1/${count}`);
 		await page.keyboard.press('ArrowDown');

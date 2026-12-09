@@ -101,20 +101,26 @@ repository.
 The export has no equivalent for the interface strings of `site_settings`; they are written in
 English for the terminal:
 
-| Field                    | Seed                      |
-| ------------------------ | ------------------------- |
-| `ui_gate_connect`        | `Click to connect`        |
-| `ui_skip_intro`          | `Skip intro`              |
-| `ui_skip_link`           | `Skip to content`         |
-| `ui_previous`            | `previous`                |
-| `ui_next`                | `next`                    |
-| `ui_sound`               | `sound`                   |
-| `ui_replay`              | `replay`                  |
-| `ui_legal`               | `legal`                   |
-| `ui_cookie_settings`     | `cookie settings`         |
-| `ui_command_placeholder` | `type a command, or help` |
-| `ui_not_found`           | `command not found`       |
-| `ui_suggestions`         | `Did you mean:`           |
+| Field                    | Seed                           |
+| ------------------------ | ------------------------------ |
+| `ui_gate_connect`        | `Click to connect`             |
+| `ui_skip_intro`          | `Skip intro`                   |
+| `ui_skip_link`           | `Skip to content`              |
+| `ui_screen_announcement` | `Screen {position} of {count}` |
+| `ui_previous`            | `previous`                     |
+| `ui_next`                | `next`                         |
+| `ui_sound`               | `sound`                        |
+| `ui_replay`              | `replay`                       |
+| `ui_sound_on`            | `on`                           |
+| `ui_sound_off`           | `off`                          |
+| `ui_legal`               | `legal`                        |
+| `ui_cookie_settings`     | `cookie settings`              |
+| `ui_replay_unavailable`  | `the intro is not available`   |
+| `ui_ongoing`             | `present`                      |
+| `ui_command_placeholder` | `type a command, or help`      |
+| `ui_help`                | `help`                         |
+| `ui_not_found`           | `command not found`            |
+| `ui_suggestions`         | `Did you mean:`                |
 
 `ui_command_help` describes the ten built-in commands:
 

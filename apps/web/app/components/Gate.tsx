@@ -77,7 +77,7 @@ export function Gate({
 				>
 					{labels.skipIntro}
 				</button>
-				<SoundToggle label={labels.sound} enabled={soundEnabled} onToggle={onSoundToggle} />
+				<SoundToggle labels={labels} enabled={soundEnabled} onToggle={onSoundToggle} />
 			</div>
 		</section>
 	);

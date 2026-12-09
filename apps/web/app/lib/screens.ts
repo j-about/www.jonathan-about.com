@@ -183,6 +183,15 @@ export function parsePageParameter(value: string | null): number {
 	return Math.max(1, Number(value));
 }
 
+/**
+ * Announcement of the screen shown: `template` (`ui_screen_announcement`) with
+ * every `{position}` and `{count}` replaced by the screen's number and the
+ * number of screens.
+ */
+export function screenAnnouncement(template: string, position: number, count: number): string {
+	return template.replaceAll('{position}', String(position)).replaceAll('{count}', String(count));
+}
+
 /** `search` with `page` set to `screen` (from 1), or removed for the first screen. */
 export function withPageParameter(search: string, screen: number): string {
 	const parameters = new URLSearchParams(search);

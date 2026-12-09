@@ -23,9 +23,6 @@ import type { CommandSuggestion } from '../lib/suggestions.ts';
 import { AsciiLogo } from './AsciiLogo.tsx';
 import { Markdown } from './Markdown.tsx';
 
-/** Word shown in place of the end month of an ongoing education entry. */
-const ONGOING = 'present';
-
 /**
  * Heading of an output. Page titles are set in capitals; `verbatim` keeps the
  * text as typed (error messages that repeat the visitor's input).
@@ -227,9 +224,12 @@ function MonthTime({ month }: { readonly month: string }): ReactNode {
 export function EducationOutput({
 	title,
 	entries,
+	ongoing,
 }: {
 	readonly title: string;
 	readonly entries: readonly EducationContent[];
+	/** Shown in place of the end month of an ongoing entry. */
+	readonly ongoing: string;
 }): ReactNode {
 	const editAttributes = useEditAttributes();
 	return (
@@ -248,7 +248,7 @@ export function EducationOutput({
 					>
 						<p className="dates">
 							<MonthTime month={entry.startMonth} /> –{' '}
-							{entry.endMonth === null ? ONGOING : <MonthTime month={entry.endMonth} />}
+							{entry.endMonth === null ? ongoing : <MonthTime month={entry.endMonth} />}
 						</p>
 						<p>{entry.fieldOfStudy}</p>
 						<p className="detail">

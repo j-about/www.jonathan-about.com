@@ -836,7 +836,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 24,
+        "sort": 30,
         "special": [
           "cast-json"
         ],
@@ -894,14 +894,14 @@
         "group": "group_interface",
         "hidden": false,
         "interface": "input",
-        "note": null,
+        "note": "$t:ja_note_site_settings_ui_command_placeholder",
         "options": {
           "trim": true
         },
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 23,
+        "sort": 28,
         "special": null,
         "translations": [
           {
@@ -913,9 +913,17 @@
             "translation": "Texte indicatif de la ligne de commande"
           }
         ],
-        "validation": null,
-        "validation_message": null,
-        "width": "full"
+        "validation": {
+          "_and": [
+            {
+              "ui_command_placeholder": {
+                "_regex": "^.{1,24}$"
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_site_settings_ui_command_placeholder",
+        "width": "half"
       },
       "schema": {
         "data_type": "character varying",
@@ -956,7 +964,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 22,
+        "sort": 25,
         "special": null,
         "translations": [
           {
@@ -1049,6 +1057,61 @@
     },
     {
       "collection": "site_settings",
+      "field": "ui_help",
+      "meta": {
+        "collection": "site_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "ui_help",
+        "group": "group_interface",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_site_settings_ui_help",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 29,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Help button"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Bouton d’aide"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": "help",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 16,
+        "name": "ui_help",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "site_settings"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "site_settings",
       "field": "ui_legal",
       "meta": {
         "collection": "site_settings",
@@ -1066,7 +1129,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 21,
+        "sort": 24,
         "special": null,
         "translations": [
           {
@@ -1121,7 +1184,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 18,
+        "sort": 19,
         "special": null,
         "translations": [
           {
@@ -1176,7 +1239,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 25,
+        "sort": 31,
         "special": null,
         "translations": [
           {
@@ -1214,6 +1277,61 @@
     },
     {
       "collection": "site_settings",
+      "field": "ui_ongoing",
+      "meta": {
+        "collection": "site_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "ui_ongoing",
+        "group": "group_interface",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_site_settings_ui_ongoing",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 27,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "End of an ongoing education entry"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Fin d’une formation en cours"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": "present",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 16,
+        "name": "ui_ongoing",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "site_settings"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "site_settings",
       "field": "ui_previous",
       "meta": {
         "collection": "site_settings",
@@ -1231,7 +1349,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 17,
+        "sort": 18,
         "special": null,
         "translations": [
           {
@@ -1286,7 +1404,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 20,
+        "sort": 21,
         "special": null,
         "translations": [
           {
@@ -1316,6 +1434,129 @@
         "is_unique": false,
         "max_length": 16,
         "name": "ui_replay",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "site_settings"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "site_settings",
+      "field": "ui_replay_unavailable",
+      "meta": {
+        "collection": "site_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "ui_replay_unavailable",
+        "group": "group_interface",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_site_settings_ui_replay_unavailable",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 26,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Intro unavailable message"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Message « intro indisponible »"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "full"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": "the intro is not available",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 60,
+        "name": "ui_replay_unavailable",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "site_settings"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "site_settings",
+      "field": "ui_screen_announcement",
+      "meta": {
+        "collection": "site_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "ui_screen_announcement",
+        "group": "group_interface",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_site_settings_ui_screen_announcement",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 17,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Screen change announcement"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Annonce du changement d’écran"
+          }
+        ],
+        "validation": {
+          "_and": [
+            {
+              "ui_screen_announcement": {
+                "_regex": "\\{position\\}"
+              }
+            },
+            {
+              "ui_screen_announcement": {
+                "_regex": "\\{count\\}"
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_site_settings_ui_screen_announcement",
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": "Screen {position} of {count}",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 60,
+        "name": "ui_screen_announcement",
         "numeric_precision": null,
         "numeric_scale": null,
         "table": "site_settings"
@@ -1451,7 +1692,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 19,
+        "sort": 20,
         "special": null,
         "translations": [
           {
@@ -1489,6 +1730,116 @@
     },
     {
       "collection": "site_settings",
+      "field": "ui_sound_off",
+      "meta": {
+        "collection": "site_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "ui_sound_off",
+        "group": "group_interface",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_site_settings_ui_sound_off",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 23,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Sound off"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Son coupé"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": "off",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 8,
+        "name": "ui_sound_off",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "site_settings"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "site_settings",
+      "field": "ui_sound_on",
+      "meta": {
+        "collection": "site_settings",
+        "conditions": null,
+        "display": null,
+        "display_options": null,
+        "field": "ui_sound_on",
+        "group": "group_interface",
+        "hidden": false,
+        "interface": "input",
+        "note": "$t:ja_note_site_settings_ui_sound_on",
+        "options": {
+          "trim": true
+        },
+        "readonly": false,
+        "required": true,
+        "searchable": true,
+        "sort": 22,
+        "special": null,
+        "translations": [
+          {
+            "language": "en-US",
+            "translation": "Sound on"
+          },
+          {
+            "language": "fr-FR",
+            "translation": "Son activé"
+          }
+        ],
+        "validation": null,
+        "validation_message": null,
+        "width": "half"
+      },
+      "schema": {
+        "data_type": "character varying",
+        "default_value": "on",
+        "foreign_key_column": null,
+        "foreign_key_table": null,
+        "generation_expression": null,
+        "has_auto_increment": false,
+        "is_generated": false,
+        "is_indexed": false,
+        "is_nullable": false,
+        "is_primary_key": false,
+        "is_unique": false,
+        "max_length": 8,
+        "name": "ui_sound_on",
+        "numeric_precision": null,
+        "numeric_scale": null,
+        "table": "site_settings"
+      },
+      "type": "string"
+    },
+    {
+      "collection": "site_settings",
       "field": "ui_suggestions",
       "meta": {
         "collection": "site_settings",
@@ -1506,7 +1857,7 @@
         "readonly": false,
         "required": true,
         "searchable": true,
-        "sort": 26,
+        "sort": 32,
         "special": null,
         "translations": [
           {

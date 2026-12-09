@@ -118,6 +118,9 @@ test.describe('pages', () => {
 		for (const [index, entry] of expected.entries()) {
 			const item = entries.nth(index);
 			await expect(item).toContainText(monthLabel(entry.startMonth));
+			await expect(item).toContainText(
+				entry.endMonth === null ? SEED.labels.ongoing : monthLabel(entry.endMonth),
+			);
 			await expect(item).toContainText(entry.fieldOfStudy);
 			await expect(item).toContainText(`${entry.degree}, ${entry.school}`);
 		}

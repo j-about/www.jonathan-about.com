@@ -4,6 +4,7 @@ import {
 	createTranslator,
 	interfaceName,
 	renderContentTypes,
+	translationText,
 } from '../../src/tools/content-types.ts';
 
 const english = (translation: string) => [{ language: 'en-US', translation }];
@@ -146,6 +147,11 @@ const snapshot: SchemaSnapshot = {
 const translate = createTranslator([
 	{ key: 'site_settings_note', language: 'en-US', value: 'Settings of the whole site.' },
 	{ key: 'site_settings_note', language: 'fr-FR', value: 'Réglages du site.' },
+	{
+		key: 'site_settings_placeholder_note',
+		language: 'en-US',
+		value: "Keep {'{'}count{'}'} in the text.",
+	},
 ]);
 
 describe('interfaceName', () => {
@@ -167,6 +173,11 @@ describe('createTranslator', () => {
 		expect(translate('$t:missing')).toBeUndefined();
 		expect(translate('Plain')).toBe('Plain');
 		expect(translate(null)).toBeUndefined();
+	});
+
+	it('shows the literal interpolations of vue-i18n as the Studio does', () => {
+		expect(translate('$t:site_settings_placeholder_note')).toBe('Keep {count} in the text.');
+		expect(translationText("{'@'} and {'|'}")).toBe('@ and |');
 	});
 });
 

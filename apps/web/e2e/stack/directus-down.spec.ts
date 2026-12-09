@@ -1,3 +1,4 @@
+import { audioStates, recordAudioContexts } from '../support/audio.ts';
 import { expectNoAxeViolations } from '../support/axe.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { SEED } from '../support/seed.ts';
@@ -61,6 +62,38 @@ test('an empty cache while Directus is down answers the 503 page', async ({ page
 	await expectNoAxeViolations(page, 'the 503 page');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expectNoAxeViolations(page, 'the 503 page at 390x844');
+});
+
+test('the 503 page has the console of every page, and its sound toggle stops the hum', async ({
+	page,
+}) => {
+	await stopDirectus();
+	await restartWebsite();
+	await recordAudioContexts(page);
+	const response = await page.goto('/skills');
+	expect(response?.status()).toBe(503);
+	await expect(page.getByRole('main')).toHaveCount(1);
+	await expect(page.getByRole('navigation'), 'no menu without the pages').toHaveCount(0);
+	const consoleArea = page.getByRole('contentinfo');
+	await expect(consoleArea).toBeVisible();
+	await expect(consoleArea.locator('[data-pager-position]')).toHaveText('1/1');
+	await expect(consoleArea.getByRole('link', { name: 'legal', exact: true })).toBeVisible();
+	await expect(consoleArea.getByRole('button', { name: 'replay' })).toHaveAttribute(
+		'aria-disabled',
+		'true',
+	);
+	const toggle = consoleArea.getByRole('button', { name: 'sound' });
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await expect(toggle).toHaveText('[ sound: on ]');
+	expect(await audioStates(page), 'nothing plays before an interaction').toEqual([]);
+
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+	await expect.poll(() => audioStates(page)).toEqual(['running']);
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await expect(toggle).toHaveText('[ sound: off ]');
+	await expect.poll(() => audioStates(page)).toEqual(['suspended']);
 });
 
 test('the website serves content again once Directus is back', async ({ request }) => {

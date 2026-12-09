@@ -7,12 +7,16 @@ tests check, and the manual checks with screen readers that the automated tests 
 
 - **Structure.** Every page has `lang="en"`, one `<h1>`, headings in order, and the landmarks
   `main` (prompt line, output, menu), `nav` (the menu) and `contentinfo` (the console: command line
-  and status bar). The first focusable element is the skip link to the main area.
+  and status bar). The 503 page, and the 500 page when the content cannot be read either, have no
+  menu and no command line: their landmarks are `main` and `contentinfo`, which holds the status bar
+  with its sound toggle. The first focusable element is the skip link to the main area.
 - **Colour.** Text is phosphor green `#79fdad` on black (16.5:1); secondary text and disabled
-  controls are `#3eb15d` (7.7:1); a focused or hovered control is black on `#79fdad` (16.5:1), the
-  current page of the menu black on `#3eb15d` (7.7:1). Focus also has a 2 px `#b2f7d9` outline.
-  Meaning never relies on colour alone: the current page has `aria-current="page"`, disabled
-  buttons `aria-disabled`.
+  controls are `#3eb15d` (7.7:1); a focused or hovered link or button (menu, status bar, links of
+  the output, buttons of the log, completions, gate) is black on `#79fdad` (16.5:1), the current
+  page of the menu black on `#3eb15d` (7.7:1). Focus also has a 2 px `#b2f7d9` outline, which is all
+  a focused command field or output block shows. Meaning never relies on colour alone: the current
+  page has `aria-current="page"`, and disabled buttons have `aria-disabled` and a line through their
+  label.
 - **Screens.** The blocks of the screens not shown are visually hidden but stay in the accessibility
   tree, so a screen reader reads the whole page in order. Moving focus to a link or button of
   another screen (Tab, a screen reader's focus) shows that screen. Screen changes are announced
@@ -30,7 +34,8 @@ tests check, and the manual checks with screen readers that the automated tests 
   output is a `log` that is in the page, empty, from the first render, so that each output is
   announced as it is added. A button of the log whose command empties the output (`clear`) or the
   log (the page shown, opened again) hands focus to the main area. Every command is also a link or
-  button (menu, status bar, suggestions), so typing is never required.
+  button (the menu, the status bar, the `[ help ]` button after the field, labelled `ui_help`, and
+  the commands that `help` lists, suggestions), so typing is never required.
 - **Gate.** The gate is a region named after the site, its connect button has focus, and
   `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
   last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`) while
@@ -46,16 +51,21 @@ tests check, and the manual checks with screen readers that the automated tests 
 - **Motion and sound.** With `prefers-reduced-motion: reduce`, page changes show at once, the gate's
   cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven
   times (under five seconds). Nothing plays before the first click or key press; the hum then
-  plays until the sound toggle, present on the gate and on every page, turns it off.
+  plays until the sound toggle, present on the gate and in the status bar of every page (the 503
+  and 500 pages included), turns it off.
 - **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels. The page is
   split again whenever its layout changes (zoom, window size, fonts, user styles such as
   text-spacing overrides applied after load), so that no screen overflows. When a block cannot fit
   on a screen (200 % zoom and more on small windows, user text spacing), the page stops splitting
   and scrolls vertically, so content is never clipped. A project's ASCII logo shrinks to the width
   and the height of its screen, down to half the text size, and stays whole under user letter, word
-  and line spacing.
-- **Targets.** Buttons and list links are at least 24 px high, 44 px on touch screens; the command
-  field's text is at least 16 px.
+  and line spacing. The command field is at least as wide as its placeholder, which is at most 24
+  characters: when the row is too narrow, the `[ help ]` button moves to the next line, and the
+  field to a line of its own if the prompt leaves it too little room.
+- **Targets.** Every link and button is at least 24 px wide and high, and 44 px on touch screens
+  (`pointer: coarse`): the links of the terminal, those of running text and the skip link included,
+  and the buttons of the log are boxes padded to that height. The command field is at least 24 px
+  high, 44 px on touch screens, and its text at least 16 px.
 - **Consent banner.** Cookiebot's banner (shown only when tracking IDs are configured) keeps its own
   markup and keyboard behaviour; the stylesheet only restyles it.
 
@@ -78,9 +88,22 @@ tests check, and the manual checks with screen readers that the automated tests 
   and the title announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
-  load at 320x568, 1280x800 and 1280x800 at 200 % zoom, split again or scrolling, without clipped
-  blocks; the output of commands on screens that fit; a project page at 320x568 that fits its
-  screens without layout shift, its logo whole with text spacing.
+  load at the same six sizes, split again or scrolling, without clipped blocks; the output of
+  commands on screens that fit; a project page at 320x568 that fits its screens without layout
+  shift, its logo whole with text spacing; the command field as wide as its placeholder and the
+  `[ help ]` button inside the window at the six sizes, with and without text spacing.
+  `e2e/command-line.spec.ts` sets the longest placeholder Directus accepts (24 characters; it
+  refuses 25) and checks the same at 320x568.
+- **Targets** (`e2e/targets.spec.ts`): every link, button and field of every screen of every page
+  and of the 404 page, and of the log after `help`, an unknown command, `ls` and a completion, at
+  least 24 px wide and high with a mouse at 320x568 and 1280x800, and 44 px on the touch screens of
+  the phone projects.
+- **Focus and state** (`e2e/accessibility.spec.ts`): a link of the output and a button of the log,
+  focused with Tab, are black on `#79fdad` with the outline; a disabled status bar button is struck
+  through and an enabled one is not.
+- **Pages without content** (`e2e/stack/directus-down.spec.ts`): the 503 page has `main` and
+  `contentinfo` but no menu, and its status bar's sound toggle, present before any interaction,
+  suspends the hum that the first key press starts.
 - **Lighthouse**: accessibility score 100 on every page and on the gate
   ([`measurements.md`](./measurements.md#lighthouse)).
 
@@ -92,7 +115,8 @@ Run before a release that changes the interface, with the seed content or produc
 - VoiceOver with Safari on macOS;
 - VoiceOver with Safari on iOS.
 
-Record the date, versions and any failure in the pull request.
+The last section, the intro's frame rate, needs a laptop rather than a screen reader. Record the
+date, versions and any failure in the pull request.
 
 ### Gate (new browser session)
 
@@ -141,8 +165,9 @@ Record the date, versions and any failure in the pull request.
 
 ### Screens and status bar
 
-- [ ] On a page with several screens, `next` announces `Screen 2 of n`; on the last screen `next`
-      is announced as dimmed or unavailable and does nothing; `previous` likewise on the first.
+- [ ] On a page with several screens, `next` announces `Screen 2 of n` (or the text of
+      `ui_screen_announcement`); on the last screen `next` is announced as dimmed or unavailable,
+      is struck through on the display, and does nothing; `previous` likewise on the first.
 - [ ] With NVDA in focus mode, or VoiceOver with focus outside the command line, Page Down and Page
       Up change screens and announce them.
 - [ ] The sound toggle announces its state, and the state changes on Space or Enter.
@@ -159,6 +184,11 @@ Record the date, versions and any failure in the pull request.
 - [ ] The field is announced as an edit field named `type a command, or help` (or the label in
       `ui_command_placeholder`).
 - [ ] Typing `help` and Enter: the output is announced (log) and the field keeps focus, empty.
+- [ ] Activating the `[ help ]` button after the field (or the label in `ui_help`): the same output
+      is announced; each command it lists is announced as a link (`cd`, `whoami`, `contact`,
+      `legal`) or a button (the others).
+- [ ] Typing `foo` and Enter: `foo: command not found`, `Did you mean:` and a `help` button are
+      announced.
 - [ ] Typing `c` and Tab: the candidates are announced; each is a button that completes the command
       and returns focus to the field.
 - [ ] Typing `hepl` and Enter: `hepl: command not found`, `Did you mean:` and a `help` button are
@@ -182,7 +212,8 @@ Record the date, versions and any failure in the pull request.
 ### Error pages
 
 - [ ] An unknown path reads `<path>: command not found`, then the suggestions as links.
-- [ ] With Directus stopped and an empty cache, the 503 page reads its heading and the terminal.
+- [ ] With Directus stopped and an empty cache, the 503 page reads its heading and the terminal,
+      and its status bar has the sound toggle, which stops the hum.
 
 ### Display settings
 
@@ -191,7 +222,24 @@ Record the date, versions and any failure in the pull request.
       focused link, or the first block of its screen, on the display.
 - [ ] A text-spacing bookmarklet (line height 1.5, paragraph spacing 2, letter spacing 0.12 and word
       spacing 0.16 times the font size) applied after load: the page is split again, nothing is
-      clipped, a project's ASCII logo stays whole, and focus stays on the display.
+      clipped, a project's ASCII logo stays whole, the command field shows its whole placeholder,
+      and focus stays on the display.
 - [ ] Windows high contrast (forced colours): text, focus and buttons stay visible.
 - [ ] Reduced motion (operating system setting): page changes are instant, the gate's cursor does
       not blink.
+
+### Intro frame rate on a mid-range laptop
+
+Run before a release that changes the intro (`packages/intro`) or its settings, on a mid-range
+laptop (integrated graphics, the display at its usual refresh rate of 60 Hz or more, on mains
+power) with the latest Chrome, the operating system's reduced motion off.
+
+- [ ] In a new private window, open the website with `?fps` added to the address (for example
+      `https://www.jonathan-about.com/?fps`) and choose `Click to connect`. The intro shows its
+      frame rate at the top right, `<n> fps · webgl`, refreshed twice a second. Pass: the overlay
+      says `webgl` and reads 55 fps or more from the digital rain to the moment the terminal shows,
+      through the cycling digits and their cuts and the dive into the last digit; the readings of
+      the first second, while the glyphs are prepared, do not count. Record the laptop, its
+      graphics, the browser version and the lowest reading with what was on screen then.
+- [ ] Still on that page, with `?fps` in the address, choose `replay` in the status bar: the same
+      result.

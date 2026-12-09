@@ -124,7 +124,12 @@ async function education(scope: RequestScope): Promise<EducationPageData> {
 		readContent(scope.state.content.layout()),
 		readContent(scope.state.content.education()),
 	]);
-	return { route: 'education', ...(await pageBase(scope, '/education', layout)), entries };
+	return {
+		route: 'education',
+		...(await pageBase(scope, '/education', layout)),
+		entries,
+		ongoing: layout.site.labels.ongoing,
+	};
 }
 
 async function contact(scope: RequestScope): Promise<ContactPageData> {
