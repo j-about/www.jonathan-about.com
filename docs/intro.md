@@ -396,14 +396,15 @@ on the machine from failing the test.
 Milliseconds, one recorded run in the Chromium of the Playwright image (159.0.8154.6). Frames and
 keydowns are those of the preparation, the keydowns being those whose time stamp falls in it; the
 duration of a keydown runs from the key press to the next frame presented. Between slices, frames
-come about every 20 ms. The longest gaps counted from the end of the creation fall before the first
-yield, between the first two frames of the new canvas, while the faces are loaded; nothing of the
-preparation runs then. No task or frame of the preparation reaches 50 ms in this run, and no keydown
-during it takes more than 56 ms. The longest task of the start is the creation of the WebGL engine
-(the WebGL context, the first run of the engine and three.js code, and the plan), in the task that
-calls `startIntro`. In the second after `ready`, Canvas 2D keydowns take up to 688 ms although no
-task reaches 50 ms then: their duration waits for the next frame presented, which headless Chromium
-presents late with Canvas 2D.
+come about every 20 ms. In 16 of the 20 starts, the longest gap counted from the end of the creation
+falls before the first yield, between the first two frames of the new canvas, while the faces are
+loaded, when nothing of the preparation runs; in the other 4 it falls during the slices and equals
+the longest gap counted from the first yield. No task or frame of the preparation reaches 50 ms in
+this run, and no keydown during it takes more than 56 ms. The longest task of the start is the
+creation of the WebGL engine (the WebGL context, the first run of the engine and three.js code, and
+the plan), in the task that calls `startIntro`. In the second after `ready`, Canvas 2D keydowns take
+up to 688 ms although no task reaches 50 ms then: their duration waits for the next frame presented,
+which headless Chromium presents late with Canvas 2D.
 
 The numbers vary from run to run, the more so as other work shared the machine. Over seven runs
 (35 starts per renderer and input), the WebGL preparation took 0.29 to 0.95 s and the Canvas 2D one
@@ -480,9 +481,10 @@ moments differ in edge pixels from the committed ones while showing the same fra
   In the WebKit 27.2 of the Playwright image, which has no `scheduler.postTask` and so gets the
   slices as messages, without slowdown, each sheet step takes at most 7 ms, but some steps, at
   varying positions, are followed by a stall of 54 to 234 ms before the next task, so frames are 66
-  to 395 ms apart at the longest during the preparation (1.2 s in one start of 20). With the sheets
-  built in a single task, frames are 414 to 518 ms apart at the longest in the second after `ready`
-  instead (1.1 s in one start of 8).
+  to 395 ms apart at the longest during the preparation in one series of 20 starts (1.2 s in one of
+  them), and 18 to 698 ms apart in other series in the same image. With the sheets built in a single
+  task, frames are 414 to 518 ms apart at the longest in the second after `ready` instead (1.1 s in
+  one start of 8).
 - Once the Canvas 2D sprite sheets are ready, a resize that changes the text sizes or the pixel
   ratio rebuilds all twelve of them in the frame that applies it.
 - Canvas 2D draws no aperture grille, RGB fringe or moiré.

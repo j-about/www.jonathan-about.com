@@ -11,9 +11,9 @@ import { SEED_TIMELINE } from './support/shots.ts';
 
 /**
  * Longest slice of the WebGL preparation with the CPU slowed four times: the
- * slice budget plus the longest step (the submission of the programs), with
- * margin for a busy machine. Built in a single slice, the whole atlas makes
- * one slice of about 300 ms with this slowdown.
+ * slice budget plus the longest step that a slice finishes, with margin for a
+ * busy machine. Built in a single slice, the whole atlas makes one slice of
+ * about 300 ms with this slowdown.
  */
 const MAX_SLICE_MS = 150;
 
