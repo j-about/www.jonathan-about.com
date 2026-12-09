@@ -30,6 +30,8 @@ declare global {
 		frameRequests?: number;
 		/** WebGL contexts the page has created. */
 		webGlContexts?: (WebGLRenderingContext | WebGL2RenderingContext)[];
+		/** Canvases the page has asked a context of. */
+		contextCanvases?: Set<HTMLCanvasElement>;
 		/** Texts the announcer has read since `recordAnnouncements`. */
 		announcements?: string[];
 	}
@@ -101,6 +103,36 @@ async function recordWebGlContexts(page: Page): Promise<void> {
 			},
 		});
 	});
+}
+
+/** Records the canvases the page asks a context of, in `window.contextCanvases`. */
+async function recordContextCanvases(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const canvases = new Set<HTMLCanvasElement>();
+		window.contextCanvases = canvases;
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+			configurable: true,
+			writable: true,
+			value(this: HTMLCanvasElement, type: string, options?: unknown) {
+				canvases.add(this);
+				return getContext.call(this, type, options);
+			},
+		});
+	});
+}
+
+/**
+ * For each canvas with a context that an engine has placed in an element,
+ * whether that element is in the document. The engine draws in one such
+ * canvas, in the stage; the canvases it rasterises glyphs in have no parent.
+ */
+async function placedCanvases(page: Page): Promise<boolean[]> {
+	return page.evaluate(() =>
+		Array.from(window.contextCanvases ?? [])
+			.filter((canvas) => canvas.parentElement !== null)
+			.map((canvas) => canvas.isConnected),
+	);
 }
 
 /** Records the non-empty texts the announcer reads from now on, in `window.announcements`. */
@@ -225,6 +257,7 @@ test.describe('intro', () => {
 	test('a skip before the engine has arrived ends the intro, which never starts', async ({
 		page,
 	}) => {
+		await recordContextCanvases(page);
 		const { promise: engineHeld, resolve: releaseEngine } = Promise.withResolvers<void>();
 		await page.route(INTRO_CHUNK, async (route) => {
 			await engineHeld;
@@ -238,8 +271,12 @@ test.describe('intro', () => {
 		await skipButton(page).click();
 		await expectPageRevealed(page);
 		releaseEngine();
-		await page.waitForTimeout(500);
-		await expect(page.locator('canvas')).toHaveCount(0);
+		// A replay that plays has the engine: by then the skipped session would have started it too.
+		await statusBar(page).getByRole('button', { name: SEED.labels.replay }).click();
+		await expectIntroPlaying(page);
+		expect(await placedCanvases(page), 'only the replay draws, in the document').toEqual([true]);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
 	});
 
 	test('the gate loads the engine and three.js once it is interactive, at low priority', async ({
