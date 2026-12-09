@@ -2,15 +2,18 @@
 /**
  * ASCII art editor: a monospace textarea, its size in terminal columns and
  * rows, a warning when it is wider than the smallest screen, and a preview in
- * the website's terminal face, colours and size.
+ * the website's terminal face, colours and size, with the website's row height
+ * and tab stops.
  *
  * The textarea is styled with the theme tokens of the Studio's text areas.
  * Only user input emits a value, so a stored drawing that is not edited stays
  * as it is.
  */
 import {
+	ASCII_ART_LINE_HEIGHT,
 	SMALLEST_VIEWPORT,
 	SMALLEST_VIEWPORT_COLUMNS,
+	TAB_SIZE,
 	TERMINAL_FONT_SIZE_PX,
 } from '@jonathan-about/shared/terminal';
 import {
@@ -20,7 +23,7 @@ import {
 	useTerminalFont,
 } from '@jonathan-about/studio';
 import { computed, useId } from 'vue';
-import { measureArt, TAB_SIZE, toEditorText, toStoredText } from './art.ts';
+import { measureArt, toEditorText, toStoredText } from './art.ts';
 import { catalogue } from './messages.ts';
 
 defineOptions({ inheritAttrs: false });
@@ -43,6 +46,10 @@ const MAX_EDITOR_ROWS = 30;
 const { messages } = useStudioMessages(catalogue);
 const fontState = useTerminalFont();
 const previewStyle = terminalStyle();
+/** Tab stops of the editor and the preview, as the website renders them. */
+const tabStyle = { tabSize: String(TAB_SIZE) };
+/** The drawing as the website renders it: its tab stops and row height. */
+const artStyle = { ...tabStyle, lineHeight: String(ASCII_ART_LINE_HEIGHT) };
 
 const editorId = useId();
 const sizeId = useId();
@@ -84,6 +91,7 @@ function onInput(event: Event): void {
 		<textarea
 			:id="editorId"
 			class="editor"
+			:style="tabStyle"
 			:value="editorText"
 			:rows="editorRows"
 			:disabled="disabled || nonEditable"
@@ -131,7 +139,7 @@ function onInput(event: Event): void {
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the screen scrolls wide drawings, and keyboard users scroll it once it has focus -->
 			<section tabindex="0" class="screen" :aria-labelledby="captionId" data-testid="ascii-art-screen">
 				<div v-if="editorText !== ''" class="page">
-					<pre class="art" data-testid="ascii-art-preview">{{ editorText }}</pre>
+					<pre class="art" :style="artStyle" data-testid="ascii-art-preview">{{ editorText }}</pre>
 					<span
 						v-if="tooWide"
 						class="limit"
@@ -167,7 +175,6 @@ function onInput(event: Event): void {
 	line-height: 1.5;
 	white-space: pre;
 	overflow-wrap: normal;
-	tab-size: 8;
 	background-color: var(--theme--form--field--input--background);
 	border: var(--theme--border-width) solid var(--theme--form--field--input--border-color);
 	border-radius: var(--theme--border-radius);
@@ -243,7 +250,6 @@ function onInput(event: Event): void {
 	margin: 0;
 	font: inherit;
 	white-space: pre;
-	tab-size: 8;
 	text-shadow: var(--ja-terminal-text-shadow);
 }
 

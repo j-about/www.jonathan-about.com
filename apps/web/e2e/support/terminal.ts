@@ -50,3 +50,31 @@ export async function runCommand(page: Page, command: string): Promise<void> {
 	await input.fill(command);
 	await input.press('Enter');
 }
+
+/** WCAG text-spacing overrides (success criterion 1.4.12), as a user style sheet adds them. */
+export const TEXT_SPACING_CSS = `* { line-height: 1.5 !important; letter-spacing: 0.12em !important;
+	word-spacing: 0.16em !important; }
+p { margin-bottom: 2em !important; }`;
+
+/** Waits a few frames: the output is split again one frame after a change. */
+export async function nextFrames(page: Page): Promise<void> {
+	await page.evaluate(async () => {
+		for (let frame = 0; frame < 3; frame += 1) {
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+		}
+	});
+}
+
+/** Checks that focus is on an element the visitor can see: not the document, not a hidden screen. */
+export async function expectFocusVisible(page: Page, label: string): Promise<void> {
+	const focus = await page.evaluate(() => {
+		const active = document.activeElement;
+		return {
+			onDocument: active === null || active === document.body,
+			hidden: active?.closest('[data-screen-hidden]') !== null,
+		};
+	});
+	expect(focus.onDocument, `${label}: focus is not on the document`).toBe(false);
+	expect(focus.hidden, `${label}: focus is not on a hidden screen`).toBe(false);
+	await expect(page.locator(':focus'), label).toBeInViewport({ ratio: 0.9 });
+}

@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { ASCII_ART_LINE_HEIGHT, TAB_SIZE } from '@jonathan-about/shared/terminal';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
+import { AsciiLogo } from '../app/components/AsciiLogo.tsx';
 import {
 	ContactOutput,
 	EducationOutput,
@@ -59,6 +61,17 @@ function renderTerminal(
 	);
 }
 
+/** Types `command` in the command line and runs it. */
+function typeCommand(command: string): void {
+	const field = screen.getByRole('textbox', { name: LABELS.commandPlaceholder });
+	fireEvent.change(field, { target: { value: command } });
+	const form = field.closest('form');
+	if (form === null) {
+		throw new Error('the command line has no form');
+	}
+	fireEvent.submit(form);
+}
+
 function firstProject() {
 	const project = PROJECTS[0];
 	if (project === undefined) {
@@ -100,6 +113,49 @@ describe('TerminalFrame', () => {
 		expect(within(statusBar).queryByText(LABELS.cookieSettings)).toBeNull();
 	});
 
+	it('ends the output with an empty log before the first command', () => {
+		renderTerminal(
+			'/skills',
+			{ labels: LABELS, pages: PAGES, tracking: null },
+			'cd skills',
+			<p data-block="">output</p>,
+		);
+		const log = screen.getByRole('log');
+		expect(log.childElementCount).toBe(0);
+		expect(log.closest('[data-output]')?.lastElementChild).toBe(log);
+	});
+
+	it('hands focus to the main area when a button of the log clears the output', () => {
+		renderTerminal(
+			'/skills',
+			{ labels: LABELS, pages: PAGES, tracking: null },
+			'cd skills',
+			<p data-block="">output</p>,
+		);
+		typeCommand('cler');
+		const log = screen.getByRole('log');
+		const clear = within(log).getByRole('button', { name: 'clear' });
+		clear.focus();
+		fireEvent.click(clear);
+		expect(log.childElementCount).toBe(0);
+		expect(screen.queryByText('output')).toBeNull();
+		expect(document.activeElement).toBe(screen.getByRole('main'));
+	});
+
+	it('hands focus to the main area when a button of the log opens the page shown', () => {
+		const pages = PAGES.map((entry) =>
+			entry.route === '/legal' ? { ...entry, command: '' } : entry,
+		);
+		renderTerminal('/legal', { labels: LABELS, pages, tracking: null }, 'legal', <p>output</p>);
+		typeCommand('lega');
+		const log = screen.getByRole('log');
+		const legal = within(log).getByRole('button', { name: 'legal' });
+		legal.focus();
+		fireEvent.click(legal);
+		expect(log.childElementCount).toBe(0);
+		expect(document.activeElement).toBe(screen.getByRole('main'));
+	});
+
 	it('shows the cookie settings button when tracking is configured', () => {
 		renderTerminal(
 			'/',
@@ -118,6 +174,7 @@ describe('TerminalFrame', () => {
 		renderTerminal('/', null, '', <UnavailableOutput />);
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('503: service unavailable');
 		expect(screen.queryByRole('navigation')).toBeNull();
+		expect(screen.queryByRole('log')).toBeNull();
 		expect(screen.getByRole('link', { name: 'Skip to content' })).toBeDefined();
 	});
 });
@@ -169,6 +226,14 @@ describe('page outputs', () => {
 		);
 		expect(screen.getByRole('link', { name: 'github.com/jane/alpha' })).toBeDefined();
 		expect(container.querySelector('strong')?.textContent).toBe('Alpha');
+	});
+
+	it('ASCII logo: tabs reach the next tab stop, in the measure as on screen', () => {
+		render(<AsciiLogo art={'\t\t\t\tABCDEFGHIJ\nshort'} label="Tabbed" />);
+		const art = screen.getByRole('img', { name: 'Tabbed' }).querySelector('pre');
+		expect(art?.style.getPropertyValue('--ascii-columns')).toBe('42');
+		expect(art?.style.tabSize).toBe(String(TAB_SIZE));
+		expect(art?.style.getPropertyValue('--ascii-line-height')).toBe(String(ASCII_ART_LINE_HEIGHT));
 	});
 
 	it('education: dates, field, degree and school, ongoing entries end with present', () => {

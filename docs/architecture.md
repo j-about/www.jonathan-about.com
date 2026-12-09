@@ -208,21 +208,55 @@ renders only its prompt line and output (`TerminalPage`). Without JavaScript eve
 and the page scrolls as a document.
 
 **Screens.** With scripting, the window is one viewport high (`100dvh`) and the output area takes
-the height left between the prompt line and the menu. After hydration the client measures every
-block and splits the output into screens (`app/lib/screens.ts`, `app/lib/use-screens.ts`): a screen
-takes whole blocks while they fit, a heading starts the same screen as the block after it, and
-blocks side by side (grid columns) stay together. The blocks of the other screens are visually
-hidden, positioned out of the flow but still in the accessibility tree, so a screen reader reads
-the whole page; when focus moves to something on another screen, that screen is shown. The
-server renders the same layout, so the split moves nothing on the first screen. While the client
-measures, the output area has no scroll bar, as once split, and a screen ends below the bottom
-margin of its last block, so a shown screen never scrolls. The split is computed again, at the next
-frame, when the window, the output area, a shown block or the fonts change size and when the
-content changes; the size changes that showing a screen causes are ignored. When one group of
-blocks is taller than the output area (zoom of 200 % or more, very small screens, user
-text-spacing overrides), splitting stops: the window gets `data-screens="scroll"`
-and the page scrolls vertically. Until the split, the output area scrolls on its own, so nothing
-is ever clipped.
+the height left between the prompt line and the menu. Once the website's style sheet applies, the
+client measures every block and splits the output into screens (`app/lib/screens.ts`,
+`app/lib/use-screens.ts`): a screen takes whole blocks while they fit, a heading starts the same
+screen as the block after it, and blocks side by side (grid columns) stay together. Each screen is
+then laid out as it will be shown, and gives its last group to the next screen when it would scroll
+(a margin that collapses through a block, spacing that user styles add). The module script can run
+before the style sheet has loaded: the window is then `data-screens="pending"`, and the output is
+split, with the screen asked for meanwhile, once the style sheet applies. The blocks of the other
+screens are visually hidden, positioned out of the flow but still in the accessibility tree, so a
+screen reader reads the whole page; when focus moves to something on another screen, that screen is
+shown. The server renders the same layout, so the split moves nothing on the first screen. While the
+client measures, the output area has no scroll bar, as once split, and a screen ends below the
+bottom margin of its last block, so a shown screen never scrolls.
+
+The split is computed again, at the next frame, on every change that can change the fit
+(`app/lib/layout-changes.ts`): the size of the window, of the output area or of a shown block; a
+font that finishes loading; the content; a style sheet or `style` element added, changed or loaded;
+the `class` and `style` attributes of `html`, `body` and the page's elements; and the last block
+shown reaching past the bottom of the output area for any other reason. The size changes that
+showing a screen causes, and the changes the split itself makes, are ignored. A split shows the
+screen of the fragment's target or of `?page` for a new page, the last screen after a command's
+output, and otherwise the screen of the focused block, or of the block the visitor last moved to.
+When one group of blocks is taller than the output area (zoom of 200 % or more, very small screens,
+user text-spacing overrides), splitting stops: the window gets `data-screens="scroll"` and the page
+scrolls vertically, to the fragment's target on a new page; when the page is split again, the
+focused element stays on the display if it was there, and otherwise the block at the top of the
+window stays in place. Until the split, the output area scrolls on its own, so nothing is ever
+clipped.
+
+**Focus.** Focus stays on something the visitor can see, and never falls back to the document
+(`app/lib/focus.ts`). When a screen change hides the focused element (a command printed from a
+button of the log, a resize or a zoom, fonts or styles that change the split, Page Down from a link
+of the output), focus moves to the first block of the screen shown, which takes focus until it loses
+it (`tabindex="-1"`), so that Tab goes on from there. A completion candidate, which disappears once
+chosen, hands focus back to the command field. A button of the log whose command empties the output
+(`clear`) or the log (the page shown, opened again) first hands focus to the main area, as a page
+change does. When the page scrolls instead of being split, a split (zoom, resize, fonts, styles)
+keeps the focused element on the display if it was there before the change that called for it, moved
+just enough to be inside the window; a page scrolled away from the focused element keeps its place.
+
+**ASCII logo.** A project's logo (`app/components/AsciiLogo.tsx`) is at most the size of the text.
+The style sheet shrinks it to the width of the output (its columns counted with `lineColumns` from
+`@jonathan-about/shared/terminal`, a tab reaching the next stop every `TAB_SIZE` columns, as the
+browser draws it) and to the height of the output area less its heading and the blank line under it
+(its rows `ASCII_ART_LINE_HEIGHT` times the font size apart), so the project page fits its screens
+from the first paint, down to 320x568 on a touch screen. For the height it never shrinks below half
+the text size; the page then scrolls. When user styles widen the columns, heighten the rows or the
+heading, the client measures the logo before splitting and gives the style sheet the measured values
+(`app/lib/art-fit.ts`), so the logo is never clipped.
 
 Screens are changed with the status bar's previous and next buttons, Page Up and Page Down, and the
 arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address (absent
@@ -245,14 +279,15 @@ it is already there (a menu link) or in the command line.
 **Command line.** The text field of the console (`app/components/CommandLine.tsx`) runs `help`,
 `ls`, `cd`, `cat`, `whoami`, `contact`, `legal`, `clear`, `replay` and `sound [on|off]`
 (`app/lib/commands.ts`). Tab completes command names and the arguments of `cd`, `cat` and `sound`
-and lists the candidates as buttons; Up and Down browse the commands typed so far, kept for the
-life of the document. Commands that open a page navigate like the menu; the others print below the
-page's output, after an echo of the prompt, and the terminal shows its last screen. `help` prints
-`site_settings.ui_command_help`, and an unknown command prints `<command>: <ui_not_found>`, then
-`ui_suggestions` and up to three of the closest commands (edit distance with transpositions) as
-links or buttons. `clear` empties the output until the next page. Every command is also a visible
-link or button, so typing is never required. In windows narrower than 30em the console's prompt
-keeps the working directory only (`~$`), so the field has room.
+and lists the candidates as buttons; Up and Down browse the commands typed so far, kept for the life
+of the document. Commands that open a page navigate like the menu; the others print below the page's
+output, after an echo of the prompt, in a log (`role="log"`) that is in the page, empty, from the
+first render, and the terminal shows its last screen. `help` prints `site_settings.ui_command_help`,
+and an unknown command prints `<command>: <ui_not_found>`, then `ui_suggestions` and up to three of
+the closest commands (edit distance with transpositions) as links or buttons. `clear` empties the
+output until the next page. Every command is also a visible link or button, so typing is never
+required. In windows narrower than 30em the console's prompt keeps the working directory only
+(`~$`), so the field has room.
 
 **Targets.** Buttons and links of lists are at least 24 px high, and 44 px on touch screens
 (`pointer: coarse`); the command field uses a 16 px font at least, so that mobile browsers do not
@@ -562,14 +597,15 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 
 - `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
   CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation, commands and
-  completion, screens and their address, page change, intro content, intro host with a fake engine
-  and a fake frame scheduler (idle prefetch, deferred start, skip and unmount before it), gate,
-  route data and its JSON data block, the client data store, history entry keys, the site router
-  with its data endpoint, documents (including pages that fail to render) and resource endpoints
-  (malformed parameters, cookies, `HEAD`, bodies abandoned by the client or failing), the document
-  renderer (render errors before and after the response starts, crawlers, the timeout, clients that
-  go away), the error handler of the web application, precompressed static files, the server-only
-  import guard) and the component tests of the page outputs and the terminal (Vitest, happy-dom).
+  completion, screens (their address, and a screen that overflows once laid out), the focus rule,
+  page change, intro content, intro host with a fake engine and a fake frame scheduler (idle
+  prefetch, deferred start, skip and unmount before it), gate, route data and its JSON data block,
+  the client data store, history entry keys, the site router with its data endpoint, documents
+  (including pages that fail to render) and resource endpoints (malformed parameters, cookies,
+  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
+  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
+  the web application, precompressed static files, the server-only import guard) and the component
+  tests of the page outputs and the terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -596,13 +632,19 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   command line, after client-side navigation, without a document request, each play's WebGL context
   released), the page change (at most 400 ms, completed by a click or a key, none with reduced
   motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at
-  200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys; focus;
-  fragments; resizing; text spacing), the command line, sound (no audio context before an
-  interaction, one context across pages, suspended while hidden, the stored preference), consent
-  with fake IDs set through the Directus API and both services stubbed with Playwright routing,
-  keyboard use, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every
-  page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
-  manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
+  200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys; focus moving to
+  another screen; fragments, also when the page scrolls; resizing; text spacing applied after load
+  at 320x568, 1280x800 and 200 % zoom; the style sheet applied after the script; the output of
+  commands; the ASCII logo at 320x568, without layout shift in Chromium, which reports it), focus
+  kept on the screen shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing,
+  Page Down; the main area after the log's `clear`; the focused link on the display when zooming up
+  to 400 %, and the place of a page scrolled away from it), the command line (the log in the page
+  before the first command, focus back in the field after a completion candidate), sound (no audio
+  context before an interaction, one context across pages, suspended while hidden, the stored
+  preference), consent with fake IDs set through the Directus API and both services stubbed with
+  Playwright routing, keyboard use, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best
+  practices) on every page, the 404 page, the gate, the intro and the transcript. The accessibility
+  design and the manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test

@@ -5,7 +5,8 @@
  * The server renders every block of the output (`data-block`, see
  * `components/Terminal.tsx`). In the browser, `measureBlocks` reads where each
  * block sits with every block shown, `planScreens` groups the blocks into
- * screens, and `showScreen` hides the blocks of the other screens:
+ * screens and checks each screen as the browser lays it out, and `showScreen`
+ * hides the blocks of the other screens:
  *
  * - A block marked `data-keep-with-next` (a heading) always starts the same
  *   screen as the block that follows it, and blocks laid out side by side
@@ -45,6 +46,9 @@ export type ScreenPlan =
 /** Tolerance of measurements, in CSS pixels, for sub-pixel layout. */
 const EPSILON = 0.5;
 
+/** Overflow a shown screen may have, in CSS pixels: scroll sizes are rounded to whole pixels. */
+export const OVERFLOW_TOLERANCE = 1;
+
 /** Attribute of a block or container hidden because it is on another screen. */
 export const HIDDEN_ATTRIBUTE = 'data-screen-hidden';
 
@@ -77,44 +81,83 @@ function groupBlocks(blocks: readonly BlockBox[]): Screen[] {
 	return groups;
 }
 
+/** Bottom of the margin box of the lowest block of `group`. */
+function bottomOf(blocks: readonly BlockBox[], group: Screen): number {
+	let bottom = Number.NEGATIVE_INFINITY;
+	for (let index = group.start; index < group.end; index += 1) {
+		const block = blocks[index];
+		bottom = Math.max(bottom, block?.marginBoxBottom ?? block?.bottom ?? bottom);
+	}
+	return bottom;
+}
+
+/**
+ * The group of blocks that must share a screen with block `index` (see
+ * `planScreens`) and its height, from the top of its first block to the
+ * bottom of the margin box of its lowest; `null` when there is no such block.
+ */
+export function groupExtent(
+	blocks: readonly BlockBox[],
+	index: number,
+): { readonly group: Screen; readonly height: number } | null {
+	const group = groupBlocks(blocks).find((entry) => index >= entry.start && index < entry.end);
+	const first = group === undefined ? undefined : blocks[group.start];
+	if (group === undefined || first === undefined) {
+		return null;
+	}
+	return { group, height: bottomOf(blocks, group) - first.top };
+}
+
 /**
  * Splits blocks into screens of at most `available` pixels. Each screen
  * takes as many whole groups as fit, from the top of its first block to the
  * bottom of the margin box of its last; a screen's first block loses its
  * top margin when it is shown.
+ *
+ * `overflowOf`, when given, shows a screen as the browser lays it out and
+ * returns by how many pixels its content is taller than the output area. A
+ * screen that overflows gives its last group to the next screen, and a group
+ * that overflows on its own makes the page scroll. This counts what the
+ * boxes do not show: the margin of a block's last child, which collapses
+ * through the block, and spacing that user styles add.
  */
-export function planScreens(blocks: readonly BlockBox[], available: number): ScreenPlan {
+export function planScreens(
+	blocks: readonly BlockBox[],
+	available: number,
+	overflowOf: (screen: Screen) => number = () => 0,
+): ScreenPlan {
 	if (blocks.length === 0) {
 		return { mode: 'fit', screens: [{ start: 0, end: 0 }] };
 	}
 	const groups = groupBlocks(blocks);
-	const bottomOf = (group: Screen): number => {
-		let bottom = Number.NEGATIVE_INFINITY;
-		for (let index = group.start; index < group.end; index += 1) {
-			const block = blocks[index];
-			bottom = Math.max(bottom, block?.marginBoxBottom ?? block?.bottom ?? bottom);
-		}
-		return bottom;
-	};
 	const screens: Screen[] = [];
-	let current: { start: number; end: number; top: number } | null = null;
-	for (const group of groups) {
-		const top = blocks[group.start]?.top ?? 0;
-		const bottom = bottomOf(group);
-		if (bottom - top > available + EPSILON) {
+	let first = 0;
+	while (first < groups.length) {
+		const firstGroup = groups[first];
+		const top = firstGroup === undefined ? undefined : blocks[firstGroup.start]?.top;
+		if (firstGroup === undefined || top === undefined) {
+			break;
+		}
+		if (bottomOf(blocks, firstGroup) - top > available + EPSILON) {
 			return { mode: 'scroll' };
 		}
-		if (current !== null && bottom - current.top <= available + EPSILON) {
-			current.end = group.end;
-			continue;
+		let last = first;
+		for (let next = groups[last + 1]; next !== undefined; next = groups[last + 1]) {
+			if (bottomOf(blocks, next) - top > available + EPSILON) {
+				break;
+			}
+			last += 1;
 		}
-		if (current !== null) {
-			screens.push({ start: current.start, end: current.end });
+		let screen = { start: firstGroup.start, end: groups[last]?.end ?? firstGroup.end };
+		while (overflowOf(screen) > OVERFLOW_TOLERANCE) {
+			if (last === first) {
+				return { mode: 'scroll' };
+			}
+			last -= 1;
+			screen = { start: firstGroup.start, end: groups[last]?.end ?? firstGroup.end };
 		}
-		current = { start: group.start, end: group.end, top };
-	}
-	if (current !== null) {
-		screens.push({ start: current.start, end: current.end });
+		screens.push(screen);
+		first = last + 1;
 	}
 	return { mode: 'fit', screens };
 }
@@ -187,6 +230,14 @@ export function showAllBlocks(output: HTMLElement): void {
 		element.removeAttribute(HIDDEN_ATTRIBUTE);
 		element.removeAttribute(START_ATTRIBUTE);
 	}
+}
+
+/**
+ * By how many pixels the content of `output` is taller than the output: what
+ * a shown screen would scroll. Scroll sizes are whole pixels.
+ */
+export function outputOverflow(output: HTMLElement): number {
+	return Math.max(0, output.scrollHeight - output.clientHeight);
 }
 
 /** Positions of `blocks` relative to the top of `output`'s content; every block must be shown. */

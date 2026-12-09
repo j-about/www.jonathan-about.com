@@ -1,3 +1,4 @@
+import { ASCII_ART_LINE_HEIGHT, TAB_SIZE } from '@jonathan-about/shared/terminal';
 import { studioComponents } from '@jonathan-about/studio/components';
 import { type FakeFontLoading, installFakeFontLoading } from '@jonathan-about/studio/testing';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -87,6 +88,18 @@ describe('ascii-art interface', () => {
 		expect(editor(view).value).toBe('ab \ncd\n');
 		await type(view, 'ab \ncd e\n');
 		expect(emittedValues(view)).toEqual(['ab \r\ncd e\r\n']);
+	});
+
+	it('previews the drawing with the row height and the tab stops of the website', () => {
+		const view = mountInterface({ value: '\tab\ncd' });
+		const preview = view.get('[data-testid="ascii-art-preview"]').element;
+		const textarea = editor(view);
+		if (!(preview instanceof HTMLElement)) {
+			throw new Error('The preview is not an HTML element.');
+		}
+		expect(preview.style.lineHeight).toBe(String(ASCII_ART_LINE_HEIGHT));
+		expect(preview.style.tabSize).toBe(String(TAB_SIZE));
+		expect(textarea.style.tabSize).toBe(String(TAB_SIZE));
 	});
 
 	it('emits null when the editor is emptied', async () => {

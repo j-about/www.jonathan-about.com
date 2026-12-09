@@ -62,9 +62,9 @@ older browsers working. In development (`NODE_ENV=development`) the policy adds 
 which React uses for its development warnings; Vite's hot update WebSocket shares the server's port,
 so `connect-src 'self'` covers it.
 
-**Styles.** `'unsafe-inline'` is needed by the inline `style` attributes React renders (the width
-of an ASCII logo), by Cookiebot's banner and by the Directus Visual Editor overlay. Styles cannot
-run code.
+**Styles.** `'unsafe-inline'` is needed by the inline `style` attributes React renders (the columns,
+rows, row height and tab size of an ASCII logo), by Cookiebot's banner and by the Directus Visual
+Editor overlay. Styles cannot run code.
 
 **Frames.** `frame-ancestors` names the Directus Studio alone, so that Live Preview and the Visual
 Editor can frame the website and no other site can.

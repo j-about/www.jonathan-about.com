@@ -2,11 +2,13 @@
  * The optional command line at the bottom of the terminal: a text field after
  * the prompt, with completion (Tab), history (Up and Down) and the commands of
  * `app/lib/commands.ts`. Completion candidates are shown as buttons above the
- * field and announced to screen readers.
+ * field and announced to screen readers; choosing one completes the field and
+ * hands focus back to it (`app/lib/focus.ts`).
  */
 
-import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { type CommandContext, completeCommand } from '../lib/commands.ts';
+import { handFocus } from '../lib/focus.ts';
 import { PROMPT_DIRECTORY, PROMPT_HOST } from './Prompt.tsx';
 
 export function CommandLine({
@@ -26,6 +28,7 @@ export function CommandLine({
 	/** Position in `history` while browsing it, `history.length` when not. */
 	const [cursor, setCursor] = useState<number | null>(null);
 	const [draft, setDraft] = useState('');
+	const inputRef = useRef<HTMLInputElement>(null);
 	const completionsId = useId();
 	const label = placeholder === '' ? 'Command' : placeholder;
 
@@ -89,6 +92,7 @@ export function CommandLine({
 									type="button"
 									className="button"
 									onClick={() => {
+										handFocus(inputRef.current);
 										setValue(`${candidate} `);
 										setCandidates([]);
 									}}
@@ -106,6 +110,7 @@ export function CommandLine({
 					{PROMPT_DIRECTORY}
 				</span>
 				<input
+					ref={inputRef}
 					type="text"
 					className="command-input"
 					name="command"

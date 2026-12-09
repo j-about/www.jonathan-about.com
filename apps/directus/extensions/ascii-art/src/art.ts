@@ -10,8 +10,7 @@
  * whitespace are kept as typed.
  */
 
-/** Tab stops of the terminal, in columns (the CSS `tab-size` of the preview). */
-export const TAB_SIZE = 8;
+import { lineColumns } from '@jonathan-about/shared/terminal';
 
 export type LineEnding = 'none' | 'LF' | 'CRLF' | 'CR' | 'mixed';
 
@@ -24,7 +23,7 @@ const LINE_BREAK_TEXT: Readonly<Record<'LF' | 'CRLF' | 'CR', string>> = {
 };
 
 export interface ArtMeasures {
-	/** Width of the widest line, in terminal columns, with tabs expanded to the next tab stop. */
+	/** Width of the widest line, in terminal columns, as the website counts them (`lineColumns`). */
 	readonly columns: number;
 	/** Number of lines; a line break at the very end does not start another line. */
 	readonly rows: number;
@@ -57,15 +56,6 @@ export function linesOf(text: string): string[] {
 		lines.pop();
 	}
 	return lines;
-}
-
-/** Width of one line in terminal columns: one column per code point, tabs to the next stop. */
-export function lineColumns(line: string): number {
-	let column = 0;
-	for (const character of line) {
-		column = character === '\t' ? (Math.floor(column / TAB_SIZE) + 1) * TAB_SIZE : column + 1;
-	}
-	return column;
 }
 
 export function measureArt(text: string, columnLimit: number): ArtMeasures {

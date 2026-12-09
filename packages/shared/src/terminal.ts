@@ -20,6 +20,28 @@ export const SMALLEST_VIEWPORT_COLUMNS = 36;
  */
 export const TERMINAL_FONT_SIZE_PX = 16;
 
+/**
+ * Tab stops of terminal text, in columns: a tab moves the text to the next
+ * multiple of this width. The website and the Studio previews render tabs
+ * with this CSS `tab-size`.
+ */
+export const TAB_SIZE = 8;
+
+/**
+ * Line height of ASCII art, as a multiple of its font size: rows sit closer
+ * than the lines of terminal text, so that a drawing keeps its proportions.
+ */
+export const ASCII_ART_LINE_HEIGHT = 1.15;
+
+/** Width of a line of terminal text in columns: one per code point, a tab up to the next stop. */
+export function lineColumns(line: string): number {
+	let column = 0;
+	for (const character of line) {
+		column = character === '\t' ? (Math.floor(column / TAB_SIZE) + 1) * TAB_SIZE : column + 1;
+	}
+	return column;
+}
+
 /** Colours of the terminal after the intro, sampled from the reference. */
 export const TERMINAL_COLOURS = {
 	background: '#000000',

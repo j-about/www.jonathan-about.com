@@ -49,14 +49,14 @@ React Router in framework mode, which loaded eight files per page.
 
 | Page               |  Brotli |     gzip | Budget (100 kB) | Framework mode, Brotli | Framework mode, gzip |
 | ------------------ | ------: | -------: | --------------- | ---------------------: | -------------------: |
-| `/`                | 87.0 kB | 100.3 kB | within          |               116.5 kB |             132.7 kB |
-| `/skills`          | 87.0 kB | 100.3 kB | within          |               116.5 kB |             132.7 kB |
-| `/projects`        | 87.0 kB | 100.3 kB | within          |               116.5 kB |             132.7 kB |
-| `/projects/<slug>` | 87.0 kB | 100.3 kB | within          |               116.5 kB |             132.7 kB |
-| `/education`       | 87.0 kB | 100.3 kB | within          |               116.5 kB |             132.7 kB |
-| `/contact`         | 87.0 kB | 100.3 kB | within          |               116.5 kB |             132.7 kB |
-| `/legal`           | 87.0 kB | 100.3 kB | within          |               116.5 kB |             132.7 kB |
-| 404 (`*`)          | 87.0 kB | 100.3 kB | within          |               116.3 kB |             132.5 kB |
+| `/`                | 88.3 kB | 101.8 kB | within          |               116.5 kB |             132.7 kB |
+| `/skills`          | 88.3 kB | 101.8 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects`        | 88.3 kB | 101.8 kB | within          |               116.5 kB |             132.7 kB |
+| `/projects/<slug>` | 88.3 kB | 101.8 kB | within          |               116.5 kB |             132.7 kB |
+| `/education`       | 88.3 kB | 101.8 kB | within          |               116.5 kB |             132.7 kB |
+| `/contact`         | 88.3 kB | 101.8 kB | within          |               116.5 kB |             132.7 kB |
+| `/legal`           | 88.3 kB | 101.8 kB | within          |               116.5 kB |             132.7 kB |
+| 404 (`*`)          | 88.3 kB | 101.8 kB | within          |               116.3 kB |             132.5 kB |
 
 What the client entry holds, from the source map of the same build (each part's share of the
 compressed file):
@@ -65,11 +65,11 @@ compressed file):
 | --------------------------------------------------------------------------------------------- | ------: |
 | React 19.3 and React DOM, with the scheduler and the JSX runtime                              | 59.8 kB |
 | React Router 8.5 in declarative mode                                                          | 10.1 kB |
-| the website's code: terminal, gate, screens, commands, sound engine, page outputs, data store | 16.6 kB |
+| the website's code: terminal, gate, screens, commands, sound engine, page outputs, data store | 17.9 kB |
 | bundler runtime                                                                               |  0.5 kB |
 
 Over the network the client files are sent as their precompressed Brotli variants: Lighthouse counts
-one script of 87.9 kB transferred per page (the 87.0 kB file and its response headers).
+one script of 89.3 kB transferred per page (the 88.3 kB file and its response headers).
 
 ### Intro chunks
 
@@ -106,39 +106,38 @@ described in [`decisions/0001-web-framework.md`](./decisions/0001-web-framework.
 
 ### Lighthouse
 
-`pnpm --filter @jonathan-about/web lighthouse http://localhost:13400` with Chrome for Testing
+`pnpm --filter @jonathan-about/web lighthouse http://localhost:13701` with Chrome for Testing
 158.0.8127.88 headless, Lighthouse 13.6.0 (`@lhci/cli` 0.16.1), mobile form factor (412x823 at
 1.75), simulated throttling (150 ms round trip, 1.6 Mbit/s, CPU slowdown 4). Three runs per page;
 the medians below. Every assertion passed: scores of at least 95, largest contentful paint (LCP)
 under 2 s, cumulative layout shift (CLS) under 0.05, total blocking time (TBT, the lab proxy for
 interaction to next paint) under 200 ms, and, on content pages, at most 100,000 bytes of script
-transfer (87,900 bytes on every page).
+transfer (89,253 bytes on every page).
 
 | Page (intro seen)    | Performance | Accessibility | Best practices | SEO | LCP    | CLS | TBT  |
 | -------------------- | ----------- | ------------- | -------------- | --- | ------ | --- | ---- |
-| `/`                  | 100         | 100           | 100            | 100 | 756 ms | 0   | 0 ms |
-| `/skills`            | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
-| `/projects`          | 100         | 100           | 100            | 100 | 757 ms | 0   | 0 ms |
-| `/projects/suretbon` | 100         | 100           | 100            | 100 | 756 ms | 0   | 0 ms |
-| `/education`         | 100         | 100           | 100            | 100 | 756 ms | 0   | 0 ms |
-| `/contact`           | 100         | 100           | 100            | 100 | 757 ms | 0   | 1 ms |
-| `/legal`             | 100         | 100           | 100            | 100 | 760 ms | 0   | 0 ms |
-| `/`, gate            | 100         | 100           | 100            | 100 | 759 ms | 0   | 8 ms |
+| `/`                  | 100         | 100           | 100            | 100 | 766 ms | 0   | 0 ms |
+| `/skills`            | 100         | 100           | 100            | 100 | 759 ms | 0   | 0 ms |
+| `/projects`          | 100         | 100           | 100            | 100 | 758 ms | 0   | 0 ms |
+| `/projects/suretbon` | 100         | 100           | 100            | 100 | 763 ms | 0   | 0 ms |
+| `/education`         | 100         | 100           | 100            | 100 | 764 ms | 0   | 0 ms |
+| `/contact`           | 100         | 100           | 100            | 100 | 759 ms | 0   | 0 ms |
+| `/legal`             | 100         | 100           | 100            | 100 | 756 ms | 0   | 0 ms |
+| `/`, gate            | 100         | 100           | 100            | 100 | 759 ms | 0   | 6 ms |
 
 The largest contentful paint is text in every case (the command field's placeholder on content
 pages, the gate's controls on the gate), painted with the first frame once the preloaded font has
 arrived. Content pages load nothing of the intro: one script per page.
 
 The gate fetches the intro chunks once it is interactive and the browser is idle: Lighthouse counts
-three scripts of 215,176 bytes transferred (the client entry, `intro-<hash>.js` with 20,855 bytes
+three scripts of 216,529 bytes transferred (the client entry, `intro-<hash>.js` with 20,855 bytes
 and `three-<hash>.js` with 106,421 bytes). Lighthouse lists the two at a low network priority, like
-the client entry, requested 146 to 198 ms into the load, once every other request of the page
+the client entry, requested 140 to 196 ms into the load, once every other request of the page
 (document, client entry, stylesheet, font, icon) has completed. Evaluating them adds, in
-Lighthouse's simulation, one task of 60 to 78 ms at about 1.95 s, after the gate has become
-interactive: total blocking time 7 to 23 ms over the three runs, and time to interactive 1.45 to
-1.48 s (0.76 s for the same page without the engine). Measured directly in Chromium with the CPU
-slowed down four times, evaluating the engine takes 3 to 5 ms and three.js 14 to 28 ms, each in a
-task of its own, none of them a long task.
+Lighthouse's simulation, one task of 58 to 72 ms at 1.85 to 1.92 s: total blocking time 4 to 16 ms
+over the three runs, and time to interactive 1.39 to 1.44 s (0.76 s for the same page without the
+engine). Measured directly in Chromium with the CPU slowed down four times, evaluating the engine
+takes 3 to 5 ms and three.js 14 to 28 ms, each in a task of its own, none of them a long task.
 
 ### Interaction to next paint of connect and replay
 
@@ -183,10 +182,10 @@ interaction of its page.
 
 | Run                                                         | Tests | Result                | Time    |
 | ----------------------------------------------------------- | ----- | --------------------- | ------- |
-| Host: setup, Chromium desktop and phone, screenshots, stack | 235   | all passed            | 2.7 min |
-| Container: setup, Firefox and WebKit, desktop and phone     | 449   | 445 passed, 4 skipped | 7.7 min |
+| Host: setup, Chromium desktop and phone, screenshots, stack | 271   | all passed            | 2.7 min |
+| Container: setup, Firefox and WebKit, desktop and phone     | 521   | 517 passed, 4 skipped | 8.3 min |
 
-Each browser project runs 112 tests, 14 of them in `e2e/intro.spec.ts`; the 4 skipped are its
+Each browser project runs 130 tests, 14 of them in `e2e/intro.spec.ts`; the 4 skipped are its
 Canvas 2D test, which disables WebGL in Chromium only. The intro tests skip the intro or end it with
 Escape, except the 3-second still version, which plays to its end in Chromium on desktop.
 

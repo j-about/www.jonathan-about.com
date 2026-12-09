@@ -5,9 +5,11 @@ import {
 	announcer,
 	CONTENT_PATHS,
 	commandInput,
+	nextFrames,
 	pagerPosition,
 	runCommand,
 	statusBar,
+	TEXT_SPACING_CSS,
 	waitForTerminal,
 } from './support/terminal.ts';
 
@@ -28,6 +30,13 @@ const SIZES: readonly ScreenSize[] = [
 ];
 
 const PATHS = [...CONTENT_PATHS, '/nope'];
+
+declare global {
+	interface Window {
+		/** Values of the layout shifts of the page, where the browser reports them. */
+		layoutShifts?: number[];
+	}
+}
 
 interface ScreenLayout {
 	readonly mode: string | null;
@@ -77,15 +86,6 @@ async function screenLayout(page: Page): Promise<ScreenLayout> {
 	});
 }
 
-/** Waits a few frames: the output is split again one frame after a size change. */
-async function nextFrames(page: Page): Promise<void> {
-	await page.evaluate(async () => {
-		for (let frame = 0; frame < 3; frame += 1) {
-			await new Promise((resolve) => requestAnimationFrame(resolve));
-		}
-	});
-}
-
 /** Checks every screen of the page: nothing clipped, nothing scrolls, `?page` follows. */
 async function expectScreens(page: Page, path: string): Promise<number> {
 	const first = await screenLayout(page);
@@ -102,17 +102,53 @@ async function expectScreens(page: Page, path: string): Promise<number> {
 			await next.click();
 			await expect(pagerPosition(page)).toHaveText(`${screen}/${first.count}`);
 		}
-		const layout = await screenLayout(page);
-		const label = `${path} screen ${screen}/${first.count}`;
-		expect(layout.page, `${label}: ?page`).toBe(screen === 1 ? null : String(screen));
-		expect(layout.visibleBlocks, `${label}: shows blocks`).toBeGreaterThan(0);
-		expect(layout.clipped, `${label}: clipped blocks`).toEqual([]);
-		expect(layout.outputOverflow, `${label}: the output does not scroll`).toBeLessThanOrEqual(1);
-		expect(layout.documentOverflowY, `${label}: the page does not scroll`).toBeLessThanOrEqual(1);
+		await expectScreen(page, `${path} screen ${screen}/${first.count}`);
 	}
 	await expect(next).toBeDisabled();
 	return first.count;
 }
+
+/** Checks the screen shown: blocks shown, nothing clipped, nothing scrolls, `?page` follows. */
+async function expectScreen(page: Page, label: string): Promise<void> {
+	const layout = await screenLayout(page);
+	expect(layout.mode, `${label}: split`).toBe('fit');
+	expect(layout.page, `${label}: ?page`).toBe(
+		layout.position === 1 ? null : String(layout.position),
+	);
+	expect(layout.visibleBlocks, `${label}: shows blocks`).toBeGreaterThan(0);
+	expect(layout.clipped, `${label}: clipped blocks`).toEqual([]);
+	expect(layout.outputOverflow, `${label}: the output does not scroll`).toBeLessThanOrEqual(1);
+	expect(layout.documentOverflowY, `${label}: the page does not scroll`).toBeLessThanOrEqual(1);
+}
+
+/** Holds the website's style sheet until `release` is called: the script runs first. */
+async function holdStylesheet(page: Page): Promise<() => void> {
+	let release = (): void => {};
+	const released = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route(/\/assets\/[^/]+\.css$/, async (route) => {
+		await released;
+		await route.continue();
+	});
+	return release;
+}
+
+/** Loads `path` with the style sheet held until the client has started. */
+async function gotoBeforeStylesheet(page: Page, path: string): Promise<void> {
+	const release = await holdStylesheet(page);
+	await page.goto(path, { waitUntil: 'domcontentloaded' });
+	await expect(page.locator('.terminal'), 'the client runs before the style sheet').toHaveAttribute(
+		'data-screens',
+	);
+	release();
+	await waitForTerminal(page);
+}
+
+/** Sizes at which the text-spacing overrides are checked after the page has loaded. */
+const TEXT_SPACING_SIZES = SIZES.filter((size) =>
+	['320x568', '1280x800', '1280x800 at 200 %'].includes(size.name),
+);
 
 for (const size of SIZES) {
 	test.describe(`screens at ${size.name}`, () => {
@@ -132,6 +168,23 @@ for (const size of SIZES) {
 			});
 			if (size.viewport.width === 320) {
 				expect(counts.get('/skills'), 'the skills page is split at 320x568').toBeGreaterThan(1);
+			}
+		});
+	});
+}
+
+for (const size of TEXT_SPACING_SIZES) {
+	test.describe(`text spacing after load at ${size.name}`, () => {
+		test.use({ viewport: size.viewport, deviceScaleFactor: size.deviceScaleFactor });
+
+		test('every page is split again to fit, or scrolls', async ({ page }) => {
+			test.slow();
+			for (const path of PATHS) {
+				await page.goto(path);
+				await waitForTerminal(page);
+				await page.addStyleTag({ content: TEXT_SPACING_CSS });
+				await nextFrames(page);
+				await expectScreens(page, `${path} with text spacing added after load`);
 			}
 		});
 	});
@@ -218,6 +271,52 @@ test.describe('screens', () => {
 		await expect(pagerPosition(page)).not.toHaveText(/^1\//);
 	});
 
+	test('the screen of the address opens when the style sheet applies after the script', async ({
+		page,
+	}) => {
+		const section = SEED.legalSections.at(-1);
+		if (section === undefined) {
+			throw new Error('the seed has no legal section');
+		}
+		await gotoBeforeStylesheet(page, `/legal#${section.slug}`);
+		await expect(page.locator(`section#${section.slug} h2`)).toBeInViewport();
+		await expect(pagerPosition(page)).not.toHaveText(/^1\//);
+		await expectScreen(page, `/legal#${section.slug}`);
+
+		await gotoBeforeStylesheet(page, '/skills?page=2');
+		await expect(pagerPosition(page)).toHaveText(/^2\//);
+		await expect(page).toHaveURL('/skills?page=2');
+		await expectScreen(page, '/skills?page=2');
+	});
+
+	test('a command prints on screens that each fit', async ({ page }) => {
+		for (const viewport of [
+			{ width: 320, height: 568 },
+			{ width: 1280, height: 800 },
+		]) {
+			await page.setViewportSize(viewport);
+			await page.goto('/');
+			await waitForTerminal(page);
+			for (const command of ['ls', 'skils', 'help', 'cat', 'foo', 'sound', 'sound', 'ls']) {
+				await runCommand(page, command);
+			}
+			const layout = await screenLayout(page);
+			expect(
+				layout.count,
+				`the commands need several screens at ${viewport.width}`,
+			).toBeGreaterThan(1);
+			expect(layout.position).toBe(layout.count);
+			const previous = statusBar(page).getByRole('button', { name: SEED.labels.previous });
+			for (let screen = layout.count; screen >= 1; screen -= 1) {
+				if (screen < layout.count) {
+					await previous.click();
+					await expect(pagerPosition(page)).toHaveText(`${screen}/${layout.count}`);
+				}
+				await expectScreen(page, `commands at ${viewport.width}, screen ${screen}/${layout.count}`);
+			}
+		}
+	});
+
 	test('resizing the window splits the output again', async ({ page }) => {
 		await page.goto('/skills');
 		await waitForTerminal(page);
@@ -238,18 +337,101 @@ test.describe('screens', () => {
 		expect(layout.position).toBe(layout.count);
 		await expect(page.getByRole('log')).toBeInViewport();
 	});
+});
 
-	test('increased text spacing never clips text', async ({ page }) => {
-		for (const path of ['/skills', '/legal']) {
+/** 1280x720 at 200 % zoom: /legal has a section too tall for a screen, in every browser. */
+test.describe('screens at 200 % zoom', () => {
+	test.use({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 2 });
+
+	test('a fragment scrolls its target into view when the page scrolls', async ({ page }) => {
+		const section = SEED.legalSections.at(-1);
+		if (section === undefined) {
+			throw new Error('the seed has no legal section');
+		}
+		const heading = page.locator(`section#${section.slug} h2`);
+		await page.goto(`/legal#${section.slug}`);
+		await waitForTerminal(page);
+		expect((await screenLayout(page)).mode, '/legal scrolls at 200 % zoom').toBe('scroll');
+		await expect(heading).toBeInViewport();
+
+		await page.goto('/');
+		await gotoBeforeStylesheet(page, `/legal#${section.slug}`);
+		expect((await screenLayout(page)).mode).toBe('scroll');
+		await expect(heading).toBeInViewport();
+	});
+
+	test('a page that scrolls keeps its place when it is split again', async ({ page }) => {
+		const section = SEED.legalSections.at(-1);
+		if (section === undefined) {
+			throw new Error('the seed has no legal section');
+		}
+		const heading = page.locator(`section#${section.slug} h2`);
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		expect((await screenLayout(page)).mode, '/legal scrolls at 200 % zoom').toBe('scroll');
+		await heading.evaluate((element) => {
+			element.scrollIntoView();
+		});
+		const top = (): Promise<number> =>
+			heading.evaluate((element) => element.getBoundingClientRect().top);
+		const before = await top();
+		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+		await page.setViewportSize({ width: 640, height: 340 });
+		await nextFrames(page);
+		expect((await screenLayout(page)).mode).toBe('scroll');
+		expect(Math.abs((await top()) - before), 'the heading stays where it was').toBeLessThanOrEqual(
+			1,
+		);
+	});
+});
+
+test.describe('ASCII logo', () => {
+	test.use({ viewport: { width: 320, height: 568 } });
+
+	const projects = SEED.projects.filter((project) => project.asciiLogo !== null);
+
+	/** By how many pixels the drawing is wider than its box: what the box clips. */
+	async function artOverflow(page: Page): Promise<number> {
+		return page.locator('.ascii-logo pre').evaluate((art) => art.scrollWidth - art.clientWidth);
+	}
+
+	test('a project page fits its screens at 320x568, without layout shift', async ({ page }) => {
+		expect(projects.length, 'the seed has a project with a logo').toBeGreaterThan(0);
+		await page.addInitScript(() => {
+			const shifts: number[] = [];
+			window.layoutShifts = shifts;
+			if (PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
+				new PerformanceObserver((list) => {
+					for (const entry of list.getEntries()) {
+						const value: unknown = Reflect.get(entry, 'value');
+						shifts.push(typeof value === 'number' ? value : Number.NaN);
+					}
+				}).observe({ type: 'layout-shift', buffered: true });
+			}
+		});
+		for (const project of projects) {
+			const path = `/projects/${project.slug}`;
 			await page.goto(path);
 			await waitForTerminal(page);
-			await page.addStyleTag({
-				content: `* { line-height: 1.5 !important; letter-spacing: 0.12em !important;
-					word-spacing: 0.16em !important; }
-				p { margin-bottom: 2em !important; }`,
-			});
 			await nextFrames(page);
-			await expectScreens(page, `${path} with text spacing`);
+			expect(await page.evaluate(() => window.layoutShifts), `${path}: layout shifts`).toEqual([]);
+			await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+			await expect(page.getByRole('img', { name: project.title })).toBeInViewport();
+			expect(await artOverflow(page), `${path}: the logo is not clipped`).toBeLessThanOrEqual(0);
+			expect(await expectScreens(page, path), `${path}: split into screens`).toBeGreaterThan(0);
+		}
+	});
+
+	test('the logo stays whole and fits its screen under text spacing', async ({ page }) => {
+		for (const project of projects) {
+			const path = `/projects/${project.slug}`;
+			await page.goto(path);
+			await waitForTerminal(page);
+			await page.addStyleTag({ content: TEXT_SPACING_CSS });
+			await nextFrames(page);
+			expect(await artOverflow(page), `${path}: the logo is not clipped`).toBeLessThanOrEqual(0);
+			await expect(page.getByRole('img', { name: project.title })).toBeInViewport();
+			expect(await expectScreens(page, `${path} with text spacing`)).toBeGreaterThan(0);
 		}
 	});
 });

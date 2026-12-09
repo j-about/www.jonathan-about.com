@@ -13,17 +13,24 @@ tests check, and the manual checks with screen readers that the automated tests 
   current page of the menu black on `#3eb15d` (7.7:1). Focus also has a 2 px `#b2f7d9` outline.
   Meaning never relies on colour alone: the current page has `aria-current="page"`, disabled
   buttons `aria-disabled`.
-- **Screens.** The blocks of the screens not shown are visually hidden but stay in the
-  accessibility tree, so a screen reader reads the whole page in order. Moving focus to a link or
-  button of another screen (Tab, a screen reader's focus) shows that screen. Screen changes are
-  announced ("Screen 2 of 5") in a polite live region; the status bar's previous and next buttons
-  keep focus at the first and last screen (`aria-disabled`, not `disabled`).
+- **Screens.** The blocks of the screens not shown are visually hidden but stay in the accessibility
+  tree, so a screen reader reads the whole page in order. Moving focus to a link or button of
+  another screen (Tab, a screen reader's focus) shows that screen. Screen changes are announced
+  ("Screen 2 of 5") in a polite live region; the status bar's previous and next buttons keep focus
+  at the first and last screen (`aria-disabled`, not `disabled`). Focus never stays on a hidden
+  block: when a screen change hides the focused element (a command run from a button of the log, a
+  resize or a zoom, fonts or styles that split the page again, Page Down from a link), focus moves
+  to the first block of the screen shown, so that Tab goes on from there (`app/lib/focus.ts`). When
+  the page scrolls instead, a split keeps the focused element on the display if it was there.
 - **Page changes.** Page changes in the browser announce the new title in the same live region.
   Focus moves to the main area, unless it is already in it (a menu link, which stays focused) or in
   the command line. The new page is in the document at once; the typing animation only reveals it.
 - **Command line.** The field is labelled by `ui_command_placeholder`; completions are listed as
-  buttons in a polite live region and the commands' output is a `log`. Every command is also a link
-  or button (menu, status bar, suggestions), so typing is never required.
+  buttons in a polite live region, and choosing one hands focus back to the field. The commands'
+  output is a `log` that is in the page, empty, from the first render, so that each output is
+  announced as it is added. A button of the log whose command empties the output (`clear`) or the
+  log (the page shown, opened again) hands focus to the main area. Every command is also a link or
+  button (menu, status bar, suggestions), so typing is never required.
 - **Gate.** The gate is a region named after the site, its connect button has focus, and
   `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
   last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`) while
@@ -40,9 +47,13 @@ tests check, and the manual checks with screen readers that the automated tests 
   cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven
   times (under five seconds). Nothing plays before the first click or key press; the hum then
   plays until the sound toggle, present on the gate and on every page, turns it off.
-- **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels. When a block
-  cannot fit on a screen (200 % zoom and more on small windows, user text spacing), the page stops
-  splitting and scrolls vertically, so content is never clipped.
+- **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels. The page is
+  split again whenever its layout changes (zoom, window size, fonts, user styles such as
+  text-spacing overrides applied after load), so that no screen overflows. When a block cannot fit
+  on a screen (200 % zoom and more on small windows, user text spacing), the page stops splitting
+  and scrolls vertically, so content is never clipped. A project's ASCII logo shrinks to the width
+  and the height of its screen, down to half the text size, and stays whole under user letter, word
+  and line spacing.
 - **Targets.** Buttons and list links are at least 24 px high, 44 px on touch screens; the command
   field's text is at least 16 px.
 - **Consent banner.** Cookiebot's banner (shown only when tracking IDs are configured) keeps its own
@@ -55,15 +66,21 @@ tests check, and the manual checks with screen readers that the automated tests 
   transcript, the gate and the playing intro, in Chromium, Firefox and WebKit on desktop and phone;
   the 503 page at 1280x800 and 390x844 (`e2e/stack/directus-down.spec.ts`). No violation is allowed.
 - **Keyboard** (`e2e/terminal.spec.ts`, `e2e/gate.spec.ts`, `e2e/intro.spec.ts`,
-  `e2e/screens.spec.ts`, `e2e/command-line.spec.ts`, `e2e/sound.spec.ts`): Tab order (skip link,
-  output, menu, command line, status bar), the skip link, the menu, the status bar buttons with
-  Enter and Space, screens with Page Up, Page Down and the arrows, focus showing another screen, the
-  command line (Tab completion, history), the sound toggle, the gate (Tab, Enter, Escape, Space),
+  `e2e/screens.spec.ts`, `e2e/focus.spec.ts`, `e2e/command-line.spec.ts`, `e2e/sound.spec.ts`): Tab
+  order (skip link, output, menu, command line, status bar), the skip link, the menu, the status bar
+  buttons with Enter and Space, screens with Page Up, Page Down and the arrows, focus showing
+  another screen, focus kept on the screen shown after a button of the log, a resize, a zoom, text
+  spacing and Page Down, focus on the main area after the log's `clear`, the focused link on the
+  display when zooming up to 400 %, the command line (Tab completion and its candidates, history,
+  the log present before the first command), the sound toggle, the gate (Tab, Enter, Escape, Space),
   and the intro and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on
   top; Escape at any moment; a held Enter that does not press `Skip intro`; focus on the main area
   and the title announced once at the end, also after a page change under the intro).
-- **Layout**: every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 %
-  zoom, and with WCAG text spacing, without clipped blocks.
+- **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
+  and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
+  load at 320x568, 1280x800 and 1280x800 at 200 % zoom, split again or scrolling, without clipped
+  blocks; the output of commands on screens that fit; a project page at 320x568 that fits its
+  screens without layout shift, its logo whole with text spacing.
 - **Lighthouse**: accessibility score 100 on every page and on the gate
   ([`measurements.md`](./measurements.md#lighthouse)).
 
@@ -142,11 +159,16 @@ Record the date, versions and any failure in the pull request.
 - [ ] The field is announced as an edit field named `type a command, or help` (or the label in
       `ui_command_placeholder`).
 - [ ] Typing `help` and Enter: the output is announced (log) and the field keeps focus, empty.
-- [ ] Typing `c` and Tab: the candidates are announced; each is a button that completes the
-      command.
+- [ ] Typing `c` and Tab: the candidates are announced; each is a button that completes the command
+      and returns focus to the field.
 - [ ] Typing `hepl` and Enter: `hepl: command not found`, `Did you mean:` and a `help` button are
       announced and reachable.
 - [ ] Up and Down recall the previous commands.
+- [ ] On a phone, typing `skils` and Enter, then activating the `ls` suggestion: the output of `ls`
+      shows on a new screen, focus moves to the first block of that screen, and Tab goes on from
+      there.
+- [ ] Typing `cler` and Enter, then activating the `clear` suggestion: the output is cleared, the
+      reading position moves to the main area, and Tab goes on to the menu.
 - [ ] iOS: the on-screen keyboard shows a Go key; the page does not zoom into the field.
 
 ### Consent (with tracking IDs configured)
@@ -165,7 +187,11 @@ Record the date, versions and any failure in the pull request.
 ### Display settings
 
 - [ ] Browser zoom at 200 % and 400 %: nothing is clipped, no horizontal scrolling at 320 CSS
-      pixels; the page scrolls when a block does not fit.
+      pixels; the page scrolls when a block does not fit. Zooming with focus on a link keeps the
+      focused link, or the first block of its screen, on the display.
+- [ ] A text-spacing bookmarklet (line height 1.5, paragraph spacing 2, letter spacing 0.12 and word
+      spacing 0.16 times the font size) applied after load: the page is split again, nothing is
+      clipped, a project's ASCII logo stays whole, and focus stays on the display.
 - [ ] Windows high contrast (forced colours): text, focus and buttons stay visible.
 - [ ] Reduced motion (operating system setting): page changes are instant, the gate's cursor does
       not blink.

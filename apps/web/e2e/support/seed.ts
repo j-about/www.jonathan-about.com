@@ -78,6 +78,7 @@ export interface SeedProject {
 	readonly title: string;
 	readonly websiteUrl: string | null;
 	readonly githubUrl: string | null;
+	readonly asciiLogo: string | null;
 }
 
 export interface SeedEducation {
@@ -166,6 +167,7 @@ function readSeed(): SeedContent {
 			title: text(project, 'title', 'projects'),
 			websiteUrl: optionalText(project, 'website_url', 'projects'),
 			githubUrl: optionalText(project, 'github_url', 'projects'),
+			asciiLogo: optionalText(project, 'ascii_logo', 'projects'),
 		})),
 		education: items('education').map((entry) => ({
 			school: text(entry, 'school', 'education'),

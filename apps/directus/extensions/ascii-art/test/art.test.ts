@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	lineColumns,
-	lineEndingOf,
-	linesOf,
-	measureArt,
-	toEditorText,
-	toStoredText,
-} from '../src/art.ts';
+import { lineEndingOf, linesOf, measureArt, toEditorText, toStoredText } from '../src/art.ts';
 import { seededLogo } from './seed.ts';
 
 describe('measureArt', () => {
@@ -40,19 +33,6 @@ describe('measureArt', () => {
 
 	it('counts the tabs', () => {
 		expect(measureArt('\ta\tb', 36).tabs).toBe(2);
-	});
-});
-
-describe('lineColumns', () => {
-	it('expands tabs to the next multiple of eight columns', () => {
-		expect(lineColumns('\t')).toBe(8);
-		expect(lineColumns('a\tb')).toBe(9);
-		expect(lineColumns('1234567\tx')).toBe(9);
-		expect(lineColumns('12345678\tx')).toBe(17);
-	});
-
-	it('counts one column per code point', () => {
-		expect(lineColumns('é—€')).toBe(3);
 	});
 });
 

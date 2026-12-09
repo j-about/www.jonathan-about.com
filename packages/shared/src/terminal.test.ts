@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERMINAL_COLOURS } from './terminal.ts';
+import { lineColumns, TAB_SIZE, TERMINAL_COLOURS } from './terminal.ts';
 
 /** WCAG 2.2 relative luminance of an sRGB colour written `#rrggbb`. */
 function luminance(hex: string): number {
@@ -24,5 +24,22 @@ describe('TERMINAL_COLOURS', () => {
 		expect(contrast(TERMINAL_COLOURS.cursor, TERMINAL_COLOURS.background)).toBeGreaterThanOrEqual(
 			3,
 		);
+	});
+});
+
+describe('lineColumns', () => {
+	it('expands tabs to the next tab stop', () => {
+		expect(TAB_SIZE).toBe(8);
+		expect(lineColumns('\t')).toBe(8);
+		expect(lineColumns('a\tb')).toBe(9);
+		expect(lineColumns('1234567\tx')).toBe(9);
+		expect(lineColumns('12345678\tx')).toBe(17);
+		expect(lineColumns('\t\t\t\tABCDEFGHIJ')).toBe(42);
+	});
+
+	it('counts one column per code point', () => {
+		expect(lineColumns('')).toBe(0);
+		expect(lineColumns('é—€')).toBe(3);
+		expect(lineColumns('😀a')).toBe(2);
 	});
 });

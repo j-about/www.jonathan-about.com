@@ -42,6 +42,29 @@ test.describe('command line', () => {
 		}
 	});
 
+	test('the output goes to a log that is in the page before the first command', async ({
+		page,
+	}) => {
+		const log = transcript(page);
+		await expect(log).toHaveCount(1);
+		await expect(log).toBeEmpty();
+		const region = await log.elementHandle();
+		await runCommand(page, 'help');
+		await expect(log).toContainText(`${PROMPT} help`);
+		expect(
+			await region?.evaluate((element) => element.isConnected && element.getAttribute('role')),
+			'the output is added to the log that was there',
+		).toBe('log');
+
+		await runCommand(page, 'clear');
+		await expect(log).toHaveCount(1);
+		await expect(log).toBeEmpty();
+		await runCommand(page, 'cd skills');
+		await expect(page).toHaveURL('/skills');
+		await expect(log).toHaveCount(1);
+		await expect(log).toBeEmpty();
+	});
+
 	test('help prints every command with its description', async ({ page }) => {
 		await runCommand(page, 'help');
 		const log = transcript(page);
@@ -85,6 +108,27 @@ test.describe('command line', () => {
 		await expect(completions.getByRole('button', { name: 'cat' })).toBeVisible();
 		await expect(completions.getByRole('button', { name: 'clear' })).toBeVisible();
 		await expect(completions.getByRole('button', { name: 'contact' })).toBeVisible();
+	});
+
+	test('choosing a candidate completes the command and keeps focus in the field', async ({
+		page,
+	}) => {
+		const input = commandInput(page);
+		const completions = page.locator('.completions');
+		await input.fill('c');
+		await input.press('Tab');
+		await completions.getByRole('button', { name: 'contact' }).click();
+		await expect(input).toBeFocused();
+		await expect(input).toHaveValue('contact ');
+		await expect(completions.getByRole('button')).toHaveCount(0);
+
+		await input.fill('c');
+		await input.press('Tab');
+		await page.keyboard.press('Shift+Tab');
+		await expect(completions.getByRole('button', { name: 'clear' })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(input).toBeFocused();
+		await expect(input).toHaveValue('clear ');
 	});
 
 	test('Tab on an empty command line moves focus as usual', async ({ page }) => {

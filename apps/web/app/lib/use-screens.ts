@@ -1,20 +1,34 @@
 /**
  * Screens of the terminal in the browser (see `app/lib/screens.ts`): splits
- * the output of the page into screens, keeps the split in step with the
- * window, the fonts and the content, shows the screen asked for, and keeps
- * `?page=n` in the address bar.
+ * the output of the page into screens, splits it again on every change that
+ * can change how it fits (`app/lib/layout-changes.ts`), shows the screen asked
+ * for, keeps `?page=n` in the address bar and applies the focus rule
+ * (`app/lib/focus.ts`) after every screen change.
  *
- * The terminal element carries `data-screens`: `fit` once the output is
- * split, `scroll` when a block cannot fit on a screen and the page scrolls
- * instead, and `measure` while the blocks are measured, which gives the
- * output the width it has once split. Without the attribute (before
- * hydration) the stylesheet lays the terminal out as in `fit` mode, so
- * splitting does not move anything on the first screen.
+ * The terminal element carries `data-screens`:
  *
- * Showing a screen changes the size of the blocks it hides and shows, so the
- * resize observer splits again only when the output area or a shown block
- * has a size other than the one measured, and does it at the next frame,
- * outside the observer's notifications.
+ * - `pending` while the website's stylesheet does not apply yet. The module
+ *   script runs as soon as it has loaded, which can be before the
+ *   stylesheet: the output is split once the stylesheet applies, and shows
+ *   the screen asked for in the meantime.
+ * - `measure` while the blocks are measured, which gives the output the
+ *   width it has once split.
+ * - `fit` once the output is split, `scroll` when a block cannot fit on a
+ *   screen and the page scrolls instead.
+ *
+ * Without the attribute (before hydration) and while `pending`, the
+ * stylesheet lays the terminal out as in `fit` mode, so splitting does not
+ * move anything on the first screen.
+ *
+ * Each split shows the screen that holds its anchor: the fragment's target
+ * or the first block of the `?page` screen for a new page, the last block
+ * for a command's output, the first block of the screen the visitor moves
+ * to. A split for any other change keeps the screen of the focused block,
+ * or of the anchor. When the page scrolls instead, a new page scrolls to its
+ * fragment's target, a page that leaves fit mode scrolls to its anchor, and
+ * a page split again in scroll mode keeps the focused element on the display
+ * if it was there (`app/lib/focus.ts`), and otherwise the block at the top of
+ * the window where it was.
  *
  * The screen of a new page comes from the location React Router shows,
  * which a navigation changes once the next page's data has arrived; the
@@ -32,12 +46,16 @@ import {
 	useState,
 } from 'react';
 import { useLocation } from 'react-router';
+import { fitArt } from './art-fit.ts';
+import { keepFocusOnScreen, onDisplay, topOnDisplay } from './focus.ts';
+import { type LayoutChanges, watchLayoutChanges } from './layout-changes.ts';
 import {
 	type Address,
 	clampScreen,
 	HIDDEN_ATTRIBUTE,
 	measureBlocks,
 	outputBlocks,
+	outputOverflow,
 	pageAddress,
 	parsePageParameter,
 	planScreens,
@@ -60,7 +78,7 @@ export interface ScreensState {
 export type ScreenTarget =
 	/** The screen of the address (`#fragment`, then `?page=n`): a new page. */
 	| 'address'
-	/** The screen of the block shown first so far: resize, fonts, content. */
+	/** The screen of the focused block or of the anchor: resize, fonts, styles, content. */
 	| 'keep'
 	/** The last screen: a command has printed its output. */
 	| 'last';
@@ -73,7 +91,20 @@ export interface Screens {
 	show(index: number): boolean;
 }
 
+/** Custom property that the website's stylesheet sets on the terminal (`app/app.css`). */
+export const STYLESHEET_PROPERTY = '--terminal-stylesheet';
+
 const INITIAL_STATE: ScreensState = { position: 1, count: 1, mode: 'fit' };
+
+/** Whether the website's stylesheet applies to `terminal`. */
+function stylesheetApplies(terminal: HTMLElement): boolean {
+	return getComputedStyle(terminal).getPropertyValue(STYLESHEET_PROPERTY).trim() !== '';
+}
+
+/** The screen to show for `target`, asked for after `pending`: `keep` replaces no other. */
+function nextTarget(pending: ScreenTarget | null, target: ScreenTarget): ScreenTarget {
+	return target === 'keep' && pending !== null ? pending : target;
+}
 
 /** Writes screen `position` of the page at `shown` into the address's `?page`. */
 function replacePageParameter(shown: Address, position: number): void {
@@ -101,36 +132,49 @@ function fragmentTarget(output: HTMLElement, hash: string): Element | null {
 	return target !== null && output.contains(target) ? target : null;
 }
 
-/** Index of the block holding `element`, or of the first block inside it. */
-function blockIndexOf(blocks: readonly HTMLElement[], element: Element): number {
+/** Index of the block holding `element`, or of the first block inside it; `-1` for neither. */
+function blockIndexOf(blocks: readonly HTMLElement[], element: Element | null): number {
+	if (element === null) {
+		return -1;
+	}
 	const holder = element.closest('[data-block]');
 	const block = holder ?? element.querySelector('[data-block]');
 	return block instanceof HTMLElement ? blocks.indexOf(block) : -1;
 }
 
-/** Tolerance of size comparisons, in CSS pixels, for sub-pixel layout. */
-const SIZE_EPSILON = 0.5;
-
-interface Size {
-	readonly width: number;
-	readonly height: number;
+/** An element that a split of a page that scrolls keeps in the window, and its top there. */
+interface ScrollHold {
+	readonly element: Element;
+	readonly top: number;
 }
 
-function sizeOf(element: Element): Size {
-	const box = element.getBoundingClientRect();
-	return { width: box.width, height: box.height };
+/**
+ * What a split of a page that scrolls keeps in place: `focused`, the focused
+ * element if it was on the display, moved just enough to be inside the
+ * window; otherwise the first block at the top of the window, when the
+ * document is scrolled.
+ */
+function holdScroll(blocks: readonly HTMLElement[], focused: Element | null): ScrollHold | null {
+	if (focused !== null) {
+		return { element: focused, top: topOnDisplay(focused) };
+	}
+	if (window.scrollY <= 0) {
+		return null;
+	}
+	for (const block of blocks) {
+		const box = block.getBoundingClientRect();
+		if (box.bottom > 0) {
+			return { element: block, top: box.top };
+		}
+	}
+	return null;
 }
 
-function sameSize(left: Size | undefined, right: Size): boolean {
-	return (
-		left !== undefined &&
-		Math.abs(left.width - right.width) <= SIZE_EPSILON &&
-		Math.abs(left.height - right.height) <= SIZE_EPSILON
-	);
-}
-
-function sameBlocks(left: readonly HTMLElement[], right: readonly HTMLElement[]): boolean {
-	return left.length === right.length && left.every((block, index) => block === right[index]);
+/** Scrolls the document so that the element of `hold` is at its top. */
+function restoreScroll(hold: ScrollHold): void {
+	if (hold.element.isConnected) {
+		window.scrollBy(0, hold.element.getBoundingClientRect().top - hold.top);
+	}
 }
 
 export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens {
@@ -142,9 +186,13 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const blocksRef = useRef<HTMLElement[]>([]);
 	const outputRef = useRef<HTMLElement | null>(null);
 	const indexRef = useRef(0);
-	const observerRef = useRef<ResizeObserver | null>(null);
-	/** Sizes of the output area and of every block when they were last measured. */
-	const sizesRef = useRef(new WeakMap<Element, Size>());
+	/** Element whose screen the splits show (see the top of this file). */
+	const anchorRef = useRef<Element | null>(null);
+	/** Screen asked for while the stylesheet does not apply yet. */
+	const pendingRef = useRef<ScreenTarget | null>(null);
+	/** The focused element of the output when last noted on the display, `null` otherwise. */
+	const shownFocusRef = useRef<Element | null>(null);
+	const changesRef = useRef<LayoutChanges | null>(null);
 
 	useLayoutEffect(() => {
 		shownRef.current = location;
@@ -154,7 +202,18 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		return terminalRef.current?.querySelector<HTMLElement>('[data-output]') ?? null;
 	}, [terminalRef]);
 
-	const show = useCallback((index: number): boolean => {
+	/** Notes whether the focused element of the output is on the display. */
+	const noteFocus = useCallback((): void => {
+		const element = outputRef.current;
+		const active = document.activeElement;
+		shownFocusRef.current =
+			element !== null && active !== null && element.contains(active) && onDisplay(active)
+				? active
+				: null;
+	}, []);
+
+	/** Shows screen `index` of the split; returns whether the screen changed. */
+	const present = useCallback((index: number): boolean => {
 		const plan = planRef.current;
 		const element = outputRef.current;
 		if (plan.mode === 'scroll' || element === null) {
@@ -168,10 +227,25 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		const changed = next !== indexRef.current;
 		indexRef.current = next;
 		showScreen(element, blocksRef.current, screen);
+		element.scrollTop = 0;
+		changesRef.current?.watchEnd(element, blocksRef.current[screen.end - 1] ?? null);
+		keepFocusOnScreen(element);
 		setState({ position: next + 1, count: plan.screens.length, mode: 'fit' });
 		replacePageParameter(shownRef.current, next + 1);
 		return changed;
 	}, []);
+
+	const show = useCallback(
+		(index: number): boolean => {
+			const changed = present(index);
+			const plan = planRef.current;
+			if (plan.mode === 'fit') {
+				anchorRef.current = blocksRef.current[plan.screens[indexRef.current]?.start ?? 0] ?? null;
+			}
+			return changed;
+		},
+		[present],
+	);
 
 	const layout = useCallback(
 		(target: ScreenTarget): void => {
@@ -180,25 +254,43 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			if (terminal === null || element === null) {
 				return;
 			}
+			if (!stylesheetApplies(terminal)) {
+				pendingRef.current = nextTarget(pendingRef.current, target);
+				terminal.setAttribute('data-screens', 'pending');
+				return;
+			}
+			const wanted = nextTarget(pendingRef.current, target);
+			pendingRef.current = null;
+			const changes = changesRef.current;
+			const previousMode = terminal.getAttribute('data-screens');
 			const previousBlocks = blocksRef.current;
-			const previousPlan = planRef.current;
-			const previousFirst =
-				previousPlan.mode === 'fit'
-					? previousBlocks[previousPlan.screens[indexRef.current]?.start ?? 0]
-					: undefined;
+			const active = document.activeElement;
+			const focused = active !== null && element.contains(active) ? active : null;
+			// Measuring lays the terminal out one window high, which scrolls the document to the top.
+			const hold =
+				wanted !== 'address' && previousMode === 'scroll'
+					? holdScroll(
+							previousBlocks,
+							focused !== null && focused === shownFocusRef.current ? focused : null,
+						)
+					: null;
 
 			terminal.setAttribute('data-screens', 'measure');
 			showAllBlocks(element);
 			const blocks = outputBlocks(element);
-			const plan = planScreens(measureBlocks(element, blocks), element.clientHeight);
-			// A block shown in fit mode has the size it has while measured; in
-			// scroll mode, the size it has once the page scrolls.
-			const sizes = new WeakMap<Element, Size>();
+			fitArt(element, blocks);
+			const boxes = measureBlocks(element, blocks);
+			// In fit mode a block shown has the size it has while every block is measured.
 			const recordBlocks = (): void => {
 				for (const block of blocks) {
-					sizes.set(block, sizeOf(block));
+					changes?.recordSize(block);
 				}
 			};
+			const plan = planScreens(boxes, element.clientHeight, (screen) => {
+				showScreen(element, blocks, screen);
+				return outputOverflow(element);
+			});
+			showAllBlocks(element);
 			if (plan.mode === 'fit') {
 				recordBlocks();
 			}
@@ -206,107 +298,100 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			if (plan.mode === 'scroll') {
 				recordBlocks();
 			}
+			changes?.recordSize(element);
 			const main = terminal.querySelector('main');
 			if (main !== null) {
-				sizes.set(main, sizeOf(main));
+				changes?.recordSize(main);
 			}
-			sizesRef.current = sizes;
+			const kept = new Set(blocks);
+			for (const block of previousBlocks) {
+				if (!kept.has(block)) {
+					changes?.forget(block);
+				}
+			}
+			if (outputRef.current !== null && outputRef.current !== element) {
+				changes?.forget(outputRef.current);
+			}
 			outputRef.current = element;
 			blocksRef.current = blocks;
 			planRef.current = plan;
 
-			const observer = observerRef.current;
-			if (observer !== null && !sameBlocks(previousBlocks, blocks)) {
-				for (const block of previousBlocks) {
-					observer.unobserve(block);
-				}
-				for (const block of blocks) {
-					observer.observe(block);
-				}
+			const shown = shownRef.current;
+			const fragment = wanted === 'address' ? fragmentTarget(element, shown.hash) : null;
+			let anchor: Element | null;
+			if (wanted === 'last') {
+				anchor = blocks.at(-1) ?? null;
+			} else if (wanted === 'address') {
+				const page = parsePageParameter(new URLSearchParams(shown.search).get('page')) - 1;
+				anchor =
+					fragment !== null && blockIndexOf(blocks, fragment) !== -1
+						? fragment
+						: plan.mode === 'fit'
+							? (blocks[plan.screens[clampScreen(page, plan.screens.length)]?.start ?? 0] ?? null)
+							: null;
+			} else {
+				anchor = blockIndexOf(blocks, focused) === -1 ? anchorRef.current : focused;
 			}
+			if (wanted !== 'keep') {
+				anchorRef.current = anchor;
+			}
+			const anchorBlock = blockIndexOf(blocks, anchor);
 
 			if (plan.mode === 'scroll') {
 				indexRef.current = 0;
+				changes?.watchEnd(element, null);
 				setState({ position: 1, count: 1, mode: 'scroll' });
-				replacePageParameter(shownRef.current, 1);
-				return;
-			}
-
-			let index = 0;
-			if (target === 'last') {
-				index = plan.screens.length - 1;
-			} else if (target === 'keep') {
-				const kept = previousFirst === undefined ? -1 : blocks.indexOf(previousFirst);
-				index = kept === -1 ? indexRef.current : Math.max(0, screenOf(plan, kept));
+				replacePageParameter(shown, 1);
+				if (fragment !== null) {
+					fragment.scrollIntoView();
+				} else if (hold !== null) {
+					restoreScroll(hold);
+				} else if (previousMode === 'fit' && anchorBlock > 0) {
+					anchor?.scrollIntoView();
+				}
 			} else {
-				const shown = shownRef.current;
-				const fragment = fragmentTarget(element, shown.hash);
-				const fragmentBlock = fragment === null ? -1 : blockIndexOf(blocks, fragment);
-				index =
-					fragmentBlock === -1
-						? parsePageParameter(new URLSearchParams(shown.search).get('page')) - 1
-						: Math.max(0, screenOf(plan, fragmentBlock));
+				present(anchorBlock === -1 ? indexRef.current : Math.max(0, screenOf(plan, anchorBlock)));
 			}
-			indexRef.current = clampScreen(index, plan.screens.length);
-			show(indexRef.current);
+			changes?.settle();
+			noteFocus();
 		},
-		[output, show, terminalRef],
+		[noteFocus, output, present, terminalRef],
 	);
 
-	// Splits again when the window, the fonts or the content change size.
-	useEffect(() => {
+	// Splits again, at the next frame, after every change that can change the fit. Scrolling
+	// notes whether the focused element is on the display, except while a split is due: the
+	// browser then scrolls for the change that calls for it (a resize keeping its place).
+	useLayoutEffect(() => {
 		const terminal = terminalRef.current;
 		if (terminal === null) {
 			return;
 		}
 		let frame: number | null = null;
-		const relayout = (): void => {
+		const changes = watchLayoutChanges(terminal, () => {
+			frame ??= requestAnimationFrame(() => {
+				frame = null;
+				layout('keep');
+			});
+		});
+		changesRef.current = changes;
+		const onScroll = (): void => {
 			if (frame === null) {
-				frame = requestAnimationFrame(() => {
-					frame = null;
-					layout('keep');
-				});
+				noteFocus();
 			}
 		};
-		const observer = new ResizeObserver((entries) => {
-			const changed = entries.some(({ target }) => {
-				if (target.closest(`[${HIDDEN_ATTRIBUTE}]`) !== null) {
-					return false;
-				}
-				return !sameSize(sizesRef.current.get(target), sizeOf(target));
-			});
-			if (changed) {
-				relayout();
-			}
-		});
-		observerRef.current = observer;
-		const main = terminal.querySelector('main');
-		if (main !== null) {
-			observer.observe(main);
-		}
-		for (const block of blocksRef.current) {
-			observer.observe(block);
-		}
-		const mutations = new MutationObserver(relayout);
-		if (main !== null) {
-			mutations.observe(main, { childList: true, subtree: true, characterData: true });
-		}
-		const fonts = 'fonts' in document ? document.fonts : null;
-		fonts?.addEventListener('loadingdone', relayout);
-		window.addEventListener('resize', relayout);
+		window.addEventListener('scroll', onScroll, { passive: true });
 		return () => {
 			if (frame !== null) {
 				cancelAnimationFrame(frame);
 			}
-			observer.disconnect();
-			observerRef.current = null;
-			mutations.disconnect();
-			fonts?.removeEventListener('loadingdone', relayout);
-			window.removeEventListener('resize', relayout);
+			changes.disconnect();
+			changesRef.current = null;
+			window.removeEventListener('scroll', onScroll);
 		};
-	}, [layout, terminalRef]);
+	}, [layout, noteFocus, terminalRef]);
 
-	// Focus on something of another screen (Tab, a screen reader) shows that screen.
+	// Focus on something of another screen (Tab, a screen reader) shows that screen. Every
+	// focus change notes whether the focused element is on the display.
 	useEffect(() => {
 		const terminal = terminalRef.current;
 		if (terminal === null) {
@@ -315,23 +400,24 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		const onFocusIn = (event: FocusEvent): void => {
 			const target = event.target;
 			const element = outputRef.current;
-			if (!(target instanceof Element) || element === null || !element.contains(target)) {
-				return;
+			if (
+				target instanceof Element &&
+				element !== null &&
+				element.contains(target) &&
+				target.closest(`[${HIDDEN_ATTRIBUTE}]`) !== null
+			) {
+				const index = screenOf(planRef.current, blockIndexOf(blocksRef.current, target));
+				if (index !== -1) {
+					show(index);
+				}
 			}
-			if (target.closest(`[${HIDDEN_ATTRIBUTE}]`) === null) {
-				return;
-			}
-			const block = blockIndexOf(blocksRef.current, target);
-			const index = screenOf(planRef.current, block);
-			if (index !== -1) {
-				show(index);
-			}
+			noteFocus();
 		};
 		terminal.addEventListener('focusin', onFocusIn);
 		return () => {
 			terminal.removeEventListener('focusin', onFocusIn);
 		};
-	}, [show, terminalRef]);
+	}, [noteFocus, show, terminalRef]);
 
 	return useMemo(() => ({ state, layout, show }), [state, layout, show]);
 }

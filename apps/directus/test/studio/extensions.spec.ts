@@ -66,6 +66,15 @@ test('ascii-art edits the logo and the API stores it byte for byte', async ({ pa
 	const preview = await fontFacts(page, '[data-testid="ascii-art-preview"]');
 	expect(preview.fontFamily.startsWith('"Courier Prime"')).toBe(true);
 	expect(preview.fontSize).toBe('16px');
+	expect(
+		await page
+			.getByTestId('ascii-art-preview')
+			.evaluate((element) => [
+				getComputedStyle(element).lineHeight,
+				getComputedStyle(element).tabSize,
+			]),
+		'rows and tab stops of the website: 16 px × 1.15 and 8 columns',
+	).toEqual(['18.4px', '8']);
 	expect(preview.faceAvailable).toBe(true);
 	expect(preview.faceStatuses).toEqual(['loaded']);
 

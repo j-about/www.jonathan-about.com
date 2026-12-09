@@ -5,7 +5,7 @@
  * kept across client-side navigation: skip link, main area, menu, command
  * line and status bar. `TerminalPage` is what each page puts in the main
  * area: the prompt line with the command that opened the page, and the
- * output, followed by what commands typed on this page printed.
+ * output, followed by the log of what commands typed on this page printed.
  *
  * The output is a sequence of blocks. Every element marked `data-block` is
  * one block: blocks never nest, and a heading (`data-keep-with-next`) belongs
@@ -38,6 +38,7 @@ import {
 } from '../lib/commands.ts';
 import type { CommandHelpEntry, InterfaceLabels, PageEntry, TrackingIds } from '../lib/content.ts';
 import { useExperience } from '../lib/experience.tsx';
+import { handFocusFrom } from '../lib/focus.ts';
 import { prefersReducedMotion } from '../lib/sound.ts';
 import { openCookieSettings } from '../lib/tracking.ts';
 import { finishOnInteraction, type PageChangeAnimation, playPageChange } from '../lib/typing.ts';
@@ -75,6 +76,8 @@ export interface TranscriptEntry {
 }
 
 interface TerminalSession {
+	/** Whether the terminal has a command line: the output then ends with its log. */
+	readonly commandLine: boolean;
 	readonly transcript: readonly TranscriptEntry[];
 	/** Set by `clear`: the page's output is cleared until the next page. */
 	readonly cleared: boolean;
@@ -128,6 +131,11 @@ function TranscriptLine({
 	}
 }
 
+/**
+ * Log of what the commands typed on the page printed. It is in the page,
+ * empty, before the first command, so that assistive technologies announce
+ * each output as it is added to it.
+ */
 function Transcript({
 	entries,
 	onRun,
@@ -164,9 +172,9 @@ export function TerminalPage({
 			<PromptLine command={cleared ? '' : command} />
 			<div className="output" data-output="">
 				{cleared ? null : children}
-				{session === null || session.transcript.length === 0 ? null : (
+				{session?.commandLine === true ? (
 					<Transcript entries={session.transcript} onRun={session.run} />
-				)}
+				) : null}
 			</div>
 		</>
 	);
@@ -294,10 +302,6 @@ export function TerminalFrame({
 			if (!screens.show(index)) {
 				return;
 			}
-			const active = document.activeElement;
-			if (active instanceof Element && active.closest('[data-screen-hidden]') !== null) {
-				document.getElementById('content')?.focus({ preventScroll: true });
-			}
 			const position = Math.min(Math.max(1, index + 1), screens.state.count);
 			announce?.(`Screen ${position} of ${screens.state.count}`);
 		},
@@ -363,11 +367,14 @@ export function TerminalFrame({
 				setHistory((entries) => (entries.at(-1) === command ? entries : [...entries, command]));
 			}
 			const result = runCommand(input, commandContext);
+			const terminal = terminalRef.current;
+			const main = terminal?.querySelector('main') ?? null;
 			switch (result.kind) {
 				case 'none':
 					return;
 				case 'navigate':
 					if (result.path === location.pathname) {
+						handFocusFrom(terminal?.querySelector('[data-output] > [role="log"]') ?? null, main);
 						setTranscript([]);
 						setCleared(false);
 						goToScreen(0);
@@ -379,6 +386,7 @@ export function TerminalFrame({
 					print(command, result.lines);
 					return;
 				case 'clear':
+					handFocusFrom(terminal?.querySelector('[data-output]') ?? null, main);
 					setTranscript([]);
 					setCleared(true);
 					return;
@@ -399,8 +407,8 @@ export function TerminalFrame({
 	);
 
 	const session = useMemo<TerminalSession>(
-		() => ({ transcript, cleared, run }),
-		[transcript, cleared, run],
+		() => ({ commandLine: commandContext !== null, transcript, cleared, run }),
+		[commandContext, transcript, cleared, run],
 	);
 
 	const openSettings = useCallback((): void => {

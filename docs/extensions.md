@@ -20,12 +20,15 @@ A monospace editor for the ASCII logo of a project, with:
 
 - a native `<textarea>` styled with the Studio's text-area tokens, labelled with the field name;
 - the size of the drawing in terminal columns and rows, its line breaks (LF, CR LF, CR or mixed)
-  and its tabs, which expand to the next multiple of 8 columns as in the preview;
+  and its tabs. Columns are counted as the website counts them (`lineColumns` from
+  `@jonathan-about/shared/terminal`): a tab reaches the next tab stop, every `TAB_SIZE` (8) columns;
 - a warning when the drawing is wider than 36 columns, the width of the smallest screen the
   website supports (320 × 568), with the number of lines over the limit;
 - a preview at the website's size (16 px Courier Prime, terminal colours, phosphor glow) with a
-  dashed line at column 36. The preview scrolls sideways for wide drawings and takes keyboard
-  focus so that it can be scrolled with the arrow keys.
+  dashed line at column 36. Like the website's logo, it draws rows `ASCII_ART_LINE_HEIGHT` (1.15)
+  times the font size apart and puts tab stops every `TAB_SIZE` columns. The preview scrolls
+  sideways for wide drawings and takes keyboard focus so that it can be scrolled with the arrow
+  keys.
 
 The value is kept byte for byte. A textarea only holds LF line breaks, so the editor shows the text
 with LF and, when the stored text uses CR LF or CR throughout, writes the edited text back with that

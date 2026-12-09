@@ -152,7 +152,10 @@ a:hover {
  * document.
  */
 
+/* The client splits the output once this stylesheet applies (`app/lib/use-screens.ts`). */
+
 .terminal {
+	--terminal-stylesheet: applied;
 	display: flex;
 	flex-direction: column;
 	min-height: 100dvh;
@@ -192,6 +195,7 @@ a:hover {
 		position: relative;
 		flex: 1 1 0;
 		min-height: 0;
+		container-type: size;
 		overflow-y: auto;
 		scrollbar-gutter: stable;
 		scrollbar-width: thin;
@@ -222,6 +226,12 @@ a:hover {
 
 [data-screen-start] {
 	margin-top: 0;
+}
+
+/* A block focused when a screen change hid the focused element (`app/lib/focus.ts`). */
+
+[data-block]:focus-visible {
+	outline-offset: -2px;
 }
 
 .visually-hidden {
@@ -386,17 +396,38 @@ code::after {
 	color: var(--colour-glow);
 }
 
-/* ASCII logo: shrinks to the width of the screen, never scrolls. */
+/*
+ * ASCII logo: at most the size of the text, smaller when it would be wider
+ * than the output, or taller than the output area with the rest of its group
+ * (`--ascii-reserve`: its heading and the blank line under it). A column is
+ * 0.6em wide (the advance of the terminal face) and a row is
+ * `--ascii-line-height` high; the client gives measured values when user
+ * styles change them (`app/lib/art-fit.ts`). For the height, the logo never
+ * shrinks below half the text size: past that, it does not fit and the page
+ * scrolls. The output area is the size container of a split page; otherwise
+ * the height is the viewport's.
+ */
 
 .ascii-logo {
 	container-type: inline-size;
 }
 
 .ascii-logo pre {
-	font-size: min(1em, 100cqi / (var(--ascii-columns, 80) * 0.6));
-	line-height: 1.15;
+	--ascii-width-fit: calc(100cqi / (var(--ascii-columns, 80) * var(--ascii-column, 0.6)));
+	--ascii-room: calc(100cqb - var(--ascii-reserve, 2 * var(--line)));
+	--ascii-height: calc(var(--ascii-rows, 1) * var(--ascii-row, var(--ascii-line-height, 1.15)));
+	font-size: min(1em, var(--ascii-width-fit), max(0.5em, var(--ascii-room) / var(--ascii-height)));
+	line-height: var(--ascii-line-height, 1.15);
 	white-space: pre;
 	overflow: hidden;
+}
+
+/* Without scripting nothing corrects the size for user styles: the art scrolls, never clips. */
+
+@media (scripting: none) {
+	.ascii-logo pre {
+		overflow-x: auto;
+	}
 }
 
 /* Buttons: menu entries, status bar controls. */
@@ -529,10 +560,18 @@ code::after {
 	gap: 0 2ch;
 }
 
-/* Transcript of the commands typed on the page. */
+/*
+ * Log of the commands typed on the page: one blank line between commands,
+ * without specificity so that a screen's first block loses it, and no room
+ * while it is empty.
+ */
 
-.transcript > * + * {
+:where(.transcript) > :where(* + *) {
 	margin-top: var(--line);
+}
+
+.transcript:empty {
+	margin-top: 0;
 }
 
 .help-line {

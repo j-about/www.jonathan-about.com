@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	type BlockBox,
 	clampScreen,
+	groupExtent,
 	pageAddress,
 	parsePageParameter,
 	planScreens,
+	type Screen,
 	screenOf,
 	withPageParameter,
 } from '../app/lib/screens.ts';
@@ -89,12 +91,63 @@ describe('planScreens', () => {
 		expect(planScreens(stack([150, 150], 24, [0]), 200)).toEqual({ mode: 'scroll' });
 	});
 
+	it('gives the last group of a screen to the next when the screen overflows as laid out', () => {
+		// Tops: 0, 48, 96, 144, 192; the first screen would hold three blocks.
+		const blocks = stack([24, 24, 24, 24, 24]);
+		const checked: Screen[] = [];
+		const plan = planScreens(blocks, 120, (screen) => {
+			checked.push(screen);
+			// A margin no box shows pushes the third block 10 px down.
+			return screen.start === 0 && screen.end === 3 ? 10 : 0;
+		});
+		expect(plan).toEqual({
+			mode: 'fit',
+			screens: [
+				{ start: 0, end: 2 },
+				{ start: 2, end: 5 },
+			],
+		});
+		expect(checked).toEqual([
+			{ start: 0, end: 3 },
+			{ start: 0, end: 2 },
+			{ start: 2, end: 5 },
+		]);
+	});
+
+	it('accepts a laid out overflow of one pixel, from rounded scroll sizes', () => {
+		expect(planScreens(stack([24, 24]), 100, () => 1)).toEqual({
+			mode: 'fit',
+			screens: [{ start: 0, end: 2 }],
+		});
+	});
+
+	it('scrolls when a group overflows on its own as laid out', () => {
+		const blocks = stack([24, 24, 24], 24, [0]);
+		expect(planScreens(blocks, 100, (screen) => (screen.end - screen.start > 1 ? 30 : 0))).toEqual({
+			mode: 'scroll',
+		});
+	});
+
 	it('finds the screen of a block', () => {
 		const plan = planScreens(stack([24, 24, 24, 24, 24]), 120);
 		expect(screenOf(plan, 0)).toBe(0);
 		expect(screenOf(plan, 4)).toBe(1);
 		expect(screenOf(plan, 9)).toBe(-1);
 		expect(screenOf({ mode: 'scroll' }, 0)).toBe(-1);
+	});
+});
+
+describe('groupExtent', () => {
+	it('measures the group of a block from its first top to its lowest margin box', () => {
+		const blocks: BlockBox[] = [
+			{ top: 0, bottom: 24, keepWithNext: false },
+			{ top: 48, bottom: 72, keepWithNext: true },
+			{ top: 96, bottom: 300, marginBoxBottom: 310, keepWithNext: false },
+			{ top: 334, bottom: 358, keepWithNext: false },
+		];
+		expect(groupExtent(blocks, 2)).toEqual({ group: { start: 1, end: 3 }, height: 262 });
+		expect(groupExtent(blocks, 0)).toEqual({ group: { start: 0, end: 1 }, height: 24 });
+		expect(groupExtent(blocks, 4)).toBeNull();
 	});
 });
 
