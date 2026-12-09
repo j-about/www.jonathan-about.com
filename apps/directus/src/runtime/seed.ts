@@ -13,7 +13,8 @@
  * - `site-reader` is created or updated with the token of `SITE_READER_TOKEN`
  *   and the `Site reader` role;
  * - the administrator account of `ADMIN_EMAIL`, once it exists, gets the
- *   French Studio interface, once.
+ *   French Studio interface, once. The account is looked up through the
+ *   database connection, so the address never appears in a request URL.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -42,7 +43,13 @@ import type {
 	SkillGroup,
 } from '@jonathan-about/shared';
 import type { AdminClient } from './configure.ts';
-import { type DatabaseClient, hasSeedMarker, tableHasRows, writeSeedMarker } from './database.ts';
+import {
+	type DatabaseClient,
+	findUserIdByEmail,
+	hasSeedMarker,
+	tableHasRows,
+	writeSeedMarker,
+} from './database.ts';
 import type { RuntimeEnvironment } from './environment.ts';
 import { InvalidSyncFilesError, StartupError } from './errors.ts';
 import type { Logger } from './log.ts';
@@ -271,15 +278,8 @@ async function setAdminLanguage(options: SeedOptions): Promise<void> {
 	if (environment.adminEmail === null || (await hasSeedMarker(database, ADMIN_LANGUAGE_MARKER))) {
 		return;
 	}
-	const admins = await client.request(
-		readUsers({
-			filter: { email: { _eq: environment.adminEmail } },
-			fields: ['id'],
-			limit: 1,
-		}),
-	);
-	const admin = admins[0]?.id;
-	if (admin === undefined) {
+	const admin = await findUserIdByEmail(database, environment.adminEmail);
+	if (admin === null) {
 		logger.info('No administrator account for ADMIN_EMAIL yet; Studio language left unchanged');
 		return;
 	}

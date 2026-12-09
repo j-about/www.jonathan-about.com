@@ -106,6 +106,23 @@ export async function compose(...args: string[]): Promise<string> {
 	return stdout;
 }
 
+export interface ContainerLogs {
+	readonly stdout: string;
+	readonly stderr: string;
+}
+
+/** What the container of a service wrote on its standard output and on its standard error. */
+export async function containerLogs(service: string): Promise<ContainerLogs> {
+	const container = (await compose('ps', '--all', '--quiet', service)).trim();
+	if (container === '' || container.includes('\n')) {
+		throw new Error(`The stack has no single container for ${service}`);
+	}
+	const { stdout, stderr } = await execFileAsync('docker', ['logs', container], {
+		maxBuffer: 64 * 1024 * 1024,
+	});
+	return { stdout, stderr };
+}
+
 /** Polls `url` until it answers `status`, or fails after `timeoutMs`. */
 export async function waitForStatus(url: string, status: number, timeoutMs: number): Promise<void> {
 	const deadline = Date.now() + timeoutMs;

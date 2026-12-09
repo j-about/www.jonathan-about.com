@@ -12,7 +12,15 @@ updates:
       day: monday
     open-pull-requests-limit: 10
     versioning-strategy: increase
+    # An update joins the first group it matches. Playwright comes in a pull
+    # request of its own: the browser tests run in the Playwright image of
+    # the container scripts, whose tag must be the same version, so that pull
+    # request also moves the image tag and digest in apps/web/e2e/container.sh,
+    # packages/intro/e2e/container.sh and packages/sound/e2e/container.sh
+    # (tools/ops/test/versions.test.ts fails until they match).
     groups:
+      playwright:
+        patterns: ["@playwright/test", "playwright", "playwright-core"]
       development:
         dependency-type: development
         update-types: [minor, patch]

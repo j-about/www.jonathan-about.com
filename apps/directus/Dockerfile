@@ -54,6 +54,7 @@ COPY --from=build /out/runtime /directus/jonathan-about
 # that differ between environments (URLs, secrets) come from the environment.
 ENV NODE_ENV=production \
 	LOG_STYLE=raw \
+	LOGGER_HTTP_AUTO_LOGGING=false \
 	EXTENSIONS_PATH=/directus/extensions \
 	EXTENSIONS_MUST_LOAD=true \
 	EXTENSIONS_AUTO_RELOAD=false \
@@ -65,6 +66,7 @@ ENV NODE_ENV=production \
 	OPENAPI_ENABLED=false \
 	TUS_ENABLED=false \
 	METRICS_ENABLED=false \
+	HEALTHCHECK_ENABLED=false \
 	CORS_ENABLED=false \
 	HSTS_ENABLED=true \
 	SESSION_COOKIE_SECURE=true \

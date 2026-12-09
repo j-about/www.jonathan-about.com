@@ -13,9 +13,9 @@
  * foreground with the server, forwarding termination signals to it.
  */
 
-import type { ChildProcess } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createDirectus, rest, staticToken } from '@directus/sdk';
 import type { ContentSchema } from '@jonathan-about/shared';
@@ -27,7 +27,13 @@ import {
 	ensureRuntimeSchema,
 	releaseStartupLock,
 } from './database.ts';
-import { runBootstrap, startServer, waitForServer } from './directus-process.ts';
+import {
+	type DirectusProcess,
+	exitStatus,
+	runBootstrap,
+	startServer,
+	waitForServer,
+} from './directus-process.ts';
 import { type RuntimeEnvironment, readRuntimeEnvironment } from './environment.ts';
 import { DestructiveSchemaChangeError } from './errors.ts';
 import { createLogger, errorFields, type Logger } from './log.ts';
@@ -50,28 +56,39 @@ const SHUTDOWN_GRACE_MS = 15_000;
  */
 const SERVER_START_TIMEOUT_MS = 2 * 60 * 1000;
 
+/**
+ * Longest wait, once the server process has exited, for the rest of its output
+ * to be relayed; a process it started could otherwise keep the pipes open.
+ */
+const OUTPUT_DRAIN_TIMEOUT_MS = 5000;
+
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const syncRoot = join(packageRoot, 'sync');
 const seedRoot = join(packageRoot, 'seed');
 
 const TERMINATION_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
 
-function forwardSignals(server: ChildProcess): void {
+function forwardSignals(server: DirectusProcess): void {
 	for (const signal of TERMINATION_SIGNALS) {
 		process.on(signal, () => {
-			server.kill(signal);
+			server.child.kill(signal);
 		});
 	}
 }
 
-function exitWithServer(server: ChildProcess): void {
-	server.on('exit', (code, signal) => {
-		if (signal !== null) {
-			process.kill(process.pid, signal);
-		} else {
-			process.exit(code ?? 0);
-		}
-	});
+/** Ends this process with the exit status of the server process, once its output is relayed. */
+function exitWithServer(server: DirectusProcess): void {
+	const exit = (code: number | null, signal: NodeJS.Signals | null): void => {
+		void Promise.race([server.outputRelayed, delay(OUTPUT_DRAIN_TIMEOUT_MS)]).then(() => {
+			process.exit(exitStatus(code, signal));
+		});
+	};
+	const { child } = server;
+	if (child.exitCode !== null || child.signalCode !== null) {
+		exit(child.exitCode, child.signalCode);
+	} else {
+		child.once('exit', exit);
+	}
 }
 
 async function configureAndSeed(
@@ -109,7 +126,7 @@ async function main(): Promise<void> {
 	const logger = createLogger({ component: 'startup' });
 	await rm(READY_MARKER, { force: true });
 
-	let server: ChildProcess | null = null;
+	let server: DirectusProcess | null = null;
 	let database: DatabaseClient | null = null;
 	try {
 		const environment = readRuntimeEnvironment(process.env);
@@ -120,7 +137,7 @@ async function main(): Promise<void> {
 		await acquireStartupLock(database);
 		logger.info('Startup lock acquired');
 
-		runBootstrap();
+		await runBootstrap();
 		await ensureRuntimeSchema(database);
 		await ensureServiceAccount(database);
 
@@ -145,8 +162,8 @@ async function main(): Promise<void> {
 			logger.error('Startup failed', { err: errorFields(error) });
 		}
 		process.exitCode = 1;
-		if (server !== null && server.exitCode === null && server.signalCode === null) {
-			server.kill('SIGTERM');
+		if (server !== null && server.child.exitCode === null && server.child.signalCode === null) {
+			server.child.kill('SIGTERM');
 			setTimeout(() => process.exit(1), SHUTDOWN_GRACE_MS).unref();
 		}
 	} finally {

@@ -68,7 +68,11 @@ export function createServices(environment: WebEnvironment, logger: Logger): Ser
 	return { environment, logger, content, directus, now: Date.now };
 }
 
-/** Logs one line per response: method, path without query string, status and duration. */
+/**
+ * Logs one record per response: method, path without query string, status and
+ * duration, at debug level for the health checks, at error level for a 5xx
+ * status and at info level otherwise.
+ */
 function requestLogger(logger: Logger): RequestHandler {
 	const httpLogger = logger.child({ module: 'http' });
 	return (request, response, next) => {

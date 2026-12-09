@@ -196,6 +196,70 @@ describe('images', () => {
 	});
 });
 
+describe('Playwright', () => {
+	const PLAYWRIGHT_PACKAGES = ['@playwright/test', 'playwright', 'playwright-core'];
+	const IMAGE = /mcr\.microsoft\.com\/playwright:v([\w.-]+?)-noble\b/g;
+
+	/** Versions of the Playwright packages in the package lists of the lockfile. */
+	function lockedVersions(): Set<string> {
+		const packages = lockfileDocuments.flatMap((document) =>
+			isRecord(document.packages) ? Object.keys(document.packages) : [],
+		);
+		const versions = new Set<string>();
+		for (const key of packages) {
+			const at = key.lastIndexOf('@');
+			if (at > 0 && PLAYWRIGHT_PACKAGES.includes(key.slice(0, at))) {
+				versions.add(key.slice(at + 1));
+			}
+		}
+		return versions;
+	}
+
+	it('runs the browser tests in the image of the locked Playwright version', () => {
+		const versions = lockedVersions();
+		expect([...versions], 'one locked version of the Playwright packages').toHaveLength(1);
+		const [locked] = versions;
+
+		const declared = files('.', (name) => name === 'package.json').flatMap((manifest) => {
+			const { devDependencies = {}, dependencies = {} } = JSON.parse(read(manifest)) as {
+				devDependencies?: Record<string, string>;
+				dependencies?: Record<string, string>;
+			};
+			const version = devDependencies['@playwright/test'] ?? dependencies['@playwright/test'];
+			return version === undefined ? [] : [{ manifest, version }];
+		});
+		expect(declared.length).toBeGreaterThan(0);
+		for (const { manifest, version } of declared) {
+			expect(version, manifest).toBe(locked);
+		}
+
+		const documents = files('.', (name) => name.endsWith('.md') && name !== 'PROGRESS.md');
+		const references = [...shellScripts, ...documents].flatMap((file) =>
+			[...read(file).matchAll(IMAGE)].map((match) => ({ file, tag: match[1] })),
+		);
+		expect(references.map(({ file }) => file)).toEqual(
+			expect.arrayContaining([
+				'apps/web/e2e/container.sh',
+				'packages/intro/e2e/container.sh',
+				'packages/sound/e2e/container.sh',
+			]),
+		);
+		for (const { file, tag } of references) {
+			expect(tag, file).toBe(locked);
+		}
+	});
+
+	it('gets its own Dependabot pull request, in which the image is updated with it', () => {
+		const config = parse(read('.github/dependabot.yml')) as {
+			updates: { 'package-ecosystem': string; groups?: Record<string, { patterns?: string[] }> }[];
+		};
+		const npm = config.updates.find((update) => update['package-ecosystem'] === 'npm');
+		const groups = Object.entries(npm?.groups ?? {});
+		expect(groups[0]?.[0], 'the first group, which a Playwright update joins').toBe('playwright');
+		expect(groups[0]?.[1].patterns).toEqual(PLAYWRIGHT_PACKAGES);
+	});
+});
+
 describe('workflows', () => {
 	it('pins every action by commit', () => {
 		for (const workflow of workflows) {

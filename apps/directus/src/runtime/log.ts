@@ -31,7 +31,8 @@ const LEVEL_VALUES: Readonly<Record<LogLevel, number>> = {
 
 export type LineWriter = (line: string) => void;
 
-const writeToStdout: LineWriter = (line) => {
+/** Writes to the process's standard output. */
+export const writeToStdout: LineWriter = (line) => {
 	process.stdout.write(line);
 };
 

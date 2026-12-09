@@ -41,9 +41,12 @@ volume mounted at `/directus/uploads`.
 2. The final stage starts from `directus/directus:12.7.0`, pinned by digest. It copies the
    extensions to `/directus/extensions` and the runtime to `/directus/jonathan-about`, and turns
    off the API surfaces the project does not use: GraphQL introspection, WebSockets, MCP, AI,
-   OpenAPI, resumable uploads, metrics and CORS. Uploads are limited to JPEG, PNG and WebP of at
-   most 5 MB. Directus 12.7.0 has no switch that turns off the GraphQL endpoint itself; without
-   introspection and without public permissions it exposes nothing to anonymous requests.
+   OpenAPI, resumable uploads, metrics, the `/server/health` endpoint and CORS. Uploads are limited
+   to JPEG, PNG and WebP of at most 5 MB. Directus 12.7.0 has no switch that turns off the GraphQL
+   endpoint itself; without introspection and without public permissions it exposes nothing to
+   anonymous requests. Directus writes no record per HTTP request
+   (`LOGGER_HTTP_AUTO_LOGGING=false`), because those records carry the client address, the user
+   agent and the query string.
 
 The container runs `node /directus/jonathan-about/src/runtime/start.ts` (Node.js runs the
 TypeScript sources directly). The health check passes once the startup has written its ready
@@ -96,8 +99,18 @@ Every container start runs the same sequence, in `apps/directus/src/runtime/star
 
 Any failure stops the server and exits with a non-zero status, which makes Docker Swarm roll the
 release back. The startup logs one JSON record per line, with the same `level`, `time` and `msg`
-keys as the Directus logs (`LOG_STYLE=raw`) and `component: "startup"`; records carry no secret
-and no content value.
+keys as the Directus logs (`LOG_STYLE=raw`) and `component: "startup"`; records carry no secret,
+no personal data and no content value. The administrator account is looked up through the
+database connection, so `ADMIN_EMAIL` never appears in a request URL.
+
+`directus bootstrap` and `pm2-runtime` run with piped output, which
+`apps/directus/src/runtime/process-output.ts` relays line by line to standard output, so that every
+line the container writes is one JSON object. The JSON records of Directus pass unchanged. The
+messages `pm2-runtime` prints as plain text (`<date>: PM2 log: App [directus:0] online`) become
+records with `component: "pm2"`, at the level of the console method PM2 used (`log` and `info` 30,
+`warn` 40, `error` 50). Any other line becomes a record with `component: "bootstrap"` or `"server"`,
+at level 30 from standard output and 40 from standard error. The records made this way carry the
+stream the line came from (`stream: "stdout"` or `"stderr"`).
 
 Timings measured on the local stack are in [`measurements.md`](./measurements.md). The health
 check's start period, 300 seconds, covers the longest legitimate startup: two minutes of lock wait,
@@ -126,7 +139,7 @@ constraints and relation changes are applied without confirmation. When destruct
 found, the container logs each of them (`Destructive schema change`, with the collection, the field
 and the old and new schema values) and refuses to start. A release that intends them sets
 `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA=true` for that deployment, then the container applies them and
-logs each applied change; the variable is set back to `false` afterwards.
+logs each applied change; the variable is removed afterwards.
 
 ### Service account and Studio seats
 
@@ -613,9 +626,10 @@ the `Person` and the `WebSite`. Error pages and preview pages are `noindex`.
   otherwise.
 - Logs are JSON lines on standard output with the keys of the Directus logs (`level` as a pino
   number, `time`, `msg`) and `component: "web"`: one line per request (method, path without query
-  string, status, duration; health checks at debug level), content load failures, revalidations
-  and preview starts. They never contain tokens, cookies, IP addresses, user agents, query strings
-  or content values.
+  string, status, duration), content load failures, revalidations and preview starts. The server
+  writes from the `info` level up; the health checks `/healthz` and `/readyz` are logged at debug
+  level, so they write no line. Logs never contain tokens, cookies, IP addresses, user agents, query
+  strings or content values.
 - The environment is validated at startup (`NODE_ENV`, `PORT`, `SITE_URL`,
   `DIRECTUS_INTERNAL_URL`, `DIRECTUS_PUBLIC_URL`, `DIRECTUS_TOKEN`, `REVALIDATE_TOKEN`,
   `PREVIEW_TOKEN`); every invalid variable is reported by name, never by value, and the process
@@ -658,8 +672,9 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 - Browser matrix (`apps/web/playwright.config.ts`): Chromium, Firefox and WebKit, each on a 1280x800
   desktop and on a phone (Pixel 7 for Chromium and Firefox, iPhone 15 for WebKit; Firefox has no
   mobile mode, so its phone project has the Pixel 7's viewport, scale and touch screen only). Every
-  functional test runs in all six projects. `E2E_BROWSERS` limits the browser projects to those
-  installed, and `CHROMIUM_EXECUTABLE_PATH` selects a Chromium binary.
+  functional test runs in all six projects unless `E2E_BROWSERS` limits the browser projects to
+  those installed (`chromium,chromium-mobile` in CI), and `CHROMIUM_EXECUTABLE_PATH` selects a
+  Chromium binary.
   `pnpm --filter @jonathan-about/web test:e2e:container` (`e2e/container.sh`) runs the four Firefox
   and WebKit projects in `mcr.microsoft.com/playwright:v1.65.2-noble` (pinned by digest), on the
   host's network against the same stack, with PulseAudio on a null sink so that Firefox can start
@@ -695,7 +710,11 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
   stale content and the 503 page (with axe at 1280x800 and 390x844, and its status bar's sound
-  toggle, which stops the hum), then starts Directus again.
+  toggle, which stops the hum), then starts Directus again. Then `e2e/stack/logs.spec.ts` sends both
+  services requests that carry a probe client address and user agent, and the administrator's e-mail
+  address in a sign-in, a password reset request, a user search and a query string, and checks that
+  the standard output of each container, after the whole run, holds JSON objects only and none of
+  these values, and that its standard error is empty.
 
 ### Performance
 

@@ -3,30 +3,53 @@
  * `docker-entrypoint.cjs` does: `cli.js bootstrap` (installation, migrations
  * and, on an empty database, the first administrator), then `pm2-runtime`
  * as the long-lived supervisor of `cli.js start`.
+ *
+ * Both run with piped output, relayed line by line to standard output as JSON
+ * records (see `process-output.ts`).
  */
 
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { constants } from 'node:os';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CommandFailedError, DirectusUnavailableError } from './errors.ts';
-import type { Logger } from './log.ts';
+import { type Logger, writeToStdout } from './log.ts';
+import { createLineRelay, relayOutput } from './process-output.ts';
 
 /** Installation directory of Directus in the official image. */
 export const DIRECTUS_ROOT = '/directus';
 
-/** Runs `directus bootstrap` and waits for it to finish. */
-export function runBootstrap(): void {
-	const result = spawnSync(process.execPath, ['cli.js', 'bootstrap'], {
+/** A Directus process with its output relayed to standard output. */
+export interface DirectusProcess {
+	readonly child: ChildProcessByStdio<null, Readable, Readable>;
+	/** Settles once the process's output streams have ended and been relayed. */
+	readonly outputRelayed: Promise<void>;
+}
+
+function startDirectusProcess(component: string, args: readonly string[]): DirectusProcess {
+	const child = spawn(process.execPath, args, {
 		cwd: DIRECTUS_ROOT,
-		stdio: 'inherit',
+		stdio: ['ignore', 'pipe', 'pipe'],
 	});
-	if (result.error !== undefined) {
-		throw result.error;
-	}
-	if (result.status !== 0) {
-		throw new CommandFailedError('directus bootstrap', result.status, result.signal);
+	const outputRelayed = relayOutput(child, createLineRelay(component, writeToStdout));
+	return { child, outputRelayed };
+}
+
+/** Runs `directus bootstrap` and waits for it to finish. */
+export async function runBootstrap(): Promise<void> {
+	const { child, outputRelayed } = startDirectusProcess('bootstrap', ['cli.js', 'bootstrap']);
+	const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>(
+		(resolve, reject) => {
+			child.on('error', reject);
+			child.on('close', (exitCode, exitSignal) => resolve([exitCode, exitSignal]));
+		},
+	);
+	await outputRelayed;
+	if (code !== 0) {
+		throw new CommandFailedError('directus bootstrap', code, signal);
 	}
 }
 
@@ -39,11 +62,20 @@ function resolvePm2Runtime(): string {
 }
 
 /** Starts the Directus server under `pm2-runtime`. */
-export function startServer(): ChildProcess {
-	return spawn(process.execPath, [resolvePm2Runtime(), 'start', 'ecosystem.config.cjs'], {
-		cwd: DIRECTUS_ROOT,
-		stdio: 'inherit',
-	});
+export function startServer(): DirectusProcess {
+	return startDirectusProcess('server', [resolvePm2Runtime(), 'start', 'ecosystem.config.cjs']);
+}
+
+/**
+ * Exit status that reports how a process ended: its own status, or 128 plus
+ * the number of the signal that ended it, as shells report it. The container's
+ * main process runs as PID 1, which a signal sent to itself does not end.
+ */
+export function exitStatus(code: number | null, signal: NodeJS.Signals | null): number {
+	if (signal !== null) {
+		return 128 + constants.signals[signal];
+	}
+	return code ?? 0;
 }
 
 const PING_INTERVAL_MS = 500;
@@ -55,14 +87,14 @@ const PING_REQUEST_TIMEOUT_MS = 2000;
  */
 export async function waitForServer(
 	baseUrl: string,
-	server: ChildProcess,
+	server: DirectusProcess,
 	timeoutMs: number,
 	logger: Logger,
 ): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
 	let attempts = 0;
 	while (Date.now() < deadline) {
-		if (server.exitCode !== null || server.signalCode !== null) {
+		if (server.child.exitCode !== null || server.child.signalCode !== null) {
 			throw new DirectusUnavailableError('The Directus server stopped before answering');
 		}
 		attempts += 1;

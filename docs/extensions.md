@@ -164,8 +164,11 @@ one, so `.vue` files are checked with vue-tsc 3.4.1 running TypeScript 6:
 the npm alias `@typescript/old`, and the `vue-tsc6` command of `packages/studio` hands its `tsc` to
 vue-tsc. Each interface has two configurations:
 
-- `tsconfig.json`: the `.ts` sources and tests, checked by `tsc` 7.0.2;
-- `tsconfig.vue.json`: the `.vue` components, checked by `vue-tsc6`.
+- `tsconfig.json`: the `.ts` sources and tests, checked by `tsc` 7.0.2, which sees each `.vue`
+  file through `types/vue-shim.d.ts` as a component of unknown props;
+- `tsconfig.vue.json`: the `.vue` components together with the same `.ts` sources and tests,
+  checked by `vue-tsc6` on TypeScript 6.0.3, so that the tests that mount a component are checked
+  against its real props. The `.ts` files are thus checked by both compilers.
 
 `pnpm run typecheck` in an interface runs both. The hooks have no `.vue` file and only
 `tsconfig.json`.

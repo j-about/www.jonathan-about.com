@@ -194,9 +194,12 @@ document would have. `robots.txt` disallows `/_data/`.
 | `PREVIEW_TOKEN`    | path segment of `/api/preview/<token>/<path>`                     | compared in constant time; a wrong token is a plain 404; the segment is replaced by `[token]` in the logs |
 
 The three tokens are 32 random bytes written as 64 lowercase hexadecimal characters. The server
-refuses to start when one is missing or malformed and logs the names of the invalid variables,
-never their values. They come from the environment only (Docker secrets or Compose variables), not
-from files in the image.
+refuses to start when one is missing or malformed and logs the names of the invalid variables, never
+their values. It reads them from its environment variables only (`readEnvironment` of
+`app/server/environment.server.ts`, called with `process.env` in `server/app.ts`): in production the
+variables Dokploy sets, in the local stack the ones `compose.yaml` passes from `.env`, and for
+`pnpm dev` the ones Node.js loads from `apps/web/.env` (`--env-file-if-exists`). No file in the
+image holds them, and a Docker secret mounted under `/run/secrets` is not read.
 
 ## Preview mode
 
@@ -246,11 +249,12 @@ and length; Directus headers are not forwarded.
 ## Logs
 
 The server writes JSON lines (`level`, `time`, `msg`, `component: "web"`). Requests are logged with
-method, path without query string, status and duration. Logs never contain tokens, cookies, IP
-addresses, user agents, query strings or content values. A path of the preview entry point is logged
-as `/api/preview/[token]/<path>` (`loggablePath`, `app/server/log.server.ts`): it is matched as the
-site router matches it (`app/server/preview-route.server.ts`: dot segments resolved, any letter
-case, percent-encoded segments decoded) and with repeated slashes merged, so no form of the path the
-router accepts writes the token. The line `Preview mode started` logs the target path of the entry
-point through `loggablePath` too, so a target that is itself a preview path is logged with
-`[token]`.
+method, path without query string, status and duration, except the health checks `/healthz` and
+`/readyz`, which are logged at debug level, below the `info` level the server writes. Logs never
+contain tokens, cookies, IP addresses, user agents, query strings or content values. A path of the
+preview entry point is logged as `/api/preview/[token]/<path>` (`loggablePath`,
+`app/server/log.server.ts`): it is matched as the site router matches it
+(`app/server/preview-route.server.ts`: dot segments resolved, any letter case, percent-encoded
+segments decoded) and with repeated slashes merged, so no form of the path the router accepts writes
+the token. The line `Preview mode started` logs the target path of the entry point through
+`loggablePath` too, so a target that is itself a preview path is logged with `[token]`.

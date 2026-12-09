@@ -142,6 +142,22 @@ export async function writeSeedMarker(client: DatabaseClient, name: string): Pro
 	);
 }
 
+/**
+ * Primary key of the Directus user with this e-mail address, compared without
+ * case as Directus compares them, or `null` when there is none. The address
+ * travels as a query parameter of this connection only.
+ */
+export async function findUserIdByEmail(
+	client: DatabaseClient,
+	email: string,
+): Promise<string | null> {
+	const result = await client.query<{ id: string }>(
+		'SELECT id FROM public.directus_users WHERE lower(email) = lower($1) LIMIT 1',
+		[email],
+	);
+	return result.rows[0]?.id ?? null;
+}
+
 /** Quotes a PostgreSQL identifier that has already been checked against the content model. */
 function quoteIdentifier(identifier: string): string {
 	if (!/^[a-z_][a-z0-9_]*$/.test(identifier)) {

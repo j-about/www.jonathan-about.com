@@ -152,6 +152,32 @@ describe('the web application', () => {
 		);
 	});
 
+	it('logs each request without its query string, and the health checks at debug level', async () => {
+		logs.length = 0;
+		await fetch(`${base}/client-error?from=someone%40example.com`);
+		await fetch(`${base}/healthz`);
+		await fetch(`${base}/readyz?probe=1`);
+		const requests = logs.filter((entry) => entry.message === 'Request');
+		expect(requests).toEqual([
+			{
+				level: 'info',
+				message: 'Request',
+				fields: expect.objectContaining({ method: 'GET', path: '/client-error', status: 400 }),
+			},
+			{
+				level: 'debug',
+				message: 'Request',
+				fields: expect.objectContaining({ method: 'GET', path: '/healthz', status: 200 }),
+			},
+			{
+				level: 'debug',
+				message: 'Request',
+				fields: expect.objectContaining({ method: 'GET', path: '/readyz' }),
+			},
+		]);
+		expect(JSON.stringify(logs)).not.toMatch(/someone|probe=/);
+	});
+
 	it('answers 404 to resource paths that cannot be decoded, without an error', async () => {
 		logs.length = 0;
 		for (const path of ['/media/%E0%A4%A/x', '/api/preview/%E0%A4%A/x']) {

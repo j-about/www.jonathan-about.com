@@ -2,13 +2,15 @@
  * Startup of the Directus image against a real PostgreSQL database: first
  * boot and seed, the place of a new education entry, the cache invalidation
  * flow on a change and on a reordering, the refusal of intro settings that
- * break their limits, restart without ADMIN_PASSWORD, concurrent startups and
- * the refusal of destructive schema changes.
+ * break their limits, logs without personal data, restart without
+ * ADMIN_PASSWORD, concurrent startups and the refusal of destructive schema
+ * changes.
  *
  * Requires Docker and the image named by DIRECTUS_IMAGE (by default
  * `jonathan-about-directus:local`, built by `docker compose build`).
  */
 
+import { randomBytes } from 'node:crypto';
 import { chmod, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -36,12 +38,96 @@ async function expectNoSecretInLogs(stack: Stack, container: string): Promise<vo
 	}
 }
 
+const ADMIN_EMAIL = 'admin@example.com';
+
+/** A client address (TEST-NET-2) and a browser user agent that only the probe requests carry. */
+const PROBE = {
+	ip: `198.51.100.${String(randomBytes(1)[0] ?? 0)}`,
+	userAgent: `Mozilla/5.0 (X11; Linux x86_64) LogProbe/${randomBytes(6).toString('hex')}`,
+};
+
+/** The headers a visitor's request carries behind Traefik. */
+function probeHeaders(headers: Readonly<Record<string, string>> = {}): Record<string, string> {
+	return {
+		'user-agent': PROBE.userAgent,
+		'x-forwarded-for': PROBE.ip,
+		'x-real-ip': PROBE.ip,
+		forwarded: `for=${PROBE.ip};proto=https`,
+		...headers,
+	};
+}
+
+/** Pieces of personal data that must never reach the logs, in every form a log could hold them. */
+function personalData(): Record<string, string> {
+	return {
+		'probe IP address': PROBE.ip,
+		'probe user agent': PROBE.userAgent,
+		'administrator e-mail': ADMIN_EMAIL,
+		'URL-encoded administrator e-mail': encodeURIComponent(ADMIN_EMAIL),
+	};
+}
+
+/**
+ * Sends the requests of a visitor and of an editor whose data could reach a
+ * log: the ping, a failed sign-in and a password reset request with the
+ * administrator's address, and a user search by e-mail address.
+ */
+async function sendProbeRequests(stack: Stack, container: string, token: string): Promise<void> {
+	const baseUrl = await stack.baseUrl(container);
+	const ping = await fetch(`${baseUrl}/server/ping`, { headers: probeHeaders() });
+	expect(await ping.text()).toBe('pong');
+	const login = await fetch(`${baseUrl}/auth/login`, {
+		method: 'POST',
+		headers: probeHeaders({ 'content-type': 'application/json' }),
+		body: JSON.stringify({ email: ADMIN_EMAIL, password: 'not-the-password' }),
+	});
+	expect(login.status).toBe(401);
+	const reset = await fetch(`${baseUrl}/auth/password/request`, {
+		method: 'POST',
+		headers: probeHeaders({ 'content-type': 'application/json' }),
+		body: JSON.stringify({ email: ADMIN_EMAIL }),
+	});
+	expect(reset.status).toBe(204);
+	const search = await fetch(
+		`${baseUrl}/users?fields=id&filter=${encodeURIComponent(JSON.stringify({ email: { _eq: ADMIN_EMAIL } }))}`,
+		{ headers: probeHeaders({ authorization: `Bearer ${token}` }) },
+	);
+	expect(search.status).toBe(200);
+}
+
+/**
+ * Every line on standard output is one JSON object, nothing goes to standard
+ * error, and no personal data appears anywhere.
+ */
+async function expectStructuredLogsWithoutPersonalData(
+	stack: Stack,
+	container: string,
+): Promise<void> {
+	const { stdout, stderr } = await stack.logStreams(container);
+	expect(stderr, `standard error of ${container}`).toBe('');
+	const notJson = stdout
+		.split('\n')
+		.filter((line) => line !== '')
+		.filter((line) => {
+			try {
+				const value: unknown = JSON.parse(line);
+				return typeof value !== 'object' || value === null || Array.isArray(value);
+			} catch {
+				return true;
+			}
+		});
+	expect(notJson, `lines of ${container} that are not a JSON object`).toEqual([]);
+	for (const [name, value] of Object.entries(personalData())) {
+		expect(stdout.includes(value), `the ${name} appears in the logs of ${container}`).toBe(false);
+	}
+}
+
 /** Signs in as the administrator and returns an access token. */
 async function adminToken(stack: Stack, container: string): Promise<string> {
 	const response = await fetch(`${await stack.baseUrl(container)}/auth/login`, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ email: 'admin@example.com', password: stack.secrets.adminPassword }),
+		body: JSON.stringify({ email: ADMIN_EMAIL, password: stack.secrets.adminPassword }),
 	});
 	expect(response.status).toBe(200);
 	return ((await response.json()) as { data: { access_token: string } }).data.access_token;
@@ -209,8 +295,18 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 			const previewUrl = `http://localhost:3000/api/preview/${stack.secrets.previewToken}`;
 			expect(settings).toEqual([`${previewUrl}\t${previewUrl}/`]);
 
-			await expectNoSecretInLogs(stack, container);
+			const health = await fetch(`${await stack.baseUrl(container)}/server/health`, {
+				headers: { authorization: `Bearer ${token}` },
+			});
+			expect(health.status, '/server/health is switched off').toBe(404);
+			expect(
+				await stack.sql(`SELECT language FROM directus_users WHERE email = '${ADMIN_EMAIL}'`),
+			).toEqual(['fr-FR']);
+
+			await sendProbeRequests(stack, container, token);
 			await stack.stop(container);
+			await expectNoSecretInLogs(stack, container);
+			await expectStructuredLogsWithoutPersonalData(stack, container);
 			await stack.remove(container);
 		},
 		STARTUP_TIMEOUT_MS + 60_000,
@@ -230,7 +326,7 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 				SELECT 1 FROM directus_access a JOIN directus_policies p ON p.id = a.policy
 				WHERE (a."user" = u.id OR a.role = u.role) AND (p.app_access OR p.admin_access)
 			)`);
-		expect(rows).toEqual(['admin@example.com']);
+		expect(rows).toEqual([ADMIN_EMAIL]);
 	});
 
 	it(
@@ -258,8 +354,9 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 			]);
 			expect(await stack.sql('SELECT count(*) FROM contact_links')).toEqual(linkCount);
 
-			await expectNoSecretInLogs(stack, container);
 			await stack.stop(container);
+			await expectNoSecretInLogs(stack, container);
+			await expectStructuredLogsWithoutPersonalData(stack, container);
 			await stack.remove(container);
 		},
 		STARTUP_TIMEOUT_MS + 60_000,
@@ -278,11 +375,12 @@ describe('two containers starting at once', () => {
 	}, 60_000);
 
 	it(
-		'configure and seed one after the other',
+		'configure and seed one after the other, with no e-mail address in a request URL',
 		async () => {
+			const requestLogging = { LOGGER_HTTP_AUTO_LOGGING: 'true' };
 			const [first, second] = await Promise.all([
-				stack.startDirectus({ name: 'a', withAdminPassword: true }),
-				stack.startDirectus({ name: 'b', withAdminPassword: true }),
+				stack.startDirectus({ name: 'a', withAdminPassword: true, environment: requestLogging }),
+				stack.startDirectus({ name: 'b', withAdminPassword: true, environment: requestLogging }),
 			]);
 			const states = await Promise.all([
 				stack.waitForHealth(first, STARTUP_TIMEOUT_MS),
@@ -301,9 +399,25 @@ describe('two containers starting at once', () => {
 			expect([...imports].sort()).toEqual([0, 9]);
 			expect(await stack.sql('SELECT count(*) FROM pages')).toEqual(['6']);
 			expect(
-				await stack.sql("SELECT count(*) FROM directus_users WHERE email = 'admin@example.com'"),
+				await stack.sql(`SELECT count(*) FROM directus_users WHERE email = '${ADMIN_EMAIL}'`),
 			).toEqual(['1']);
 			expect(await stack.sql('SELECT count(*) FROM jonathan_about.seed_markers')).toEqual(['11']);
+			expect(
+				await stack.sql(`SELECT language FROM directus_users WHERE email = '${ADMIN_EMAIL}'`),
+			).toEqual(['fr-FR']);
+
+			for (const container of [first, second]) {
+				const logs = await stack.logs(container);
+				expect(logs, 'request records are written with LOGGER_HTTP_AUTO_LOGGING=true').toContain(
+					'"msg":"request completed"',
+				);
+				for (const address of [ADMIN_EMAIL, encodeURIComponent(ADMIN_EMAIL)]) {
+					expect(
+						logs.includes(address),
+						`a request of the startup of ${container} carries the administrator e-mail`,
+					).toBe(false);
+				}
+			}
 		},
 		2 * STARTUP_TIMEOUT_MS,
 	);

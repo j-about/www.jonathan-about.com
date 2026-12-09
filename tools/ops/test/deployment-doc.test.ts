@@ -85,6 +85,72 @@ function tableVariables(markdown: string): string[] {
 	return [...markdown.matchAll(/^\| `([A-Z][A-Z0-9_]*)`/gm)].map((match) => match[1] ?? '').sort();
 }
 
+/** The `NAME=value` pairs of the `ENV` instructions of the final stage of a Dockerfile. */
+function dockerfileEnvironment(dockerfile: string): Map<string, string> {
+	const finalStage = dockerfile.slice(dockerfile.lastIndexOf('\nFROM '));
+	const values = new Map<string, string>();
+	for (const match of finalStage.matchAll(/^ENV ((?:.*\\\n)*.*)$/gm)) {
+		for (const pair of (match[1] ?? '').replaceAll('\\\n', ' ').split(/\s+/)) {
+			const [name, ...value] = pair.split('=');
+			if (name !== undefined && name !== '' && value.length > 0) {
+				values.set(name, value.join('='));
+			}
+		}
+	}
+	return values;
+}
+
+/** The `NAME=value` lines of a `.env.example`, by name. */
+function envExampleValues(path: string): Map<string, string> {
+	const values = new Map<string, string>();
+	for (const line of readFileSync(path, 'utf8').split('\n')) {
+		const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
+		if (match?.[1] !== undefined) {
+			values.set(match[1], match[2] ?? '');
+		}
+	}
+	return values;
+}
+
+/** The environment variable table of a service in DEPLOYMENT.md. */
+function serviceTable(service: string): string {
+	const variables = section(deployment, 'Environment variables');
+	const start = variables.indexOf(`### \`${service}\``);
+	if (start === -1) {
+		throw new Error(`DEPLOYMENT.md has no variable table for ${service}`);
+	}
+	const end = variables.indexOf('\n### ', start + 1);
+	return variables.slice(start, end === -1 ? undefined : end);
+}
+
+interface EnvironmentRow {
+	readonly name: string;
+	/** The "Value" cell as written: a value in backticks, or words such as `unset`. */
+	readonly value: string;
+	readonly setBy: string;
+}
+
+/** The rows of an environment variable table. */
+function environmentRows(table: string): EnvironmentRow[] {
+	return table.split('\n').flatMap((line) => {
+		const cells = line.split('|').map((cell) => cell.trim());
+		const name = /^`([A-Z][A-Z0-9_]*)`$/.exec(cells[1] ?? '')?.[1];
+		return name === undefined ? [] : [{ name, value: cells[3] ?? '', setBy: cells[6] ?? '' }];
+	});
+}
+
+/** Variable and value of each row of an environment table that the image sets. */
+function imageRows(table: string): Map<string, string> {
+	const rows = new Map<string, string>();
+	for (const { name, value, setBy } of environmentRows(table)) {
+		const literal = /^`(.*)`$/.exec(value)?.[1];
+		if (literal !== undefined && setBy === 'image') {
+			rows.set(name, literal);
+		}
+	}
+	return rows;
+}
+
 describe('DEPLOYMENT.md', () => {
 	it('shows the redirect expressions and replacements of tools/ops', () => {
 		const blocks = codeBlocks(section(deployment, 'Domains and redirects'), 'text');
@@ -123,7 +189,42 @@ describe('DEPLOYMENT.md', () => {
 				expect(tableVariables(table)).toEqual(envExampleVariables(example));
 			},
 		);
+
+		it.skipIf(!existsSync(example))(
+			`leaves unset in the ${name} .env.example the variables Jonathan sets`,
+			() => {
+				const values = envExampleValues(example);
+				for (const row of environmentRows(serviceTable(name))) {
+					if (row.setBy === 'Jonathan') {
+						expect(row.value, row.name).toBe('unset');
+						expect(values.get(row.name), `${row.name} in ${app}/.env.example`).toBe('');
+					}
+				}
+			},
+		);
 	}
+
+	it('never has the deployment session set DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA', () => {
+		const row = environmentRows(serviceTable('jonathan-about-directus')).find(
+			({ name }) => name === 'DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA',
+		);
+		expect(row?.setBy).toBe('Jonathan');
+	});
+
+	it('lists as "image" exactly the variables the Directus image sets, with their values', () => {
+		const image = dockerfileEnvironment(
+			readFileSync(join(repoRoot, 'apps/directus/Dockerfile'), 'utf8'),
+		);
+		expect(image.get('LOGGER_HTTP_AUTO_LOGGING')).toBe('false');
+		expect(image.get('HEALTHCHECK_ENABLED')).toBe('false');
+		expect(Object.fromEntries(imageRows(serviceTable('jonathan-about-directus')))).toEqual(
+			Object.fromEntries(image),
+		);
+		const example = envExampleValues(join(repoRoot, 'apps/directus/.env.example'));
+		for (const [name, value] of image) {
+			expect(example.get(name), `${name} in apps/directus/.env.example`).toBe(value);
+		}
+	});
 
 	it('gives the same update and rollback order to both services', () => {
 		const blocks = codeBlocks(section(deployment, '`jonathan-about-directus`'), 'json').map(

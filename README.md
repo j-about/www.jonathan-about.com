@@ -80,30 +80,38 @@ pnpm install
 `pnpm install` also installs the Git pre-commit hook (Lefthook), which runs Biome on the staged files
 and Gitleaks on the staged changes.
 
-| Script                                                       | Effect                                                                                                             |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `pnpm format`                                                | Formats every file with Biome.                                                                                     |
-| `pnpm lint`                                                  | Checks formatting and lint rules with Biome.                                                                       |
-| `pnpm lint:fix`                                              | Applies Biome's safe fixes.                                                                                        |
-| `pnpm typecheck`                                             | Type-checks every package with TypeScript 7.0.2.                                                                   |
-| `pnpm test`                                                  | Runs the unit and component tests of every package.                                                                |
-| `pnpm types:generate`                                        | Regenerates the content types of `packages/shared` from the versioned schema.                                      |
-| `pnpm types:check`                                           | Fails when the generated content types differ from the versioned schema.                                           |
-| `pnpm --filter @jonathan-about/directus sync:pull`           | Exports the configuration of the local Directus into `apps/directus/sync`.                                         |
-| `pnpm --filter @jonathan-about/directus test:integration`    | Runs the Docker integration tests of the Directus image (build it first).                                          |
-| `pnpm --filter "./apps/directus/extensions/*" run build`     | Builds the Directus extensions; `typecheck` and `test` check them.                                                 |
-| `pnpm --filter @jonathan-about/directus test:studio`         | Runs the Studio extensions in Chromium against a running stack ([details](./apps/directus/test/studio/README.md)). |
-| `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.                                  |
-| `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.                                     |
-| `pnpm --filter @jonathan-about/intro harness`                | Serves the intro's development harness on http://127.0.0.1:4318/.                                                  |
-| `pnpm --filter @jonathan-about/intro test:browser:container` | Runs the intro's Chromium tests in the Playwright image and rewrites its screenshots.                              |
-| `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs.                             |
-| `pnpm --filter @jonathan-about/web dev`                      | Serves the website with hot reload, reading `apps/web/.env` (see `apps/web/.env.example`).                         |
-| `pnpm --filter @jonathan-about/web build`                    | Builds the website; `start` serves the build.                                                                      |
-| `pnpm --filter @jonathan-about/web test:e2e`                 | Runs the website's browser tests in Chromium against a running stack ([details](./docs/architecture.md#tests)).    |
-| `pnpm --filter @jonathan-about/web test:e2e:container`       | Runs them in Firefox and WebKit in the Playwright image.                                                           |
-| `pnpm --filter @jonathan-about/web bundle-size`              | Measures the compressed JavaScript each page loads, after a build; fails over 100 kB.                              |
-| `pnpm --filter @jonathan-about/web lighthouse`               | Audits the pages and the gate of a running website with Lighthouse CI.                                             |
+| Script                                                       | Effect                                                                                                               |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `pnpm format`                                                | Formats every file with Biome.                                                                                       |
+| `pnpm lint`                                                  | Checks formatting and lint rules with Biome.                                                                         |
+| `pnpm lint:fix`                                              | Applies Biome's safe fixes.                                                                                          |
+| `pnpm typecheck`                                             | Type-checks every package with TypeScript 7.0.2, and the Directus interfaces with `vue-tsc6` on TypeScript 6.0.3.    |
+| `pnpm test`                                                  | Runs the unit and component tests of every package.                                                                  |
+| `pnpm types:generate`                                        | Regenerates the content types of `packages/shared` from the versioned schema.                                        |
+| `pnpm types:check`                                           | Fails when the generated content types differ from the versioned schema.                                             |
+| `pnpm --filter @jonathan-about/directus sync:pull`           | Exports the configuration of the local Directus into `apps/directus/sync`.                                           |
+| `pnpm --filter @jonathan-about/directus test:integration`    | Runs the Docker integration tests of the Directus image (build it first).                                            |
+| `pnpm --filter "./apps/directus/extensions/*" run build`     | Builds the Directus extensions; `typecheck` and `test` check them.                                                   |
+| `pnpm --filter @jonathan-about/directus test:studio`         | Runs the Studio extensions in Chromium against a running stack ([details](./apps/directus/test/studio/README.md)).   |
+| `pnpm --filter @jonathan-about/fonts build`                  | Rebuilds the font subsets; `build:check` fails when they differ from their build.                                    |
+| `pnpm --filter @jonathan-about/sound test:browser:container` | Runs the sound engine in Chromium, Firefox and WebKit in the Playwright image.                                       |
+| `pnpm --filter @jonathan-about/intro harness`                | Serves the intro's development harness on http://127.0.0.1:4318/.                                                    |
+| `pnpm --filter @jonathan-about/intro test:browser:container` | Runs the intro's Chromium tests in the Playwright image and rewrites its screenshots.                                |
+| `pnpm --filter @jonathan-about/share-image render`           | Renders the seed's share image from the seeded profile; `check` fails when it differs.                               |
+| `pnpm --filter @jonathan-about/web dev`                      | Serves the website with hot reload, reading `apps/web/.env` (see `apps/web/.env.example`).                           |
+| `pnpm --filter @jonathan-about/web build`                    | Builds the website; `start` serves the build.                                                                        |
+| `pnpm --filter @jonathan-about/web test:e2e`                 | Runs the website's browser tests against a running stack, in the six browser projects or those `E2E_BROWSERS` names. |
+| `pnpm --filter @jonathan-about/web test:e2e:container`       | Runs them in Firefox and WebKit in the Playwright image.                                                             |
+| `pnpm --filter @jonathan-about/web bundle-size`              | Measures the compressed JavaScript each page loads, after a build; fails over 100 kB.                                |
+| `pnpm --filter @jonathan-about/web lighthouse`               | Audits the pages and the gate of a running website with Lighthouse CI.                                               |
+
+The website's browser tests run in Chromium, Firefox and WebKit, each on a desktop and on a phone.
+On a host with only Chromium, limit them to the Chromium projects, as CI does; `test:e2e:container`
+runs the four others ([details](./docs/architecture.md#tests)):
+
+```bash
+E2E_BROWSERS=chromium,chromium-mobile pnpm --filter @jonathan-about/web test:e2e
+```
 
 ### Changing the Directus configuration
 

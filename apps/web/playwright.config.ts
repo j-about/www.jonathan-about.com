@@ -21,7 +21,8 @@ import { stackEnvironment } from './e2e/support/stack.ts';
  *   (`E2E_SCREENSHOT_DIR`, default `test-results/screenshots`).
  * - `stack` runs last, in Chromium only, after the selected browser projects:
  *   it stops and restarts containers to test the cache while Directus is
- *   down, so nothing else may run then.
+ *   down, so nothing else may run then, and finally checks everything both
+ *   containers have logged since they started.
  */
 
 const chromiumExecutablePath = process.env.CHROMIUM_EXECUTABLE_PATH;

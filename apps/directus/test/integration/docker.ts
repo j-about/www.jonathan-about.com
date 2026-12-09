@@ -184,10 +184,16 @@ export class Stack {
 		return Number(await docker('inspect', '--format', '{{.State.ExitCode}}', container));
 	}
 
-	async logs(container: string): Promise<string> {
+	/** What the container wrote on its standard output and on its standard error. */
+	async logStreams(container: string): Promise<{ stdout: string; stderr: string }> {
 		const { stdout, stderr } = await run('docker', ['logs', container], {
 			maxBuffer: 64 * 1024 * 1024,
 		});
+		return { stdout, stderr };
+	}
+
+	async logs(container: string): Promise<string> {
+		const { stdout, stderr } = await this.logStreams(container);
 		return `${stdout}${stderr}`;
 	}
 
