@@ -134,6 +134,19 @@ describe('client files', () => {
 		expect(response.body.length).toBe(0);
 	});
 
+	it('never serves the variant files themselves', async () => {
+		for (const path of [
+			'/assets/entry-abc123.js.br',
+			'/assets/entry-abc123.js.gz',
+			'/assets/entry-abc123.js%2Ebr',
+			'/favicon.svg.gz',
+		]) {
+			const response = await get(path, 'gzip, deflate, br');
+			expect(response.status).toBe(404);
+			expect(response.headers['content-encoding']).toBeUndefined();
+		}
+	});
+
 	it('leaves fonts uncompressed and never serves dot directories', async () => {
 		const font = await get('/assets/font-abc123.woff2', 'br');
 		expect(font.headers['content-encoding']).toBeUndefined();

@@ -8,8 +8,9 @@
  * middleware leaves responses that already carry a `Content-Encoding` as they
  * are. Other files, and requests that accept neither encoding, are served by
  * `express.static`. Hashed files under `/assets/` are immutable; everything
- * else may be cached for an hour. Dot files and directories (`.vite/`) are
- * never served.
+ * else may be cached for an hour. Dot files and directories (`.vite/`) and
+ * the variant files themselves (`/assets/entry-abc.js.br`) are never served:
+ * requests for them go on to the next handlers.
  */
 
 import { readdir } from 'node:fs/promises';
@@ -172,10 +173,43 @@ export function precompressedFiles(directory: string, index: PrecompressedIndex)
 	};
 }
 
+/** URL paths of the variant files of `index` (`/assets/entry-abc.js.br`). */
+function variantPaths(index: PrecompressedIndex): ReadonlySet<string> {
+	const paths = new Set<string>();
+	for (const variants of index.values()) {
+		for (const encoding of ENCODINGS) {
+			const file = variants[encoding];
+			if (file !== undefined) {
+				paths.add(`/${file}`);
+			}
+		}
+	}
+	return paths;
+}
+
+/** `path` with its percent-encodings decoded, as `express.static` reads it; `null` when malformed. */
+function decodedPath(path: string): string | null {
+	try {
+		return decodeURIComponent(path);
+	} catch {
+		return null;
+	}
+}
+
 /** Every file of the client build: precompressed variants first, then the files themselves. */
 export async function clientFiles(directory: string): Promise<express.Router> {
+	const index = await indexPrecompressed(directory);
+	const variants = variantPaths(index);
 	const router = express.Router();
-	router.use(precompressedFiles(directory, await indexPrecompressed(directory)));
+	router.use((request, _response, next) => {
+		const path = decodedPath(request.path);
+		if (path !== null && variants.has(path)) {
+			next('router');
+		} else {
+			next();
+		}
+	});
+	router.use(precompressedFiles(directory, index));
 	router.use(
 		'/assets',
 		express.static(join(directory, 'assets'), {
