@@ -61,7 +61,8 @@ try {
   after a skip or the end, the hum goes on.
 - Fonts: when the page includes `@jonathan-about/fonts/fonts.css`, the engine loads the three
   faces with `document.fonts.load`; otherwise it registers them from the package's file URLs with
-  the `FontFace` API. Frames stay black until the faces are loaded (the timeline runs meanwhile).
+  the `FontFace` API. Frames stay black until the faces are loaded and the glyphs prepared (the
+  timeline runs meanwhile; see [Preparation](#preparation)).
 - `onPhaseChange` receives 1 to 10 in order. The still version reports 3 (the name), then 5.
 - `destroy()` is for unmounting without completion (navigation, hot reload).
 
@@ -85,20 +86,22 @@ DisplayList ─► WebGL renderer (three.js), or Canvas 2D renderer
   plus the tunnel, bloom, grille and opacity parameters). Both animated renderers draw from it.
 - **WebGL renderer** (`src/render/webgl/`): one `InstancedBufferGeometry` of glyph quads with a
   GLSL 3 `RawShaderMaterial`, additive blending, and a signed-distance-field atlas
-  (`DataTexture`, `RedFormat`) built at start from the font faces through a 2D canvas; the
-  katakana of the rain are mirrored in the atlas. The shader adds the glow, the aperture grille
-  and the RGB fringe of the close-ups. Full-screen passes draw the tunnel and the bloom.
-  Instance buffers use `DynamicDrawUsage` with update ranges, so a frame uploads only what it
-  uses. `dispose()` releases the geometries, materials, textures and the `WebGLRenderer`, and
-  removes the canvas. three.js is imported by name from `three`, so the build keeps only what the
-  renderer uses.
+  (`DataTexture`, `RedFormat`) built from the font faces through a 2D canvas once they are loaded
+  ([Preparation](#preparation)); the katakana of the rain are mirrored in the atlas. The shader
+  adds the glow, the aperture grille and the RGB fringe of the close-ups. Full-screen passes draw
+  the tunnel and the bloom. Instance buffers use `DynamicDrawUsage` with update ranges, so a frame
+  uploads only what it uses. `dispose()` releases the geometries, materials, textures and the
+  `WebGLRenderer`, and removes the canvas. three.js is imported by name from `three`, so the build
+  keeps only what the renderer uses.
 - **Canvas 2D renderer** (`src/render/canvas2d/`): glyphs copied from sprite sheets rasterised
-  once per size with their glow; a cross-fade to a soft glow in place of the dive.
+  with their glow for each set of text sizes and pixel ratio; a cross-fade to a soft glow in place
+  of the dive.
 - **Still version** (`src/render/reduced-motion/`): DOM text, the name for 1.2 s, then the boot
   messages one under the other, 3 s in all, then `onComplete`.
 - **Engine** (`src/engine.ts`): the `requestAnimationFrame` loop, the clock, the renderer choice
-  (WebGL; Canvas 2D when WebGL is missing, fails or loses its context), relayout on resize
-  (`ResizeObserver`), sound cues and the single end that releases everything.
+  (WebGL; Canvas 2D when WebGL is missing, fails or loses its context), the preparation of the
+  renderer, relayout on resize (`ResizeObserver`), sound cues and the single end that releases
+  everything.
 
 The frame loop allocates nothing: the plan, the display list, the cue arrays and the opacity
 strings are built in advance, and the shaders read uniforms updated in place.
@@ -112,6 +115,50 @@ which moves phases 6 to 10 1.83 s later than the reference.
 
 Rain heads advance one whole cell at a time at 24 cells per second (± 10 % between columns), so
 the rain moves in 24 steps per second whatever the display rate.
+
+### Preparation
+
+Once the faces are loaded, the engine has its renderer prepare the glyphs. The preparation is a
+series of steps (`src/render/time-slicing.ts`) run in slices: a slice runs steps until 8 ms have
+passed, finishing the step under way, then yields to the event loop with `scheduler.yield()`, or by
+posting a message on a new `MessageChannel` where the browser has no `scheduler.yield`. Input,
+animation frames and rendering run between slices, and the first slice runs in a later task than
+the one that created the engine. No timer is involved, so the paused page clock of the browser
+tests does not hold the preparation back; as `performance.now()` does not advance on that clock,
+the preparation then runs in a single slice.
+
+Meanwhile the frame loop goes on at the current intro time and draws black frames, as before the
+faces are loaded: the timeline does not move, and once the glyphs are ready the frame at a given
+time is again a function of the plan and that time only.
+
+- **WebGL**: the first step submits the programs of the glyph, tunnel and bloom materials for
+  compilation (`WebGLRenderer.compile`, which does not wait for the link), so that the GPU process
+  compiles them while the atlas is built. Each of the next steps rasterises one glyph in a 2D
+  canvas, computes its distance field and copies it into its cell, whose place was fixed before the
+  first step; with the seed content that is 131 steps (77 rain glyphs, 42 terminal characters, the
+  cursor block and 11 trace characters) for a 2048 × 640 atlas. The atlas is then uploaded in a
+  task of its own with one `initTexture` call (one allocation, one `texSubImage2D` and the
+  mipmaps), so that the first frame drawn with the glyphs uploads nothing; the ring measured on the
+  trace `0` takes effect at the next layout.
+- **Distance field** (`src/render/sdf.ts`): the exact Euclidean distance transform
+  (Felzenszwalb–Huttenlocher) runs only on the part of a cell that the encoded range can reach:
+  the bounding box of the ink grown by that range for the distances outside the glyph, and by one
+  pixel for the distances inside it. Lines that hold a single value are skipped. Positions stay
+  cell coordinates, so every byte equals the transform of the whole cell, in about half the time
+  for a 192-pixel trace cell.
+- **Canvas 2D**: one step per sprite sheet (six rain bands, the rain head, the title and message
+  sizes, and three trace sheets), each in a slice of its own, because the browser finishes drawing
+  into a canvas at the end of the task, outside the time a slice measures. When a resize changes
+  the text sizes or the pixel ratio during the preparation, the sheets are built again for the new
+  sizes. Once they are ready, a resize that changes those sizes rebuilds them at once, in the frame
+  that applies the new layout; a resize that changes neither keeps them.
+- **Cancellation**: each renderer owns an `AbortController` that its `dispose()` aborts. The
+  preparation then stops before its next slice and rejects with an `AbortError`, which the engine
+  ignores; nothing of it is uploaded or kept. Skip, `destroy()`, the end of the sequence and the
+  switch to Canvas 2D after a lost WebGL context all dispose of the renderer. When the WebGL
+  preparation fails, the engine reports the error and prepares Canvas 2D instead.
+- The engine's `ready` promise, which the harness awaits, resolves once the glyphs are ready or
+  the intro has ended.
 
 ## Device adaptation
 
@@ -285,24 +332,51 @@ the draw) and writes `docs/measurements/intro-frame-times.json`. This is a regre
 not a gate: headless Chromium renders WebGL with SwiftShader on the CPU, so the intervals measure
 software rasterisation, not a GPU. The 60 fps check on a mid-range laptop is manual.
 
-| Phase | Interval p50 | p95  | p99   | max   | Work p50 | Work p95 | Work max |
-| ----- | ------------ | ---- | ----- | ----- | -------- | -------- | -------- |
-| 1     | 29.2         | 50.4 | 406.4 | 406.4 | 2.1      | 5.3      | 38.2     |
-| 2     | 45.2         | 56.2 | 58.2  | 63.8  | 1.8      | 3.4      | 7.3      |
-| 3     | 16.9         | 43.3 | 52.7  | 55.8  | 0.6      | 2.5      | 6.7      |
-| 4     | 16.7         | 17.6 | 19.0  | 32.4  | 0.1      | 1.0      | 2.8      |
-| 5     | 16.7         | 17.5 | 18.5  | 21.2  | 0.2      | 0.9      | 1.7      |
-| 6     | 49.4         | 72.0 | 84.7  | 143.4 | 0.9      | 1.9      | 7.8      |
-| 7     | 62.4         | 86.3 | 86.3  | 86.3  | 0.8      | 2.2      | 2.2      |
-| 8     | 22.8         | 72.8 | 84.9  | 91.3  | 0.9      | 1.8      | 23.3     |
-| 9     | 16.6         | 17.9 | 19.1  | 22.2  | 0.1      | 0.7      | 1.0      |
-| 10    | 19.0         | 24.0 | 45.9  | 45.9  | 0.8      | 1.5      | 5.0      |
-| All   | 17.4         | 62.5 | 78.0  | 406.4 | 0.5      | 2.1      | 38.2     |
+| Phase | Interval p50 | p95   | p99   | max   | Work p50 | Work p95 | Work max |
+| ----- | ------------ | ----- | ----- | ----- | -------- | -------- | -------- |
+| 1     | 16.4         | 61.0  | 108.7 | 108.7 | 1.4      | 8.7      | 20.2     |
+| 2     | 75.8         | 117.6 | 137.1 | 137.1 | 1.7      | 11.7     | 15.2     |
+| 3     | 91.2         | 121.5 | 171.7 | 171.7 | 1.4      | 5.4      | 14.1     |
+| 4     | 16.7         | 21.8  | 26.3  | 34.7  | 0.3      | 3.5      | 15.0     |
+| 5     | 16.8         | 22.5  | 26.0  | 34.9  | 0.2      | 3.3      | 8.3      |
+| 6     | 65.2         | 112.8 | 134.8 | 173.5 | 0.9      | 7.1      | 28.7     |
+| 7     | 60.0         | 80.5  | 80.5  | 80.5  | 2.0      | 9.2      | 9.2      |
+| 8     | 34.5         | 121.8 | 173.2 | 238.3 | 0.8      | 6.0      | 170.9    |
+| 9     | 16.8         | 22.6  | 28.3  | 31.5  | 0.1      | 1.6      | 6.4      |
+| 10    | 16.0         | 27.6  | 58.7  | 58.7  | 0.2      | 7.2      | 38.3     |
+| All   | 18.3         | 96.9  | 121.8 | 238.3 | 0.5      | 5.9      | 170.9    |
 
-Milliseconds; 2 087 frames. Main-thread work stays under 5.3 ms at p95 in every phase, so the
-long intervals of phases 2, 6, 7 and 8 come from SwiftShader filling many glowing glyphs, large
-digits and full-screen passes. The 406 ms frame of phase 1 is the glyph atlas being built once
-the fonts are loaded.
+Milliseconds; 1 734 frames, recorded in the Chromium of the Playwright image (159.0.8154.6).
+Main-thread work stays under 12 ms at p95 in every phase, so the long intervals of phases 2, 3, 6,
+7 and 8 come from SwiftShader filling many glowing glyphs, large digits and full-screen passes. In
+phase 1 the longest intervals, up to 109 ms, are those of the start, while the glyphs are
+prepared: several slices of the preparation can run between two frames. One frame of phase 8 took
+171 ms of work in this run; it does not recur at that moment: stepping through the whole sequence
+on the manual clock with the same slowdown, no frame takes more than 30 ms of work.
+
+### Responsiveness during the preparation
+
+`e2e/preparation.spec.ts` starts the intro five times per renderer at 1280 × 720 on the real clock
+with the CPU slowed 4×, while a key is pressed every 50 ms through `Input.dispatchKeyEvent`, so
+that the key events are trusted and timed like real ones. It records the tasks over 50 ms (Long
+Tasks API) and the duration of every keydown (Event Timing, which reports none under 16 ms), and
+writes `docs/measurements/intro-preparation.json`. The creation task is the one that calls
+`createIntroEngine`; the preparation runs from its end to `ready`; a long task counts as a frame
+when an animation-frame callback ran in it.
+
+| Renderer  | Preparation | Creation task over 50 | Preparation tasks over 50 | Frames over 50 | Tasks over 50 after ready | Keydowns | Longest keydown | Longest keydown after ready |
+| --------- | ----------- | --------------------- | ------------------------- | -------------- | ------------------------- | -------- | --------------- | --------------------------- |
+| WebGL     | 306–459     | 56–105 (5 of 5)       | 52 (1 of 5)               | none           | none                      | 37       | 48              | 112                         |
+| Canvas 2D | 158–220     | none                  | none                      | none           | none                      | 17       | 24              | 520                         |
+
+Milliseconds. Frames and keydowns are those of the preparation, the keydowns being those whose
+time stamp falls in it; the duration of a keydown runs from the key press to the next frame
+presented. Apart from one task of 52 ms in one WebGL start, no task of the preparation reaches
+50 ms, and no keydown during it takes more than 48 ms. The longest task of the start is the
+creation of the WebGL engine (the WebGL context, the first run of the engine and three.js code,
+and the plan), in the task that calls `startIntro`. In the second after `ready`, Canvas 2D keydowns
+take up to 520 ms although no task reaches 50 ms then: their duration waits for the next frame
+presented, which headless Chromium presents late with Canvas 2D.
 
 ## Bundle
 
@@ -311,8 +385,8 @@ memory (nothing is written) and prints the size of the chunk:
 
 | Chunk `intro.js`                    | Raw     | gzip    | brotli  |
 | ----------------------------------- | ------- | ------- | ------- |
-| As built (three font files inlined) | 716 706 | 181 790 | 149 724 |
-| Without the inlined fonts           | 690 683 | 160 560 | 130 211 |
+| As built (three font files inlined) | 720 376 | 183 140 | 150 774 |
+| Without the inlined fonts           | 694 353 | 161 899 | 131 110 |
 
 Bytes. Library mode inlines the three WOFF2 files as data URLs; the website's build emits them as
 separate files, so the second line is the code the website loads. Most of it is three.js
@@ -321,7 +395,8 @@ separate files, so the second line is the code the website loads. Most of it is 
 ## Harness and tests
 
 ```sh
-# Unit tests (sequencer, content, flash analysis): Vitest
+# Unit tests (sequencer, content, distance field, glyph atlas, time slices, flash analysis,
+# report layout): Vitest
 pnpm --filter @jonathan-about/intro test
 pnpm --filter @jonathan-about/intro typecheck
 
@@ -341,14 +416,15 @@ includes. It starts the intro full-viewport over a stand-in page with the seed c
 the sound cues; `window.introHarness` gives the tests control of the start, the clock and frame
 capture.
 
-| Spec                  | Checks                                                                                                                                                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screenshots.spec.ts` | The four screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                       |
-| `flash.spec.ts`       | Frame capture of the whole sequence at 1024 × 768; at most 3 flashes per second in every area.                                                                                                                        |
-| `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                             |
-| `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context. |
+| Spec                  | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `screenshots.spec.ts` | The four screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `flash.spec.ts`       | Frame capture of the whole sequence at 1024 × 768; at most 3 flashes per second in every area.                                                                                                                                                                                                                                                                                                                                                                     |
+| `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `preparation.spec.ts` | Long tasks and keydown durations while the glyphs are prepared, with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                              |
+| `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context; a WebGL preparation that yields to the event loop and uploads the atlas once; a skip during the WebGL or the Canvas 2D preparation that stops it without an error; Canvas 2D after a context lost or a failure during the WebGL preparation. |
 
-The browser tests run one at a time and take about three minutes. The screenshot spec rewrites the
+The browser tests run one at a time and take about four minutes. The screenshot spec rewrites the
 committed images; review any difference by eye before committing it. The `Intro engine in Chromium`
 job of CI runs them in the Playwright image and keeps the screenshots and measurements it wrote as
 the `intro-screenshots` artifact for 14 days. That Chromium antialiases glyph edges slightly
@@ -357,9 +433,12 @@ edge pixels from the committed ones while showing the same frame.
 
 ## Known limits
 
-- The glyph atlas is built on the main thread once the fonts are loaded, a stall of about 400 ms
-  with the 4× slowdown, during phase 1 while the screen is still mostly black.
-- The first frames are black until the faces are loaded.
+- The first frames are black until the faces are loaded and the glyphs prepared; with the 4×
+  slowdown the preparation takes 0.3 to 0.5 s with WebGL and about 0.2 s with Canvas 2D.
+- Creating the WebGL engine (the WebGL context, the first run of the code and the plan) is one
+  task of 56 to 105 ms with the 4× slowdown, in the task that calls `startIntro`.
+- Once the Canvas 2D sprite sheets are ready, a resize that changes the text sizes or the pixel
+  ratio rebuilds all twelve of them in the frame that applies it.
 - Canvas 2D draws no aperture grille, RGB fringe or moiré.
 - On phones the tunnel stripes show a slight moiré.
 - Ticks follow typed bursts (one to four characters revealed together), not single characters.

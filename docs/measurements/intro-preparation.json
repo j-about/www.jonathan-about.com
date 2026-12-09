@@ -1,0 +1,139 @@
+{
+	"description": "Tasks over 50 ms and keydown durations while the intro (seed content, seed 1999) prepares its glyphs, at 1280 × 720, device pixel ratio 1, real clock, CPU slowed 4× with Emulation.setCPUThrottlingRate, a key pressed every 50 ms with Input.dispatchKeyEvent. Creation: the task that creates the engine. Preparation: from the end of that task to IntroEngine.ready; its tasks are split into tasks of the preparation itself and frames (tasks in which an animation-frame callback ran). After ready: the following second, in which the first frames are drawn with the glyphs. Keydown durations come from Event Timing, which reports none under 16 ms. Milliseconds; null where no task or keydown reached the threshold.",
+	"method": "packages/intro/e2e/preparation.spec.ts",
+	"browser": "Chromium 159.0.8154.6 headless, WebGL on SwiftShader",
+	"cpuSlowdown": 4,
+	"keyIntervalMs": 50,
+	"renderers": {
+		"webgl": {
+			"summary": {
+				"preparationMsMin": 306.5,
+				"preparationMsMax": 459,
+				"longestCreationTaskMs": 105,
+				"longestPreparationTaskMs": 52,
+				"longestPreparationFrameMs": null,
+				"longestTaskAfterReadyMs": null,
+				"keydownsDuringPreparation": 37,
+				"longestKeydownDuringPreparationMs": 48,
+				"longestKeydownAfterReadyMs": 112
+			},
+			"runs": [
+				{
+					"preparationMs": 306.5,
+					"creationTaskMs": 85,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 6,
+					"keydownDurationsMs": [32, 24, null, 16, 16, null],
+					"longestKeydownAfterReadyMs": 72
+				},
+				{
+					"preparationMs": 320.3,
+					"creationTaskMs": 83,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 7,
+					"keydownDurationsMs": [32, null, null, 16, null, 16, 40],
+					"longestKeydownAfterReadyMs": 56
+				},
+				{
+					"preparationMs": 353.1,
+					"creationTaskMs": 105,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 7,
+					"keydownDurationsMs": [32, 32, null, 16, null, null, null],
+					"longestKeydownAfterReadyMs": 32
+				},
+				{
+					"preparationMs": 459,
+					"creationTaskMs": 69,
+					"preparationTasksMs": [52],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 9,
+					"keydownDurationsMs": [32, 48, 16, 24, null, 24, 16, 16, 16],
+					"longestKeydownAfterReadyMs": 56
+				},
+				{
+					"preparationMs": 433.1,
+					"creationTaskMs": 56,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 8,
+					"keydownDurationsMs": [null, 32, 24, 24, 24, 16, 32, 32],
+					"longestKeydownAfterReadyMs": 112
+				}
+			]
+		},
+		"canvas2d": {
+			"summary": {
+				"preparationMsMin": 157.6,
+				"preparationMsMax": 219.5,
+				"longestCreationTaskMs": null,
+				"longestPreparationTaskMs": null,
+				"longestPreparationFrameMs": null,
+				"longestTaskAfterReadyMs": null,
+				"keydownsDuringPreparation": 17,
+				"longestKeydownDuringPreparationMs": 24,
+				"longestKeydownAfterReadyMs": 520
+			},
+			"runs": [
+				{
+					"preparationMs": 186.8,
+					"creationTaskMs": null,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 3,
+					"keydownDurationsMs": [16, 16, null],
+					"longestKeydownAfterReadyMs": 432
+				},
+				{
+					"preparationMs": 219.5,
+					"creationTaskMs": null,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 4,
+					"keydownDurationsMs": [16, null, 24, null],
+					"longestKeydownAfterReadyMs": 24
+				},
+				{
+					"preparationMs": 188.4,
+					"creationTaskMs": null,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 3,
+					"keydownDurationsMs": [24, null, null],
+					"longestKeydownAfterReadyMs": 408
+				},
+				{
+					"preparationMs": 157.6,
+					"creationTaskMs": null,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 3,
+					"keydownDurationsMs": [16, null, null],
+					"longestKeydownAfterReadyMs": 32
+				},
+				{
+					"preparationMs": 194.1,
+					"creationTaskMs": null,
+					"preparationTasksMs": [],
+					"preparationFramesMs": [],
+					"afterReadyTasksMs": [],
+					"keydowns": 4,
+					"keydownDurationsMs": [24, 16, 24, 16],
+					"longestKeydownAfterReadyMs": 520
+				}
+			]
+		}
+	}
+}
