@@ -263,17 +263,19 @@ export function TerminalFrame({
 		}
 	}, [location.key]);
 
-	// Focus and announcement of a new page, once the previous page is gone.
+	// Focus and announcement of a new page, once the previous page is gone. While the
+	// gate or the intro covers the page, neither happens: when it ends, focus moves
+	// to the page and its title is announced then (`app/lib/experience.tsx`).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new page only.
 	useEffect(() => {
 		const previousPath = announcedPathRef.current;
 		announcedPathRef.current = shownPath;
-		if (previousPath === null) {
+		if (previousPath === null || overlay !== 'none') {
 			return;
 		}
 		const main = document.getElementById('content');
 		const typing = document.activeElement?.closest('[data-command-input]') != null;
-		if (overlay === 'none' && !typing && main !== null && !main.contains(document.activeElement)) {
+		if (!typing && main !== null && !main.contains(document.activeElement)) {
 			main.focus({ preventScroll: true });
 		}
 		announce?.(document.title);

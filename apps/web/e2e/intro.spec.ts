@@ -15,6 +15,7 @@ import {
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import {
+	announcer,
 	commandInput,
 	PROMPT,
 	pagePrompt,
@@ -29,6 +30,8 @@ declare global {
 		frameRequests?: number;
 		/** WebGL contexts the page has created. */
 		webGlContexts?: (WebGLRenderingContext | WebGL2RenderingContext)[];
+		/** Texts the announcer has read since `recordAnnouncements`. */
+		announcements?: string[];
 	}
 }
 
@@ -98,6 +101,34 @@ async function recordWebGlContexts(page: Page): Promise<void> {
 			},
 		});
 	});
+}
+
+/** Records the non-empty texts the announcer reads from now on, in `window.announcements`. */
+async function recordAnnouncements(page: Page): Promise<void> {
+	await announcer(page).evaluate((element) => {
+		const texts: string[] = [];
+		window.announcements = texts;
+		new MutationObserver(() => {
+			const text = element.textContent ?? '';
+			if (text !== '') {
+				texts.push(text);
+			}
+		}).observe(element, { childList: true, characterData: true, subtree: true });
+	});
+}
+
+async function announcements(page: Page): Promise<readonly string[]> {
+	return page.evaluate(() => window.announcements ?? []);
+}
+
+/** Waits until the page has rendered two more frames. */
+async function nextFrames(page: Page): Promise<void> {
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+			}),
+	);
 }
 
 /** Records the initial network priority of each request for an intro chunk (Chromium only). */
@@ -398,6 +429,28 @@ test.describe('replay', () => {
 		await expectIntroPlaying(page);
 		await page.keyboard.press('Escape');
 		await expectPageRevealed(page);
+	});
+
+	test('a page opened while the intro plays is announced once, when the intro ends', async ({
+		page,
+	}) => {
+		await page.goto('/');
+		await waitForTerminal(page);
+		await page.getByRole('navigation').getByRole('link', { name: 'skills', exact: true }).click();
+		await expect(pagePrompt(page)).toHaveText(`${PROMPT} cd skills`);
+		await expect(announcer(page)).toHaveText(await page.title());
+		await recordAnnouncements(page);
+		await statusBar(page).getByRole('button', { name: SEED.labels.replay }).click();
+		await expectIntroPlaying(page);
+		await page.goBack();
+		await expect(page).toHaveURL('/');
+		await expect(pagePrompt(page)).toHaveText(`${PROMPT} whoami`);
+		await nextFrames(page);
+		expect(await announcements(page), 'nothing announced under the intro').toEqual([]);
+		await expect(skipButton(page)).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
+		expect(await announcements(page)).toEqual([await page.title()]);
 	});
 
 	test('every play releases its WebGL context when it ends', async ({ page }) => {
