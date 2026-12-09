@@ -453,3 +453,16 @@ Choose a long random password, sign in, and clear the terminal.
 5. Check that the hosting provider named in the legal notice is the one that actually hosts the
    Dokploy server.
 6. When the Open Innovation Grant key arrives, set `LICENSE_KEY` and redeploy Directus.
+7. After the first deployment, check what cannot be checked before it:
+   - In the logs of both applications in Dokploy, every line is one JSON object, with no IP address,
+     user agent or e-mail address.
+   - With the IDs of step 4, on a phone over 4G: the Cookiebot banner appears, the home page keeps
+     its largest contentful paint under 2.0 s, and `gtm.js` is requested after `uc.js` (network
+     panel of the browser). Compare the Cookiebot tag of the page with Cookiebot's manual
+     installation guide, and the `Content-Security-Policy` header with Google's guide to Content
+     Security Policy for Tag Manager and Google Analytics 4: the session that built the repository
+     could not reach those pages.
+   - On an iPhone over a slow network: the gate shows at once, `Click to connect` starts the intro,
+     and `Skip intro` ends it.
+   - The manual checklist of [`docs/accessibility.md`](docs/accessibility.md#manual-checklist),
+     including the frame rate of the intro on a mid-range laptop.
