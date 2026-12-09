@@ -152,6 +152,30 @@ export function withPageParameter(search: string, screen: number): string {
 	return value === '' ? '' : `?${value}`;
 }
 
+/** Path, search and fragment of a location or of the address bar. */
+export interface Address {
+	readonly pathname: string;
+	readonly search: string;
+	readonly hash: string;
+}
+
+/**
+ * The address showing screen `screen` of the page at `shown`, from the
+ * current `address`; `null` when the address needs no change, or when it is
+ * not the location shown but for its `page` (a navigation is pending: the
+ * address already names the next page).
+ */
+export function pageAddress(address: Address, shown: Address, screen: number): string | null {
+	if (
+		address.pathname !== shown.pathname ||
+		withPageParameter(address.search, 1) !== withPageParameter(shown.search, 1)
+	) {
+		return null;
+	}
+	const search = withPageParameter(address.search, screen);
+	return search === address.search ? null : `${address.pathname}${search}${address.hash}`;
+}
+
 /** Blocks of `output`, in document order. */
 export function outputBlocks(output: HTMLElement): HTMLElement[] {
 	return Array.from(output.querySelectorAll<HTMLElement>('[data-block]'));

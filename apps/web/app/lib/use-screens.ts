@@ -15,21 +15,36 @@
  * resize observer splits again only when the output area or a shown block
  * has a size other than the one measured, and does it at the next frame,
  * outside the observer's notifications.
+ *
+ * The screen of a new page comes from the location React Router shows,
+ * which a navigation changes once the next page's data has arrived; the
+ * address bar changes as soon as a link is followed. While the two name
+ * different pages, the shown page's screens leave the address as it is.
  */
 
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react';
+import { useLocation } from 'react-router';
+import {
+	type Address,
 	clampScreen,
 	HIDDEN_ATTRIBUTE,
 	measureBlocks,
 	outputBlocks,
+	pageAddress,
 	parsePageParameter,
 	planScreens,
 	type ScreenPlan,
 	screenOf,
 	showAllBlocks,
 	showScreen,
-	withPageParameter,
 } from './screens.ts';
 
 export type ScreensMode = 'fit' | 'scroll';
@@ -60,17 +75,25 @@ export interface Screens {
 
 const INITIAL_STATE: ScreensState = { position: 1, count: 1, mode: 'fit' };
 
-function replacePageParameter(position: number): void {
-	const { pathname, search, hash } = window.location;
-	const next = withPageParameter(search, position);
-	if (next !== search) {
-		window.history.replaceState(window.history.state, '', `${pathname}${next}${hash}`);
+/** Writes screen `position` of the page at `shown` into the address's `?page`. */
+function replacePageParameter(shown: Address, position: number): void {
+	const next = pageAddress(window.location, shown, position);
+	if (next !== null) {
+		window.history.replaceState(window.history.state, '', next);
 	}
 }
 
-/** Element named by the address's fragment, if it is in `output`. */
-function fragmentTarget(output: HTMLElement): Element | null {
-	const id = decodeURIComponent(window.location.hash.slice(1));
+function decodedFragment(hash: string): string {
+	try {
+		return decodeURIComponent(hash.slice(1));
+	} catch {
+		return '';
+	}
+}
+
+/** Element named by the fragment `hash`, if it is in `output`. */
+function fragmentTarget(output: HTMLElement, hash: string): Element | null {
+	const id = decodedFragment(hash);
 	if (id === '') {
 		return null;
 	}
@@ -111,6 +134,9 @@ function sameBlocks(left: readonly HTMLElement[], right: readonly HTMLElement[])
 }
 
 export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens {
+	const location = useLocation();
+	/** The location shown, once committed. */
+	const shownRef = useRef<Address>(location);
 	const [state, setState] = useState<ScreensState>(INITIAL_STATE);
 	const planRef = useRef<ScreenPlan>({ mode: 'fit', screens: [{ start: 0, end: 0 }] });
 	const blocksRef = useRef<HTMLElement[]>([]);
@@ -119,6 +145,10 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const observerRef = useRef<ResizeObserver | null>(null);
 	/** Sizes of the output area and of every block when they were last measured. */
 	const sizesRef = useRef(new WeakMap<Element, Size>());
+
+	useLayoutEffect(() => {
+		shownRef.current = location;
+	}, [location]);
 
 	const output = useCallback((): HTMLElement | null => {
 		return terminalRef.current?.querySelector<HTMLElement>('[data-output]') ?? null;
@@ -139,7 +169,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		indexRef.current = next;
 		showScreen(element, blocksRef.current, screen);
 		setState({ position: next + 1, count: plan.screens.length, mode: 'fit' });
-		replacePageParameter(next + 1);
+		replacePageParameter(shownRef.current, next + 1);
 		return changed;
 	}, []);
 
@@ -198,7 +228,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			if (plan.mode === 'scroll') {
 				indexRef.current = 0;
 				setState({ position: 1, count: 1, mode: 'scroll' });
-				replacePageParameter(1);
+				replacePageParameter(shownRef.current, 1);
 				return;
 			}
 
@@ -209,11 +239,12 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				const kept = previousFirst === undefined ? -1 : blocks.indexOf(previousFirst);
 				index = kept === -1 ? indexRef.current : Math.max(0, screenOf(plan, kept));
 			} else {
-				const fragment = fragmentTarget(element);
+				const shown = shownRef.current;
+				const fragment = fragmentTarget(element, shown.hash);
 				const fragmentBlock = fragment === null ? -1 : blockIndexOf(blocks, fragment);
 				index =
 					fragmentBlock === -1
-						? parsePageParameter(new URLSearchParams(window.location.search).get('page')) - 1
+						? parsePageParameter(new URLSearchParams(shown.search).get('page')) - 1
 						: Math.max(0, screenOf(plan, fragmentBlock));
 			}
 			indexRef.current = clampScreen(index, plan.screens.length);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	type BlockBox,
 	clampScreen,
+	pageAddress,
 	parsePageParameter,
 	planScreens,
 	screenOf,
@@ -126,5 +127,33 @@ describe('typingDuration', () => {
 		expect(typingDuration(0)).toBe(0);
 		expect(typingDuration(6)).toBe(120);
 		expect(typingDuration(40)).toBe(200);
+	});
+});
+
+describe('pageAddress', () => {
+	const skills = { pathname: '/skills', search: '', hash: '' };
+
+	it('sets the screen in the address of the page shown, or removes it for the first', () => {
+		expect(pageAddress(skills, skills, 2)).toBe('/skills?page=2');
+		expect(pageAddress({ ...skills, search: '?page=2' }, skills, 1)).toBe('/skills');
+		expect(pageAddress({ ...skills, search: '?page=2' }, skills, 3)).toBe('/skills?page=3');
+		const legal = { pathname: '/legal', search: '?a=1', hash: '#terms' };
+		expect(pageAddress(legal, legal, 3)).toBe('/legal?a=1&page=3#terms');
+	});
+
+	it('leaves an address that already shows the screen', () => {
+		expect(pageAddress(skills, skills, 1)).toBeNull();
+		expect(pageAddress({ ...skills, search: '?page=2' }, skills, 2)).toBeNull();
+	});
+
+	it('leaves the address of a page that is not shown yet', () => {
+		expect(pageAddress(skills, { pathname: '/legal', search: '', hash: '' }, 2)).toBeNull();
+		expect(
+			pageAddress(
+				{ pathname: '/projects', search: '?tag=a', hash: '' },
+				{ pathname: '/projects', search: '?tag=b&page=2', hash: '' },
+				2,
+			),
+		).toBeNull();
 	});
 });
