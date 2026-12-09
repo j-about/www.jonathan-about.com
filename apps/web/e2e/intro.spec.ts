@@ -1,0 +1,334 @@
+import type { Page } from '@playwright/test';
+import { audioStates, recordAudioContexts, setHidden } from './support/audio.ts';
+import { expect, test } from './support/fixtures.ts';
+import {
+	connectButton,
+	cspViolations,
+	expectIntroPlaying,
+	expectPageRevealed,
+	INTRO_CHUNK,
+	introLayer,
+	introStage,
+	recordCspViolations,
+	recordIntroChunkRequests,
+	skipButton,
+} from './support/intro.ts';
+import { SEED } from './support/seed.ts';
+import { runCommand, statusBar, waitForTerminal } from './support/terminal.ts';
+
+declare global {
+	interface Window {
+		/** Animation frames the page has requested. */
+		frameRequests?: number;
+		/** WebGL contexts the page has created. */
+		webGlContexts?: (WebGLRenderingContext | WebGL2RenderingContext)[];
+	}
+}
+
+/** The rain face, which only the intro loads. */
+const RAIN_FONT = /\/assets\/rain-biz-udgothic-400-[^/]+\.woff2$/;
+
+/** Waits until the engine has loaded its faces, after which it prepares the glyphs. */
+async function waitForIntroFaces(page: Page): Promise<void> {
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				performance
+					.getEntriesByType('resource')
+					.some((entry) => entry.name.includes('/assets/rain-biz-udgothic-400-')),
+			),
+		)
+		.toBe(true);
+}
+
+/** Makes every canvas of the page refuse WebGL, as in a browser without it. */
+async function disableWebGl(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+			configurable: true,
+			writable: true,
+			value(this: HTMLCanvasElement, type: string, options?: unknown) {
+				if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
+					return null;
+				}
+				return getContext.call(this, type, options);
+			},
+		});
+	});
+}
+
+/** Counts the animation frames the page requests, in `window.frameRequests`. */
+async function countFrameRequests(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		window.frameRequests = 0;
+		const request = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (callback) => {
+			window.frameRequests = (window.frameRequests ?? 0) + 1;
+			return request(callback);
+		};
+	});
+}
+
+/** Records the WebGL contexts the page creates, in `window.webGlContexts`. */
+async function recordWebGlContexts(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const contexts: (WebGLRenderingContext | WebGL2RenderingContext)[] = [];
+		window.webGlContexts = contexts;
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+			configurable: true,
+			writable: true,
+			value(this: HTMLCanvasElement, type: string, options?: unknown) {
+				const context: unknown = getContext.call(this, type, options);
+				if (
+					(context instanceof WebGLRenderingContext || context instanceof WebGL2RenderingContext) &&
+					!contexts.includes(context)
+				) {
+					contexts.push(context);
+				}
+				return context;
+			},
+		});
+	});
+}
+
+/** WebGL contexts of the page that are not lost: each holds one of the browser's few slots. */
+async function liveWebGlContexts(page: Page): Promise<number> {
+	return page.evaluate(
+		() => (window.webGlContexts ?? []).filter((context) => !context.isContextLost()).length,
+	);
+}
+
+/** The canvas WebGLRenderer of three.js draws in: it carries `data-engine`. */
+function webGlCanvas(page: Page) {
+	return introStage(page).locator(':scope > canvas[data-engine]');
+}
+
+test.describe('intro', () => {
+	test.use({ introSeen: false });
+
+	test('connect plays the intro under Skip, which ends it on the same page', async ({
+		page,
+		browserName,
+	}) => {
+		await recordCspViolations(page);
+		await page.goto('/skills');
+		await waitForTerminal(page);
+		await connectButton(page).click();
+		await expectIntroPlaying(page);
+		if (browserName === 'chromium') {
+			await expect(webGlCanvas(page)).toHaveCount(1);
+		}
+		await expect(introLayer(page)).toHaveAttribute('aria-hidden', 'true');
+		await waitForIntroFaces(page);
+
+		const skip = skipButton(page);
+		const box = await skip.boundingBox();
+		const coarse = await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches);
+		const minimum = coarse ? 44 : 24;
+		expect(box?.width ?? 0).toBeGreaterThanOrEqual(minimum);
+		expect(box?.height ?? 0).toBeGreaterThanOrEqual(minimum);
+		const onTop = await skip.evaluate((button) => {
+			const { x, y, width, height } = button.getBoundingClientRect();
+			return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('button') === button;
+		});
+		expect(onTop, 'Skip intro is above the intro').toBe(true);
+
+		await skip.click();
+		await expectPageRevealed(page);
+		await expect(page).toHaveURL('/skills');
+		await expect(introLayer(page)).toHaveCount(0);
+		expect(await cspViolations(page)).toEqual([]);
+	});
+
+	test('Escape ends the intro while its faces are still loading', async ({ page }) => {
+		const { promise: fontHeld, resolve: releaseFont } = Promise.withResolvers<void>();
+		await page.route(RAIN_FONT, async (route) => {
+			await fontHeld;
+			await route.continue();
+		});
+		await page.goto('/');
+		await waitForTerminal(page);
+		await page.keyboard.press('Enter');
+		await expectIntroPlaying(page);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
+		releaseFont();
+	});
+
+	test('a skip before the engine has arrived ends the intro, which never starts', async ({
+		page,
+	}) => {
+		const { promise: engineHeld, resolve: releaseEngine } = Promise.withResolvers<void>();
+		await page.route(INTRO_CHUNK, async (route) => {
+			await engineHeld;
+			await route.continue();
+		});
+		await page.goto('/');
+		await waitForTerminal(page);
+		await connectButton(page).click();
+		await expect(skipButton(page)).toBeFocused();
+		await expect(introLayer(page)).toHaveCount(0);
+		await skipButton(page).click();
+		await expectPageRevealed(page);
+		releaseEngine();
+		await page.waitForTimeout(500);
+		await expect(page.locator('canvas')).toHaveCount(0);
+	});
+
+	test('the gate loads the engine and three.js once it is interactive, not with the page', async ({
+		page,
+	}) => {
+		const requests = recordIntroChunkRequests(page);
+		const response = await page.goto('/');
+		const html = (await response?.text()) ?? '';
+		expect(html).not.toMatch(/\/assets\/(intro|three)-/);
+		await waitForTerminal(page);
+		await expect
+			.poll(() => [...new Set(requests.map((request) => new URL(request.url()).pathname))].length)
+			.toBe(2);
+		const chunks = requests.map((request) => new URL(request.url()).pathname.split('-')[0]);
+		expect([...new Set(chunks)].sort()).toEqual(['/assets/intro', '/assets/three']);
+	});
+
+	test('with reduced motion the still version plays and reveals the page', async ({ page }) => {
+		const complete = test.info().project.name === 'chromium';
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.goto('/contact');
+		await waitForTerminal(page);
+		await page.keyboard.press('Enter');
+		await expectIntroPlaying(page);
+		await expect(introStage(page).locator(':scope > div')).toHaveCount(1);
+		await expect(introStage(page).locator('canvas')).toHaveCount(0);
+		if (complete) {
+			// The still version lasts 3 seconds; the page shows when it ends.
+			await expectPageRevealed(page);
+		} else {
+			await page.keyboard.press('Escape');
+			await expectPageRevealed(page);
+		}
+		await expect(page).toHaveURL('/contact');
+	});
+
+	test('without WebGL the intro draws with Canvas 2D', async ({ page, browserName }) => {
+		test.skip(browserName !== 'chromium', 'WebGL is patched out in Chromium only');
+		await disableWebGl(page);
+		await page.goto('/');
+		await waitForTerminal(page);
+		await connectButton(page).click();
+		await expectIntroPlaying(page);
+		await expect(introStage(page).locator(':scope > canvas')).toHaveCount(1);
+		await expect(webGlCanvas(page)).toHaveCount(0);
+		await waitForIntroFaces(page);
+		await skipButton(page).click();
+		await expectPageRevealed(page);
+	});
+
+	test('while the tab is hidden the intro draws nothing and audio is suspended', async ({
+		page,
+	}) => {
+		await recordAudioContexts(page);
+		await countFrameRequests(page);
+		await page.goto('/');
+		await waitForTerminal(page);
+		await connectButton(page).click();
+		await expectIntroPlaying(page);
+		await expect.poll(() => audioStates(page)).toEqual(['running']);
+		await setHidden(page, true);
+		await expect.poll(() => audioStates(page)).toEqual(['suspended']);
+		const hiddenFrom = await page.evaluate(() => window.frameRequests ?? 0);
+		await page.waitForTimeout(500);
+		expect(await page.evaluate(() => window.frameRequests ?? 0)).toBe(hiddenFrom);
+		await setHidden(page, false);
+		await expect.poll(() => audioStates(page)).toEqual(['running']);
+		await expect
+			.poll(() => page.evaluate(() => window.frameRequests ?? 0))
+			.toBeGreaterThan(hiddenFrom);
+		await expect(introLayer(page)).toHaveCount(1);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
+	});
+});
+
+test.describe('replay', () => {
+	test('pages seen after the gate do not load the engine until replay', async ({ page }) => {
+		const requests = recordIntroChunkRequests(page);
+		await page.goto('/');
+		await waitForTerminal(page);
+		await page.waitForTimeout(1_500);
+		expect(requests).toHaveLength(0);
+		await statusBar(page).getByRole('button', { name: SEED.labels.replay }).click();
+		await expectIntroPlaying(page);
+		expect(requests.length).toBeGreaterThanOrEqual(2);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
+	});
+
+	test('the status bar replays the intro over the page after client-side navigation', async ({
+		page,
+	}) => {
+		await recordAudioContexts(page);
+		await page.goto('/');
+		await waitForTerminal(page);
+		const documents: string[] = [];
+		page.on('request', (request) => {
+			if (request.resourceType() === 'document') {
+				documents.push(request.url());
+			}
+		});
+		await page.getByRole('navigation').getByRole('link', { name: 'skills', exact: true }).click();
+		await expect(page).toHaveURL('/skills');
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await page.getByRole('navigation').getByRole('link', { name: 'projects', exact: true }).click();
+		await expect(page).toHaveURL('/projects');
+		const heading = await page.getByRole('heading', { level: 1 }).textContent();
+		await expect.poll(() => audioStates(page)).toEqual(['running']);
+
+		await statusBar(page).getByRole('button', { name: SEED.labels.replay }).click();
+		await expectIntroPlaying(page);
+		await skipButton(page).click();
+		await expectPageRevealed(page);
+		await expect(page).toHaveURL('/projects');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading ?? '');
+		expect(documents, 'no document request').toEqual([]);
+		expect(await audioStates(page), 'the same audio context').toEqual(['running']);
+	});
+
+	test('the replay command plays the intro again after cd', async ({ page }) => {
+		await page.goto('/education');
+		await waitForTerminal(page);
+		const documents: string[] = [];
+		page.on('request', (request) => {
+			if (request.resourceType() === 'document') {
+				documents.push(request.url());
+			}
+		});
+		await runCommand(page, 'cd skills');
+		await expect(page).toHaveURL('/skills');
+		await runCommand(page, 'replay');
+		await expectIntroPlaying(page);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
+		await expect(page).toHaveURL('/skills');
+		await runCommand(page, 'replay');
+		await expectIntroPlaying(page);
+		await skipButton(page).click();
+		await expectPageRevealed(page);
+		expect(documents, 'no document request').toEqual([]);
+	});
+
+	test('every play releases its WebGL context when it ends', async ({ page }) => {
+		await recordWebGlContexts(page);
+		await page.goto('/');
+		await waitForTerminal(page);
+		const replay = statusBar(page).getByRole('button', { name: SEED.labels.replay });
+		for (let play = 1; play <= 3; play += 1) {
+			await replay.click();
+			await expectIntroPlaying(page);
+			await page.keyboard.press('Escape');
+			await expectPageRevealed(page);
+			expect(await liveWebGlContexts(page), `live WebGL contexts after play ${play}`).toBe(0);
+		}
+	});
+});
