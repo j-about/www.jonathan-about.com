@@ -302,7 +302,7 @@ export class Canvas2dFrameRenderer implements FrameRenderer {
 			signal,
 			yieldToEventLoop: eventLoopYield(win),
 			now: (): number => performance.now(),
-			// The browser finishes the drawing of a canvas at the end of the task, a cost
+			// Blink (Chromium) finishes the drawing of a canvas at the end of the task, a cost
 			// that the time of a slice does not include, so each sheet has a task of its own.
 			budgetMs: 0,
 		};
