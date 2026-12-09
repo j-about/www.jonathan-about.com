@@ -111,6 +111,7 @@ Single checklist of the definition of done. Each item has a status (`todo`, `in 
 | 2026-12-09 | Images built from `efc41fd`, stack started, then the browser suites in the order of CI                                                                                                         | Studio 6 passed; Firefox and WebKit 617 passed, none skipped (12.1 min); Chromium and the stack tests 321 passed (3.6 min)                                                                       |
 | 2026-12-09 | `test:integration` (Directus), `test:browser:container` (intro and sound), `lighthouse` on a fresh stack                                                                                       | 7 passed; intro 20 passed, sound 24 passed; every Lighthouse assertion passed on the 7 content pages and the gate                                                                                |
 | 2026-12-09 | Screenshots of every page and the 404 at 1280 × 800, 390 × 844 and 320 × 568, Chromium (`efc41fd`)                                                                                             | pages as specified; at 320 × 568 the project page shows its ASCII logo whole on its first screen and its text on the second; help, suggestions and the command field show whole                  |
+| 2026-12-09 | Failure of CI run 48425591857 reproduced: `test:integration` with a DNS server that never answers on the Directus containers, then with the stand-in website                                   | the same assertion failed, after the first flow run passed; with the stand-in website, 7 passed with that DNS server and 7 passed twice without it                                               |
 
 ## Review findings
 
@@ -209,6 +210,13 @@ commits, some of which failed CI checks, never reach `master`.
   - 48238302712 on `fbba125`: the website test "a fragment opens the screen that holds its target"
     failed in Firefox. The cause was a race in the code: the client entry could split the screens
     before the style sheet applied. Fixed in `9e7f082`.
+  - 48425591857 on `2ed3986`: the Directus integration test "installs, configures and seeds an empty
+    database" did not see, within 10 s, the run of the cache invalidation flow that a reordering
+    starts. The test network had no host behind `REVALIDATE_URL`, so each run of the flow waited for
+    the runner's DNS to give up on the name; the runs the seed starts queued their lookups in the
+    four threads Node.js resolves names with, and the flow records a run only once its request ends.
+    Reproduced with a DNS server that never answers; fixed in `90c961a` by a stand-in website on the
+    test network, whose calls the test now checks.
 - Commits pushed together with others were checked by the run of the last one only.
 - The merge commits `96335eb`, `0bf01fd`, `b04020e`, `5a2dbd4`, `5748cb6`, `e05ff9b`, `b4527eb`,
   `8267d59` and `7c45fb8` have subjects without a Conventional Commits type. Published history is
