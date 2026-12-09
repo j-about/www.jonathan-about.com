@@ -33,6 +33,7 @@ import type { DocumentScripts } from './client-manifest.server.ts';
 import { showsGate } from './gate.server.ts';
 import { methodNotAllowedResponse, textResponse } from './http.server.ts';
 import { errorFields, loggablePath } from './log.server.ts';
+import { PREVIEW_ROUTE_PATH } from './preview-route.server.ts';
 import {
 	media,
 	preview,
@@ -125,7 +126,7 @@ interface ResourceRoute {
 
 const RESOURCE_ROUTES: ResourceRoute[] = [
 	{ path: '/api/revalidate', methods: 'any', handler: revalidate },
-	{ path: '/api/preview/:token/*', methods: 'read', handler: preview },
+	{ path: PREVIEW_ROUTE_PATH, methods: 'read', handler: preview },
 	{ path: '/media/:id/:version', methods: 'read', handler: media },
 	{ path: '/sitemap.xml', methods: 'read', handler: sitemap },
 	{ path: '/robots.txt', methods: 'read', handler: robots },
@@ -277,7 +278,7 @@ function documentHandler(options: SiteOptions): RequestHandler {
 			response,
 			{
 				method,
-				location: `${url.pathname}${url.search}`,
+				location: { pathname: url.pathname, search: url.search },
 				userAgent: request.get('User-Agent') ?? null,
 				signal,
 			},

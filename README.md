@@ -157,4 +157,6 @@ and the release flow.
 
 [MIT](./LICENSE), copyright Jonathan About. The fonts in `packages/fonts/files` keep their own
 licences, shipped next to them: SIL Open Font License 1.1 for Courier Prime and BIZ UDGothic,
-Apache License 2.0 for Kosugi Maru.
+Apache License 2.0 for Kosugi Maru. The website serves the licences of the npm packages bundled into
+its JavaScript (React, React Router, three.js and the others) at `/licenses.txt`, which every script
+that bundles one names in a comment at its top (`apps/web/vite-plugins/licenses.ts`).

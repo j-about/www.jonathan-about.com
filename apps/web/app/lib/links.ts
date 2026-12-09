@@ -3,7 +3,8 @@
  *
  * Content is untrusted: a link is rendered only when its URL uses a scheme the
  * field allows and parses cleanly. Everything else (`javascript:`, `data:`,
- * protocol-relative URLs, credentials, control characters) is rejected.
+ * protocol-relative URLs, site paths with `.` or `..` segments, credentials,
+ * control characters) is rejected.
  */
 
 export type LinkScheme = 'https' | 'tel' | 'mailto';
@@ -29,6 +30,12 @@ const TEL = /^tel:\+[1-9][0-9]{6,14}$/;
 const MAILTO = /^mailto:[^\s@?#/]+@[^\s@?#/]+\.[^\s@?#/]+$/;
 /** Characters that never appear in a clean URL: whitespace, controls, backslashes, angle brackets. */
 const UNSAFE_CHARACTERS = /[\s\p{Cc}\\<>"`]/u;
+/**
+ * A `.` or `..` segment of a path, also percent-encoded. The browser resolves
+ * it away, which can turn a site path into a protocol-relative URL
+ * (`/.//host` becomes `//host`).
+ */
+const DOT_SEGMENT = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i;
 
 function httpsLink(value: string): SafeLink | null {
 	let url: URL;
@@ -52,7 +59,8 @@ function internalLink(value: string): SafeLink | null {
 	if (value.startsWith('#')) {
 		return /^#[A-Za-z0-9_-]+$/.test(value) ? { href: value, kind: 'internal' } : null;
 	}
-	if (!value.startsWith('/') || value.startsWith('//')) {
+	const [path = ''] = value.split(/[?#]/, 1);
+	if (!path.startsWith('/') || path.startsWith('//') || DOT_SEGMENT.test(path)) {
 		return null;
 	}
 	const base = 'https://internal.invalid';
@@ -62,7 +70,7 @@ function internalLink(value: string): SafeLink | null {
 	} catch {
 		return null;
 	}
-	if (url.origin !== base) {
+	if (url.origin !== base || url.pathname.startsWith('//')) {
 		return null;
 	}
 	return { href: `${url.pathname}${url.search}${url.hash}`, kind: 'internal' };

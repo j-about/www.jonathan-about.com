@@ -2,9 +2,19 @@
  * Host of the intro engine (`@jonathan-about/intro`).
  *
  * The engine is not part of the page's bundle: an injected loader fetches it,
- * once the gate is interactive, when the browser is idle and at low network
- * priority (`prefetch`), or when the intro starts if it has not arrived yet.
- * A failed load is retried on the next start.
+ * once the gate is interactive and the page has loaded, when the browser is
+ * idle and at low network priority (`prefetch`), or when the intro starts if
+ * it has not arrived yet. A failed load is retried on the next start.
+ *
+ * The faces the engine draws with (`faces`, family names of the page's
+ * `@font-face` rules) start loading in the same idle callback, or when the
+ * intro starts if that comes first, so that they load while the engine does
+ * and not once it runs. They load through the document's `FontFaceSet`, so
+ * the engine's own `document.fonts.load` resolves with the faces already
+ * loaded. The HTML of the document does not preload them, and the idle
+ * callback waits for the page's `load` event: until then, WebKit holds the
+ * first paint of a page as sparse as the gate while a font it fetches is
+ * pending.
  *
  * Creating the engine is one long task (the WebGL context, the first run of
  * the engine and three.js code, the plan). It never runs in the task of the
@@ -47,6 +57,9 @@ export type IdleScheduler = (callback: () => void) => void;
 /** Starts fetching the module scripts at `paths`, at low network priority. */
 export type ModulePreloader = (paths: readonly string[]) => void;
 
+/** Starts loading the faces of the document whose family is one of `families`. */
+export type FaceLoader = (families: readonly string[]) => void;
+
 /** Runs `callback` in a task after the next frame has been presented; returns a function that cancels it. */
 export type FrameScheduler = (callback: () => void) => () => void;
 
@@ -87,22 +100,50 @@ export interface IntroHost {
 	readonly available: boolean;
 	/**
 	 * Starts loading the engine when the browser is idle; does nothing when it
-	 * is loaded or loading. `modules`, the paths of the engine's module
-	 * scripts, are preloaded at low priority first, so that the load fetches
-	 * them at that priority.
+	 * is loaded or loading. The faces start loading first, then `modules`, the
+	 * paths of the engine's module scripts, are preloaded at low priority, so
+	 * that the load fetches them at that priority.
 	 */
 	prefetch(modules?: readonly string[]): void;
 	start(options: IntroStartOptions): IntroSession;
 }
 
-/** `requestIdleCallback` where the browser has it, a zero-delay timeout otherwise. */
-export const scheduleWhenIdle: IdleScheduler = (callback) => {
-	if (typeof window.requestIdleCallback === 'function') {
-		window.requestIdleCallback(() => callback(), { timeout: 2_000 });
-	} else {
-		window.setTimeout(callback, 0);
-	}
-};
+/** What `idleAfterLoad` needs from the window. */
+export interface IdleHost {
+	readonly document: Pick<Document, 'readyState'>;
+	addEventListener(type: 'load', listener: () => void, options: AddEventListenerOptions): void;
+	readonly requestIdleCallback?: (
+		callback: IdleRequestCallback,
+		options?: IdleRequestOptions,
+	) => number;
+	setTimeout(callback: () => void, delay: number): number;
+}
+
+/**
+ * An `IdleScheduler` of `host`: once the document has loaded (its `load`
+ * event has fired), `requestIdleCallback` where the browser has it, with a
+ * 2-second timeout, and a zero-delay timeout otherwise. What the callback
+ * fetches is then never part of the page's own load.
+ */
+export function idleAfterLoad(host: IdleHost): IdleScheduler {
+	return (callback) => {
+		const whenIdle = (): void => {
+			if (typeof host.requestIdleCallback === 'function') {
+				host.requestIdleCallback(() => callback(), { timeout: 2_000 });
+			} else {
+				host.setTimeout(callback, 0);
+			}
+		};
+		if (host.document.readyState === 'complete') {
+			whenIdle();
+		} else {
+			host.addEventListener('load', whenIdle, { once: true });
+		}
+	};
+}
+
+/** `idleAfterLoad` of the page's window. */
+export const scheduleWhenIdle: IdleScheduler = (callback) => idleAfterLoad(window)(callback);
 
 /**
  * Nonce of the document's Content-Security-Policy, from the
@@ -154,6 +195,44 @@ export function lowPriorityModulePreloader(doc: Document): ModulePreloader {
 /** `lowPriorityModulePreloader` of the page's document. */
 export const preloadModulesAtLowPriority: ModulePreloader = (paths) =>
 	lowPriorityModulePreloader(document)(paths);
+
+/** What `fontFaceLoader` needs from a face of a `FontFaceSet`. */
+export interface LoadableFace {
+	readonly family: string;
+	readonly status: FontFaceLoadStatus;
+	load(): Promise<unknown>;
+}
+
+/** A family name as `FontFace.family` gives it, without the quotes some browsers keep. */
+function unquotedFamily(family: string): string {
+	return family.replace(/^(["'])(.*)\1$/, '$2');
+}
+
+/**
+ * A `FaceLoader` of `faces`, the document's `FontFaceSet`: starts loading
+ * each face of one of the families that has not started loading yet. These
+ * are the faces of the page's `@font-face` rules, so a later
+ * `document.fonts.load` of the same families resolves with them and fetches
+ * nothing. A face that fails to load is left as it is: the engine reports it
+ * as a fallback when it loads its faces.
+ */
+export function fontFaceLoader(faces: Iterable<LoadableFace>): FaceLoader {
+	return (families) => {
+		const wanted = new Set(families);
+		for (const face of faces) {
+			if (face.status === 'unloaded' && wanted.has(unquotedFamily(face.family))) {
+				face.load().catch(() => {});
+			}
+		}
+	};
+}
+
+/** `fontFaceLoader` of the page's document, where the browser has a font set. */
+export const loadFaces: FaceLoader = (families) => {
+	if ('fonts' in document) {
+		fontFaceLoader(document.fonts)(families);
+	}
+};
 
 /** What `afterNextFrame` needs from the window. */
 export interface FrameHost {
@@ -214,14 +293,24 @@ export const scheduleAfterNextFrame: FrameScheduler = (callback) =>
 
 export function createIntroHost(options: {
 	readonly loader: IntroLoader | null;
+	/** Families of the faces the engine draws with that the page has not loaded. */
+	readonly faces?: readonly string[];
 	readonly scheduleIdle?: IdleScheduler;
 	readonly scheduleAfterFrame?: FrameScheduler;
 	readonly preloadModules?: ModulePreloader;
+	readonly loadFaces?: FaceLoader;
 }): IntroHost {
 	const { loader } = options;
 	const scheduleIdle = options.scheduleIdle ?? scheduleWhenIdle;
 	const scheduleAfterFrame = options.scheduleAfterFrame ?? scheduleAfterNextFrame;
 	const preloadModules = options.preloadModules ?? preloadModulesAtLowPriority;
+	const loadFamilies = options.loadFaces ?? loadFaces;
+	const faces = options.faces ?? [];
+	const loadEngineFaces = (): void => {
+		if (faces.length > 0) {
+			loadFamilies(faces);
+		}
+	};
 	let loading: Promise<IntroModule> | null = null;
 	let prefetchScheduled = false;
 
@@ -254,6 +343,7 @@ export function createIntroHost(options: {
 				if (loading !== null) {
 					return;
 				}
+				loadEngineFaces();
 				if (modules.length > 0) {
 					preloadModules(modules);
 				}
@@ -305,6 +395,7 @@ export function createIntroHost(options: {
 			if (loader === null || start.content === null) {
 				queueMicrotask(() => end('unavailable'));
 			} else {
+				loadEngineFaces();
 				const content = start.content;
 				const framePresented = new Promise<void>((resolve) => {
 					cancelFrame = scheduleAfterFrame(resolve);

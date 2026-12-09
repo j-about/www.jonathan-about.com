@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
+import { stackEnvironment } from './support/stack.ts';
 
 const PROMPT = 'jonathan@about:~$';
 
@@ -175,6 +176,16 @@ test.describe('not found', () => {
 			await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 		});
 	}
+
+	test('a path that starts with two slashes answers 404 command not found', async ({ page }) => {
+		const response = await page.goto(`${stackEnvironment().webUrl}//skills`);
+		expect(response?.status()).toBe(404);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			`skills: ${SEED.labels.notFound}`,
+		);
+		await expect(page).toHaveTitle(`skills: ${SEED.labels.notFound} | ${SEED.siteName}`);
+		await expect(page.locator('ul.suggestions a').first()).toHaveText('cd skills');
+	});
 
 	test('a close command is suggested first', async ({ page }) => {
 		await page.goto('/skils');

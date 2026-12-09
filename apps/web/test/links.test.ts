@@ -58,6 +58,30 @@ describe('toSafeLink', () => {
 		expect(toSafeLink('/\\evil.example', LINK_POLICIES.markdown)).toBeNull();
 		expect(toSafeLink('relative/path', LINK_POLICIES.markdown)).toBeNull();
 	});
+
+	it.each([
+		'//evil.example',
+		'/.//evil.example',
+		'/..//evil.example',
+		'/%2e//evil.example',
+		'/%2E%2E//evil.example',
+		'/./contact',
+		'/projects/../contact',
+		'/projects/%2e%2e/contact',
+		'/contact/.',
+		'/contact/..?x=1',
+	])('rejects the site path %j, which has a dot segment or leaves the site', (value) => {
+		expect(toSafeLink(value, LINK_POLICIES.markdown)).toBeNull();
+	});
+
+	it('keeps dots that are not whole segments', () => {
+		for (const value of ['/.well-known/x', '/a.b/c', '/...', '/projects/x?y=../z', '/x#../y']) {
+			expect(toSafeLink(value, LINK_POLICIES.markdown), value).toEqual({
+				href: value,
+				kind: 'internal',
+			});
+		}
+	});
 });
 
 describe('toGithubLink', () => {

@@ -11,6 +11,10 @@
  * listed with their sources in `docs/security.md`. Jonathan adds further
  * HTTPS origins in `site_settings.csp_extra_origins`, which go into
  * `connect-src`, `img-src` and `frame-src`.
+ *
+ * `img-src` has no `data:` source, except in preview mode, where the
+ * Directus Visual Editor draws the icons of its buttons as `data:` SVG
+ * images. `font-src` allows `data:` for Tag Manager's preview mode.
  */
 
 /** Cookiebot ("Cookiebot and Content Security Policy"), `.com` and EU (`.eu`) CDNs. */
@@ -28,7 +32,8 @@ export const COOKIEBOT_SOURCES = {
 /**
  * Google Tag Manager and Google Analytics 4 ("Use Tag Manager with a Content
  * Security Policy", Google Tag Platform). Google lists `https://*.google.<TLD>`
- * for every country domain; the policy names `google.com` and `google.fr`.
+ * for every country domain; the policy names `google.com` and `google.fr`
+ * (the departures of `DEPLOYMENT.md`).
  */
 export const GOOGLE_TAG_SOURCES = {
 	connect: [
@@ -60,6 +65,11 @@ export const GOOGLE_TAG_PREVIEW_SOURCES = {
 	font: ['https://fonts.gstatic.com', 'data:'],
 } as const;
 
+/** The Directus Visual Editor's overlay (`@directus/visual-editing`), in preview mode. */
+export const VISUAL_EDITING_SOURCES = {
+	img: ['data:'],
+} as const;
+
 export interface ContentSecurityPolicyOptions {
 	/** Per-request nonce, base64. */
 	readonly nonce: string;
@@ -71,6 +81,8 @@ export interface ContentSecurityPolicyOptions {
 	readonly upgradeInsecureRequests: boolean;
 	/** Development server: allows `eval`, which React uses for its development warnings. */
 	readonly development: boolean;
+	/** Preview mode: allows the `data:` images of the Visual Editor's overlay. */
+	readonly visualEditing: boolean;
 }
 
 function unique(sources: readonly string[]): string[] {
@@ -100,6 +112,7 @@ export function buildDocumentPolicy(options: ContentSecurityPolicyOptions): stri
 				...GOOGLE_TAG_SOURCES.img,
 				...GOOGLE_TAG_PREVIEW_SOURCES.img,
 				...options.extraOrigins,
+				...(options.visualEditing ? VISUAL_EDITING_SOURCES.img : []),
 			],
 		],
 		['font-src', ["'self'", ...GOOGLE_TAG_PREVIEW_SOURCES.font]],

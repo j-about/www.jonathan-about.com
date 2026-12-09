@@ -9,6 +9,8 @@
  * values never reach this module.
  */
 
+import { matchPreviewPath } from './preview-route.server.ts';
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export type LogFields = Readonly<Record<string, unknown>>;
@@ -97,10 +99,27 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 	};
 }
 
+/** The preview entry point as logged: the token segment is replaced. */
+const REDACTED_PREVIEW_PATH = '/api/preview/[token]';
+
 /**
  * Path of a request as it may be logged: the query string is dropped and the
- * token segment of the preview entry point is replaced.
+ * token segment of the preview entry point is replaced. The path is matched
+ * as the site router matches it (`matchPreviewPath`), after resolving dot
+ * segments and merging repeated slashes, so the token is hidden in every
+ * form of the path the router accepts; such a path is logged in its
+ * canonical form, `/api/preview/[token]/<path>`.
  */
-export function loggablePath(pathname: string): string {
-	return pathname.replace(/^\/api\/preview\/[^/]*/, '/api/preview/[token]');
+export function loggablePath(path: string): string {
+	const url = path.startsWith('/') ? URL.parse(`http://localhost${path}`) : null;
+	if (url === null) {
+		return path;
+	}
+	const match = matchPreviewPath(url.pathname.replace(/\/{2,}/g, '/'));
+	if (match === null) {
+		return path;
+	}
+	return match.rest === ''
+		? REDACTED_PREVIEW_PATH
+		: `${REDACTED_PREVIEW_PATH}${loggablePath(`/${match.rest}`)}`;
 }

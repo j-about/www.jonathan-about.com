@@ -244,6 +244,19 @@ describe('documents', () => {
 		expect(documentState(seen)).toMatchObject({ showGate: false, introModules: [] });
 	});
 
+	it('allow the data: images of the Visual Editor in preview mode only', async () => {
+		const imageSources = (response: Response): string[] =>
+			/(?:^|;\s*)img-src ([^;]*)/
+				.exec(response.headers.get('content-security-policy') ?? '')?.[1]
+				?.split(' ') ?? [];
+		const cookie = `${PREVIEW_COOKIE}=${createPreviewCookieValue(PREVIEW_TOKEN, Date.now())}`;
+		const preview = await get('/skills', { headers: { Cookie: cookie } });
+		expect(imageSources(preview)).toContain('data:');
+		const visitor = await get('/skills');
+		expect(imageSources(visitor)).toContain("'self'");
+		expect(imageSources(visitor)).not.toContain('data:');
+	});
+
 	it('have the status of their result and no body for HEAD', async () => {
 		expect((await get('/nope')).status).toBe(404);
 		const head = await get('/nope', { method: 'HEAD' });

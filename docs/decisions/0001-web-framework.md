@@ -85,7 +85,7 @@ to any of them.
 | ----------- | ----------------------------------: | -------------: | ------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | framework   |                        38.0–39.5 kB | 100.5–101.0 kB |       116.5 kB (measured) | route modules, loaders and actions, single fetch (`.data` requests), `<Meta>`, `<Links>`, `<Scripts>`, `<ScrollRestoration>`, error boundaries, typegen, resource routes, the Vite build |
 | data        |                        25.7–27.1 kB |        85.9 kB |              about 103 kB | loaders and actions on the server (`createStaticHandler`) and in the browser, hydration data, fetchers, `<ScrollRestoration>`, error elements                                            |
-| declarative |                        10.0–11.7 kB |        70.8 kB |        86.3 kB (measured) | matching (`matchRoutes`, `matchPath`), `<Routes>`, `<Link>`, location and navigation hooks, `StaticRouter` and `BrowserRouter`                                                           |
+| declarative |                        10.0–11.7 kB |        70.8 kB |        88.8 kB (measured) | matching (`matchRoutes`, `matchPath`), `<Routes>`, `<Link>`, location and navigation hooks, `StaticRouter` and `BrowserRouter`                                                           |
 
 The React Router share comes from source maps of the minimal builds. In all three modes the nonce
 reaches every script React Router or React emits: through `<ServerRouter nonce>` in framework mode,
@@ -102,7 +102,8 @@ React Router 8.5.3 in declarative mode, with the website's own streaming SSR ser
 It is the only option that meets every requirement with room to spare: it renders with the catalog's
 React and its streaming renderer, navigates on the client, runs on Node in the existing image, is a
 stable release, and leaves 29 kB of the budget on the empty application. Each page of the website
-loads 86.3 kB (Brotli; 99.5 kB gzip), against 116.5 kB in framework mode. The server is ordinary
+loads 88.8 kB (Brotli; 102.3 kB gzip), against 116.5 kB in framework mode
+([`measurements.md`](../measurements.md#javascript-per-page)). The server is ordinary
 Express code, so the security headers, health endpoints, static files and graceful shutdown are
 written and tested like any Node service, and every script of a document carries the request's
 nonce.

@@ -37,21 +37,27 @@ declare global {
 	}
 }
 
-/** The rain face, which only the intro loads. */
-const RAIN_FONT = /\/assets\/rain-biz-udgothic-400-[^/]+\.woff2$/;
+/** Family of the rain face (`@jonathan-about/fonts`), which only the intro draws with. */
+const RAIN_FAMILY = 'BIZ UDGothic';
 
-/** Waits until the engine has loaded its faces, after which it prepares the glyphs. */
-async function waitForIntroFaces(page: Page): Promise<void> {
-	await expect
-		.poll(() =>
-			page.evaluate(() =>
-				performance
-					.getEntriesByType('resource')
-					.some((entry) => entry.name.includes('/assets/rain-biz-udgothic-400-')),
+/** Whether the rain face of the page's font set is loaded; only the intro draws with it. */
+function rainFaceLoaded(page: Page): Promise<boolean> {
+	return page.evaluate(
+		(family) =>
+			Array.from(document.fonts).some(
+				(face) => face.family.replace(/["']/g, '') === family && face.status === 'loaded',
 			),
-		)
-		.toBe(true);
+		RAIN_FAMILY,
+	);
 }
+
+/** Waits until the rain face is loaded: the engine prepares its glyphs once its faces are. */
+async function waitForIntroFaces(page: Page): Promise<void> {
+	await expect.poll(() => rainFaceLoaded(page)).toBe(true);
+}
+
+/** The rain face's file, which only the intro draws with. */
+const RAIN_FONT = /\/assets\/rain-biz-udgothic-400-[^/]+\.woff2$/;
 
 /** Makes every canvas of the page refuse WebGL, as in a browser without it. */
 async function disableWebGl(page: Page): Promise<void> {
@@ -236,6 +242,7 @@ test.describe('intro', () => {
 		await waitForTerminal(page);
 		await page.keyboard.press('Enter');
 		await expectIntroPlaying(page);
+		expect(await rainFaceLoaded(page)).toBe(false);
 		await page.keyboard.press('Escape');
 		await expectPageRevealed(page);
 		releaseFont();
@@ -336,8 +343,7 @@ test.describe('intro', () => {
 		await expect(page).toHaveURL('/contact');
 	});
 
-	test('without WebGL the intro draws with Canvas 2D', async ({ page, browserName }) => {
-		test.skip(browserName !== 'chromium', 'WebGL is patched out in Chromium only');
+	test('without WebGL the intro draws with Canvas 2D', async ({ page }) => {
 		await disableWebGl(page);
 		await page.goto('/');
 		await waitForTerminal(page);

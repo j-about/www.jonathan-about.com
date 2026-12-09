@@ -2,7 +2,12 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ReactNode } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type DocumentRender, type DocumentRequest, renderDocument } from '../app/entry.server.tsx';
+import {
+	type DocumentLocation,
+	type DocumentRender,
+	type DocumentRequest,
+	renderDocument,
+} from '../app/entry.server.tsx';
 import type { DocumentPayload, RouteData } from '../app/lib/route-data.ts';
 import type { PageSeo } from '../app/lib/seo.ts';
 import { loadRoute } from '../app/server/route.server.ts';
@@ -43,8 +48,16 @@ let reports: Report[] = [];
 let rendered: Promise<void> = Promise.resolve();
 
 let skillsData: RouteData;
+/** Data of `//skills`, a path no page matches. */
+let doubleSlashData: RouteData;
 let base = '';
 let close: () => void = () => {};
+
+/** The location of a request target, as the site router builds it. */
+function locationOf(target: string): DocumentLocation {
+	const url = new URL(`http://localhost${target}`);
+	return { pathname: url.pathname, search: url.search };
+}
 
 function render(): DocumentRender {
 	return {
@@ -73,10 +86,11 @@ beforeAll(async () => {
 	const logs: RecordedLog[] = [];
 	const services = testServices({ reader: () => READER, logs });
 	skillsData = await loadRoute(createRequestScope(services, null), '/skills', () => {});
+	doubleSlashData = await loadRoute(createRequestScope(services, null), '//skills', () => {});
 	const server = createServer((request, response) => {
 		const documentRequest: DocumentRequest = {
 			method: request.method ?? 'GET',
-			location: request.url ?? '/',
+			location: locationOf(request.url ?? '/'),
 			userAgent: request.headers['user-agent'] ?? null,
 			signal: closeSignal(response),
 		};
@@ -107,6 +121,36 @@ function title(html: string): string | undefined {
 	return /<title>([^<]*)<\/title>/.exec(html)?.[1];
 }
 
+/** Opening tags of the `<script>` elements of `html`, in document order. */
+function scriptTags(html: string): string[] {
+	return [...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]);
+}
+
+/** Opening tags of the scripts that run: not data blocks. */
+function runningScriptTags(html: string): string[] {
+	return scriptTags(html).filter((tag) => !/type="application\/(?:ld\+)?json"/.test(tag));
+}
+
+/** The client entry, which React writes at the end of `<body>`. */
+const BOOTSTRAP_MODULE =
+	/^<script type="module" src="\/assets\/entry\.js" nonce="test-nonce"[^>]* async="">$/;
+
+const TRACKING = {
+	gtmContainerId: 'GTM-ABCD123',
+	cookiebotId: '00000000-0000-4000-8000-000000000001',
+};
+
+function withTracking(data: RouteData, showGate: boolean): DocumentPayload {
+	const { layout } = data;
+	if (layout === null) {
+		throw new Error('The page has no layout');
+	}
+	return {
+		document: { showGate, preview: false, visualEditorOrigin: null, introModules: [] },
+		data: { ...data, layout: { ...layout, chrome: { ...layout.chrome, tracking: TRACKING } } },
+	};
+}
+
 describe('renderDocument', () => {
 	it('renders the page with the status of its data', async () => {
 		const response = await get(BROWSER);
@@ -116,6 +160,58 @@ describe('renderDocument', () => {
 		const html = await response.text();
 		expect(html).toContain('rel="canonical"');
 		expect(html).toContain('<h2 id="skill-group-1"');
+		expect(reports).toEqual([]);
+	});
+
+	it('runs the Consent Mode defaults, then Cookiebot, before every other script', async () => {
+		for (const showGate of [false, true]) {
+			payload = withTracking(skillsData, showGate);
+			const html = await (await get(BROWSER)).text();
+			const tags = runningScriptTags(html);
+			const [defaults, cookiebot, tagManager, ...rest] = tags;
+			expect(defaults).toBe('<script nonce="test-nonce">');
+			expect(html).toContain(
+				'<script nonce="test-nonce">(function(){var w=window;w.dataLayer=w.dataLayer||[];',
+			);
+			expect(cookiebot).toBe(
+				`<script id="Cookiebot" src="https://consent.cookiebot.com/uc.js" data-cbid="${TRACKING.cookiebotId}" nonce="test-nonce">`,
+			);
+			expect(tagManager).toBe(
+				`<script nonce="test-nonce" data-gtm-id="${TRACKING.gtmContainerId}">`,
+			);
+			expect(rest.at(-1)).toMatch(BOOTSTRAP_MODULE);
+			expect(rest).toHaveLength(showGate ? 2 : 1);
+			expect(html.indexOf(cookiebot ?? '')).toBeLessThan(html.indexOf('</head>'));
+		}
+	});
+
+	it('preloads the terminal face only, with or without the gate', async () => {
+		const preloads = (html: string): string[] =>
+			[...html.matchAll(/<link [^>]*rel="preload" href="([^"]+)" as="font"[^>]*>/g)].map(
+				(match) => /([a-z-]+-400)[^/]*\.woff2$/.exec(match[1] ?? '')?.[1] ?? '',
+			);
+		expect(preloads(await (await get(BROWSER)).text())).toEqual(['terminal-courier-prime-400']);
+		payload = { ...payload, document: { ...payload.document, showGate: true } };
+		const gate = await (await get(BROWSER)).text();
+		expect(runningScriptTags(gate)).toHaveLength(2);
+		expect(preloads(gate)).toEqual(['terminal-courier-prime-400']);
+	});
+
+	it('renders no consent or analytics script without the IDs', async () => {
+		const html = await (await get(BROWSER)).text();
+		expect(html).not.toContain('Cookiebot');
+		expect(html).not.toContain('googletagmanager');
+		const tags = runningScriptTags(html);
+		expect(tags).toHaveLength(1);
+		expect(tags[0]).toMatch(BOOTSTRAP_MODULE);
+	});
+
+	it('renders the 404 page for a path that starts with two slashes', async () => {
+		payload = withData(doubleSlashData);
+		const response = await fetch(`${base}//skills`, { headers: { 'User-Agent': BROWSER } });
+		expect(response.status).toBe(404);
+		const html = await response.text();
+		expect(title(html)).toBe('skills: command not found | Jane Doe');
 		expect(reports).toEqual([]);
 	});
 

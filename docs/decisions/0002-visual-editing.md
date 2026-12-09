@@ -29,7 +29,10 @@ without the cache. No content request moves to the browser.
 - it talks to the parent window with `postMessage`, addressed to the `directusUrl` origin only,
   and ignores messages from any other origin;
 - it injects one `<style>` element for its overlay, which the policy already allows
-  (`style-src 'unsafe-inline'`).
+  (`style-src 'unsafe-inline'`);
+- that style sheet draws the icons of its edit and AI buttons as `data:` SVG images, which the
+  document policy allows in preview mode only (`img-src data:`; outside preview mode `img-src` has
+  no `data:` source).
 
 Edits are saved by the Studio, in the editor's own Studio session and with the editor's
 permissions. The website gets no token and no new endpoint; the read-only `site-reader` token stays

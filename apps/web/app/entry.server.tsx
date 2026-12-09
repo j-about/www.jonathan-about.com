@@ -35,10 +35,19 @@ const STREAM_TIMEOUT_MS = 5_000;
 
 export const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
 
+/** Path and search of a requested location, as the router reads them. */
+export interface DocumentLocation {
+	readonly pathname: string;
+	readonly search: string;
+}
+
 export interface DocumentRequest {
 	readonly method: string;
-	/** Path and search of the requested location. */
-	readonly location: string;
+	/**
+	 * The requested location. The router and the data store both take it as
+	 * it is, so the data key of the document is the router's (`dataKey`).
+	 */
+	readonly location: DocumentLocation;
 	readonly userAgent: string | null;
 	/** Aborted when the client goes away. */
 	readonly signal: AbortSignal;
@@ -107,7 +116,7 @@ function renderAttempt(
 	/** This render was given up for another one, or for no response. */
 	let abandoned = false;
 	const store = createRouteDataStore({
-		key: dataKey(new URL(request.location, 'http://localhost')),
+		key: dataKey(request.location),
 		data: payload.data,
 	});
 	const waitForAllContent = request.userAgent !== null && isbot(request.userAgent);

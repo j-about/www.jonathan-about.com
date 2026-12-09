@@ -5,14 +5,21 @@
  * its revalidation; `Document` renders `<head>` (metadata of the page,
  * stylesheet, font preload, module preloads) and the terminal frame, the
  * gate and the visual editing bridge, once for the whole document, so that
- * they persist across client-side navigation and error pages. `<head>`
- * starts with two nonced inline scripts, both constants of the application:
- * the gate decision (first visits only) and, when both IDs are set, the
- * consent and analytics loader. The JSON data block at the end of `<body>`
- * holds the data the document was rendered with, which the client hydrates
- * from (`app/entry.client.tsx`). The content of `<body>` is one Suspense
- * boundary: it hydrates in one pass, so the effects of the terminal frame
- * see the page already hydrated.
+ * they persist across client-side navigation and error pages.
+ *
+ * React writes `<head>` in this order, whatever the order of its children:
+ * the charset and viewport `<meta>`, the module preloads of the client entry
+ * and of its imports, then the other `<meta>`, `<title>` and `<link>`
+ * elements in render order (the stylesheet excepted), then the remaining
+ * children in place, in render order: the JSON-LD data block of the page,
+ * the consent and analytics scripts when both IDs are set
+ * (`TrackingScripts`), the gate decision (first visits only) and the
+ * stylesheet. So the first scripts that run are the consent defaults and
+ * Cookiebot, which the parser waits for. The JSON data block at the
+ * end of `<body>` holds the data the document was rendered with, which the
+ * client hydrates from (`app/entry.client.tsx`). The content of `<body>` is
+ * one Suspense boundary: it hydrates in one pass, so the effects of the
+ * terminal frame see the page already hydrated.
  */
 
 import terminalFontUrl from '@jonathan-about/fonts/files/terminal-courier-prime-400.woff2?url';
@@ -23,6 +30,7 @@ import appStylesUrl from './app.css?url';
 import { Meta } from './components/Meta.tsx';
 import { PageErrorBoundary } from './components/PageErrorBoundary.tsx';
 import { TerminalFrame } from './components/Terminal.tsx';
+import { TrackingScripts } from './components/TrackingScripts.tsx';
 import { VisualEditing } from './components/VisualEditing.tsx';
 import type { RouteDataStore } from './lib/data-store.ts';
 import { EditableProvider } from './lib/editable.tsx';
@@ -33,7 +41,6 @@ import { InlineScript, useNonce } from './lib/nonce.tsx';
 import { DOCUMENT_PAYLOAD_ID, type DocumentState, dataKey } from './lib/route-data.ts';
 import { RouteDataProvider, useRouteData } from './lib/route-data-context.tsx';
 import { useScrollRestoration } from './lib/scroll.ts';
-import { TRACKING_SCRIPT } from './lib/tracking.ts';
 import { ErrorPage, PageRoutes } from './pages.tsx';
 
 export interface DocumentProps {
@@ -62,16 +69,6 @@ function Document({ documentState, payloadText, modulePreloads }: DocumentProps)
 				<meta name="color-scheme" content="dark" />
 				<meta name="theme-color" content="#000000" />
 				<meta property="csp-nonce" nonce={nonce} suppressHydrationWarning />
-				{showGate ? <InlineScript code={GATE_SCRIPT} /> : null}
-				{tracking === null ? null : (
-					<InlineScript
-						code={TRACKING_SCRIPT}
-						data={{
-							'data-cookiebot-id': tracking.cookiebotId,
-							'data-gtm-id': tracking.gtmContainerId,
-						}}
-					/>
-				)}
 				<Meta descriptors={routeHead(data)} />
 				<link
 					nonce={nonce}
@@ -82,7 +79,6 @@ function Document({ documentState, payloadText, modulePreloads }: DocumentProps)
 					type="font/woff2"
 					crossOrigin="anonymous"
 				/>
-				<link nonce={nonce} suppressHydrationWarning rel="stylesheet" href={appStylesUrl} />
 				<link
 					nonce={nonce}
 					suppressHydrationWarning
@@ -90,6 +86,9 @@ function Document({ documentState, payloadText, modulePreloads }: DocumentProps)
 					href="/favicon.svg"
 					type="image/svg+xml"
 				/>
+				{tracking === null ? null : <TrackingScripts tracking={tracking} />}
+				{showGate ? <InlineScript code={GATE_SCRIPT} /> : null}
+				<link nonce={nonce} suppressHydrationWarning rel="stylesheet" href={appStylesUrl} />
 			</head>
 			<body>
 				<Suspense fallback={null}>

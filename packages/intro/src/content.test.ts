@@ -3,6 +3,7 @@ import { resolveContent, titleCells } from './content.ts';
 import { deviceProfile } from './device.ts';
 import { IntroContentError } from './errors.ts';
 import { SEED_CONTENT } from './fixtures/seed-content.ts';
+import { layoutRain } from './layout.ts';
 import { createRandom, hash32, hashUnit, shuffled } from './random.ts';
 import { CUE_CRACKLE, CUE_TICK } from './sequencer/plan.ts';
 import { DESKTOP, PHONE, seedPlan } from './sequencer/test-support.ts';
@@ -72,6 +73,13 @@ describe('device adaptation', () => {
 		expect(low.pixelRatio).toBe(1);
 		expect(low.rainDensity).toBeLessThan(1);
 		expect(deviceProfile({ ...DESKTOP, deviceMemory: 1 }).tier).toBe('low');
+	});
+
+	it('gives a 1280 × 720 window 62 rain columns and a 390 × 844 phone 12', () => {
+		expect(layoutRain(DESKTOP, deviceProfile(DESKTOP)).columns).toBe(62);
+		expect(layoutRain(PHONE, deviceProfile(PHONE)).columns).toBe(12);
+		const finePointer = { ...PHONE, coarsePointer: false };
+		expect(layoutRain(finePointer, deviceProfile(finePointer)).columns).toBe(12);
 	});
 
 	it('keeps the rendered pixels per frame bounded on very large screens', () => {

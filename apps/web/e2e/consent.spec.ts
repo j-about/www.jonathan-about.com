@@ -1,4 +1,4 @@
-import type { APIRequestContext, Locator, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page, Route } from '@playwright/test';
 import {
 	adminAuthorization,
 	readSiteSettings,
@@ -12,13 +12,24 @@ import { statusBar, waitForTerminal } from './support/terminal.ts';
 /**
  * Consent and analytics with fake IDs: the tests set them in Directus, answer
  * the requests to Cookiebot and Google Tag Manager with stubs, and restore
- * the original settings afterwards.
+ * the original settings afterwards. The stubs and the website's client entry
+ * record when they run in `window.scriptOrder`; the stubs are answered after
+ * `TRACKING_LATENCY_MS`, a slow third party next to the site's own files.
  */
 
 const FIELDS = ['gtm_container_id', 'cookiebot_id'] as const;
 const GTM_ID = 'GTM-E2ETEST1';
 const COOKIEBOT_ID = '00000000-0000-4000-8000-0000000e2e01';
 const TRACKING_HOSTS = /^https:\/\/(consent\.cookiebot\.com|www\.googletagmanager\.com)\//;
+
+/** The client entry of the website, which the bootstrap module loads. */
+const CLIENT_ENTRY = /\/assets\/entry\.client-[^/]+\.js$/;
+
+/** Time the stubs of Cookiebot and Tag Manager take to answer. */
+const TRACKING_LATENCY_MS = 1_000;
+
+/** Statement prepended to the client entry: records when it runs. */
+const ENTRY_MARK = "(window.scriptOrder = window.scriptOrder || []).push('entry');\n";
 
 /** Time a settings change may take to reach the website. */
 const PROPAGATION_TIMEOUT_MS = 15_000;
@@ -34,11 +45,14 @@ interface TrackingLoad {
 declare global {
 	interface Window {
 		trackingLoads?: TrackingLoad[];
+		/** Names of the recorded scripts, in the order they ran. */
+		scriptOrder?: string[];
 	}
 }
 
 const COOKIEBOT_STUB = `(function () {
 	var script = document.currentScript;
+	(window.scriptOrder = window.scriptOrder || []).push('cookiebot');
 	(window.trackingLoads = window.trackingLoads || []).push({
 		name: 'cookiebot',
 		cbid: script && script.getAttribute('data-cbid'),
@@ -48,6 +62,7 @@ const COOKIEBOT_STUB = `(function () {
 })();`;
 
 const GTM_STUB = `(function () {
+	(window.scriptOrder = window.scriptOrder || []).push('gtm');
 	var denied = (window.dataLayer || []).some(function (entry) {
 		var state = entry && entry[0] === 'consent' && entry[1] === 'default' ? entry[2] : null;
 		return !!state && state.ad_storage === 'denied' && state.analytics_storage === 'denied' &&
@@ -60,17 +75,46 @@ const GTM_STUB = `(function () {
 	});
 })();`;
 
-async function stubTracking(page: Page): Promise<string[]> {
+function delay(milliseconds: number): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, milliseconds);
+	});
+}
+
+/** Answers Cookiebot and Tag Manager with the stubs, after `latencyMs`; returns the requested URLs. */
+async function stubTracking(page: Page, latencyMs = 0): Promise<string[]> {
 	const requested: string[] = [];
 	await page.route(TRACKING_HOSTS, async (route) => {
 		const url = route.request().url();
 		requested.push(url);
+		await delay(latencyMs);
 		await route.fulfill({
 			contentType: 'text/javascript',
 			body: url.startsWith('https://consent.cookiebot.com/') ? COOKIEBOT_STUB : GTM_STUB,
 		});
 	});
 	return requested;
+}
+
+/** Serves the client entry with `ENTRY_MARK` prepended. */
+async function markClientEntry(route: Route): Promise<void> {
+	const response = await route.fetch();
+	const headers = Object.fromEntries(
+		Object.entries(response.headers()).filter(
+			([name]) => name !== 'content-encoding' && name !== 'content-length',
+		),
+	);
+	await route.fulfill({ response, headers, body: `${ENTRY_MARK}${await response.text()}` });
+}
+
+/** The names of `scriptOrder` once the stubs and the client entry have all run. */
+async function scriptOrder(page: Page): Promise<readonly string[]> {
+	await expect
+		.poll(() => page.evaluate(() => window.scriptOrder?.length ?? 0), {
+			timeout: TRACKING_LATENCY_MS + 10_000,
+		})
+		.toBe(3);
+	return page.evaluate(() => window.scriptOrder ?? []);
 }
 
 /** Waits until the website renders the tracking script with `cookiebotId`, or without one. */
@@ -82,7 +126,7 @@ async function waitForTracking(
 		.poll(
 			async () => {
 				const html = await (await request.get('/')).text();
-				return /data-cookiebot-id="([^"]*)"/.exec(html)?.[1] ?? null;
+				return /<script id="Cookiebot"[^>]* data-cbid="([^"]*)"/.exec(html)?.[1] ?? null;
 			},
 			{ timeout: PROPAGATION_TIMEOUT_MS, intervals: [250] },
 		)
@@ -109,6 +153,12 @@ async function withTracking(
 	}
 }
 
+/** Cookiebot ran first, before the client entry and Tag Manager. */
+function expectCookiebotFirst(order: readonly string[]): void {
+	expect(order[0]).toBe('cookiebot');
+	expect([...order].sort()).toEqual(['cookiebot', 'entry', 'gtm']);
+}
+
 function cookieSettings(page: Page): Locator {
 	return statusBar(page).getByRole('button', { name: SEED.labels.cookieSettings });
 }
@@ -121,7 +171,7 @@ test.describe('consent and analytics', () => {
 		await page.goto('/');
 		await waitForTerminal(page);
 		expect(requested).toEqual([]);
-		await expect(page.locator('script[data-cookiebot-id]')).toHaveCount(0);
+		await expect(page.locator('script#Cookiebot')).toHaveCount(0);
 		await expect(cookieSettings(page)).toHaveCount(0);
 	});
 
@@ -149,10 +199,11 @@ test.describe('consent and analytics', () => {
 						cspErrors.push(message.text());
 					}
 				});
-				const requested = await stubTracking(page);
+				const requested = await stubTracking(page, TRACKING_LATENCY_MS);
+				await page.route(CLIENT_ENTRY, markClientEntry);
 				await page.goto('/');
+				expectCookiebotFirst(await scriptOrder(page));
 				await waitForTerminal(page);
-				await expect.poll(() => page.evaluate(() => window.trackingLoads?.length ?? 0)).toBe(2);
 				const loads = await page.evaluate(() => window.trackingLoads ?? []);
 				expect(loads.map((load) => load.name)).toEqual(['cookiebot', 'gtm']);
 				expect(loads[0]?.cbid).toBe(COOKIEBOT_ID);
@@ -173,6 +224,24 @@ test.describe('consent and analytics', () => {
 				expect(renewCalls).toBe(1);
 			},
 		);
+	});
+
+	test.describe('on the gate', () => {
+		test.use({ introSeen: false });
+
+		test('Cookiebot runs before the client entry', async ({ page, request }) => {
+			await withTracking(
+				request,
+				{ gtm_container_id: GTM_ID, cookiebot_id: COOKIEBOT_ID },
+				async () => {
+					await stubTracking(page, TRACKING_LATENCY_MS);
+					await page.route(CLIENT_ENTRY, markClientEntry);
+					await page.goto('/skills');
+					expectCookiebotFirst(await scriptOrder(page));
+					await expect(page.locator('html')).toHaveAttribute('data-gate', '');
+				},
+			);
+		});
 	});
 
 	test('cookie settings opens the legal page when Cookiebot is blocked', async ({

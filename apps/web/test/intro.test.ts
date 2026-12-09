@@ -7,9 +7,11 @@ import {
 	createIntroHost,
 	type FrameHost,
 	type FrameScheduler,
+	type IdleHost,
 	type IntroModule,
 	type IntroOutcome,
 	type IntroStartOptions,
+	idleAfterLoad,
 } from '../app/lib/intro-host.ts';
 import { callingCodeLength, countDigits, formatPhoneForDisplay } from '../app/lib/phone.ts';
 import { dataKey } from '../app/lib/route-data.ts';
@@ -286,7 +288,7 @@ describe('createIntroHost', () => {
 		expect(loader).toHaveBeenCalledTimes(2);
 	});
 
-	it('preloads the engine modules at low priority at idle time, then loads the engine', () => {
+	it('loads the faces, then preloads the engine modules at low priority at idle time, then loads the engine', () => {
 		const calls: string[] = [];
 		const idle: (() => void)[] = [];
 		const host = createIntroHost({
@@ -294,17 +296,24 @@ describe('createIntroHost', () => {
 				calls.push('load');
 				return fakeEngine().module;
 			},
+			faces: ['BIZ UDGothic', 'Kosugi Maru'],
 			scheduleIdle: (callback) => idle.push(callback),
-			preloadModules: (paths) => calls.push(`preload ${paths.join(' ')}`),
+			preloadModules: (paths) => calls.push(`modules ${paths.join(' ')}`),
+			loadFaces: (families) => calls.push(`faces ${families.join(', ')}`),
 		});
 		host.prefetch(['/assets/intro.js', '/assets/three.js']);
 		expect(calls).toEqual([]);
 		idle[0]?.();
-		expect(calls).toEqual(['preload /assets/intro.js /assets/three.js', 'load']);
+		expect(calls).toEqual([
+			'faces BIZ UDGothic, Kosugi Maru',
+			'modules /assets/intro.js /assets/three.js',
+			'load',
+		]);
 	});
 
-	it('preloads nothing without module paths, or once the intro has started loading the engine', () => {
+	it('loads and preloads nothing without faces and module paths, or once the intro has started loading the engine', () => {
 		const preloadModules = vi.fn();
+		const loadFaces = vi.fn();
 		const idle: (() => void)[] = [];
 		const loader = vi.fn(async () => fakeEngine().module);
 		const host = createIntroHost({
@@ -312,23 +321,72 @@ describe('createIntroHost', () => {
 			scheduleIdle: (callback) => idle.push(callback),
 			scheduleAfterFrame: manualFrames().schedule,
 			preloadModules,
+			loadFaces,
 		});
 		host.prefetch();
 		idle[0]?.();
 		expect(preloadModules).not.toHaveBeenCalled();
+		expect(loadFaces).not.toHaveBeenCalled();
 		expect(loader).toHaveBeenCalledTimes(1);
 
 		const startedFirst = createIntroHost({
 			loader,
+			faces: ['BIZ UDGothic'],
 			scheduleIdle: (callback) => idle.push(callback),
 			scheduleAfterFrame: manualFrames().schedule,
 			preloadModules,
+			loadFaces,
 		});
 		startedFirst.prefetch(['/assets/intro.js']);
 		startedFirst.start(startOptions(vi.fn()));
+		expect(loadFaces).toHaveBeenCalledExactlyOnceWith(['BIZ UDGothic']);
 		idle[1]?.();
 		expect(preloadModules).not.toHaveBeenCalled();
+		expect(loadFaces).toHaveBeenCalledTimes(1);
 		expect(loader).toHaveBeenCalledTimes(2);
+	});
+
+	it('loads the faces when the intro starts, before the engine has loaded', async () => {
+		const calls: string[] = [];
+		const engine = fakeEngine();
+		const host = createIntroHost({
+			loader: async () => {
+				calls.push('load');
+				return engine.module;
+			},
+			faces: ['BIZ UDGothic', 'Kosugi Maru'],
+			scheduleAfterFrame: immediateFrame,
+			loadFaces: (families) => calls.push(`faces ${families.join(', ')}`),
+		});
+		host.start(startOptions(vi.fn()));
+		expect(calls).toEqual(['faces BIZ UDGothic, Kosugi Maru', 'load']);
+		await settle();
+		expect(engine.started).toHaveLength(1);
+	});
+
+	it('loads no face without an engine or intro content', async () => {
+		const idle = vi.fn();
+		const loadFaces = vi.fn();
+		const faces = ['BIZ UDGothic'];
+		const withoutEngine = createIntroHost({
+			loader: null,
+			faces,
+			scheduleIdle: idle,
+			loadFaces,
+		});
+		withoutEngine.prefetch();
+		withoutEngine.start(startOptions(vi.fn()));
+		const withEngine = createIntroHost({
+			loader: async () => fakeEngine().module,
+			faces,
+			scheduleIdle: idle,
+			scheduleAfterFrame: immediateFrame,
+			loadFaces,
+		});
+		withEngine.start({ ...startOptions(vi.fn()), content: null });
+		await settle();
+		expect(idle).not.toHaveBeenCalled();
+		expect(loadFaces).not.toHaveBeenCalled();
 	});
 
 	it('starts a loaded engine only after the next frame is presented', async () => {
@@ -472,6 +530,105 @@ describe('createIntroHost', () => {
 		session.destroy();
 		expect(engine.controllers[0]?.destroy).toHaveBeenCalledTimes(1);
 		expect(onEnd).not.toHaveBeenCalled();
+	});
+});
+
+/** Window of `idleAfterLoad` driven by the test: its `load` event, idle callbacks and timeouts. */
+function idleHost(options: { readonly loaded: boolean; readonly idleCallbacks: boolean }): {
+	readonly host: IdleHost;
+	readonly calls: string[];
+	load(): void;
+	runIdle(): void;
+	runTimeouts(): void;
+} {
+	const document: { readyState: DocumentReadyState } = {
+		readyState: options.loaded ? 'complete' : 'loading',
+	};
+	const calls: string[] = [];
+	const loadListeners: (() => void)[] = [];
+	const idle: (() => void)[] = [];
+	const timeouts: (() => void)[] = [];
+	const host: IdleHost = {
+		document,
+		addEventListener: (_type, listener, listenerOptions) => {
+			calls.push(`load listener, once: ${String(listenerOptions.once)}`);
+			loadListeners.push(listener);
+		},
+		...(options.idleCallbacks
+			? {
+					requestIdleCallback: (
+						callback: IdleRequestCallback,
+						idleOptions?: IdleRequestOptions,
+					) => {
+						calls.push(`idle callback, timeout: ${String(idleOptions?.timeout)}`);
+						idle.push(() => callback({ didTimeout: false, timeRemaining: () => 50 }));
+						return idle.length;
+					},
+				}
+			: {}),
+		setTimeout: (callback, delay) => {
+			calls.push(`timeout ${delay}`);
+			timeouts.push(callback);
+			return timeouts.length;
+		},
+	};
+	return {
+		host,
+		calls,
+		load: () => {
+			document.readyState = 'complete';
+			for (const listener of loadListeners.splice(0)) {
+				listener();
+			}
+		},
+		runIdle: () => {
+			for (const callback of idle.splice(0)) {
+				callback();
+			}
+		},
+		runTimeouts: () => {
+			for (const callback of timeouts.splice(0)) {
+				callback();
+			}
+		},
+	};
+}
+
+describe('idleAfterLoad', () => {
+	it('waits for the load event, then for an idle period of at most 2 seconds', () => {
+		const window = idleHost({ loaded: false, idleCallbacks: true });
+		const callback = vi.fn();
+		idleAfterLoad(window.host)(callback);
+		window.runIdle();
+		window.runTimeouts();
+		expect(window.calls).toEqual(['load listener, once: true']);
+		expect(callback).not.toHaveBeenCalled();
+		window.load();
+		expect(window.calls).toEqual(['load listener, once: true', 'idle callback, timeout: 2000']);
+		expect(callback).not.toHaveBeenCalled();
+		window.runIdle();
+		expect(callback).toHaveBeenCalledOnce();
+	});
+
+	it('waits for an idle period at once when the document has loaded', () => {
+		const window = idleHost({ loaded: true, idleCallbacks: true });
+		const callback = vi.fn();
+		idleAfterLoad(window.host)(callback);
+		expect(window.calls).toEqual(['idle callback, timeout: 2000']);
+		window.runIdle();
+		expect(callback).toHaveBeenCalledOnce();
+	});
+
+	it('uses a zero-delay timeout after the load event without idle callbacks', () => {
+		const window = idleHost({ loaded: false, idleCallbacks: false });
+		const callback = vi.fn();
+		idleAfterLoad(window.host)(callback);
+		window.runTimeouts();
+		expect(callback).not.toHaveBeenCalled();
+		window.load();
+		expect(window.calls).toEqual(['load listener, once: true', 'timeout 0']);
+		window.runTimeouts();
+		expect(callback).toHaveBeenCalledOnce();
 	});
 });
 

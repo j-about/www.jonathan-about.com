@@ -12,10 +12,10 @@
  *   load from Directus.
  * - `GET /api/preview/<token>/<path>`: entry point of Directus Live Preview.
  *   With the right `PREVIEW_TOKEN` (compared in constant time), the response
- *   sets the preview cookie and redirects to `/<path>`; with any other token
- *   it is a plain 404, the same as for a path that does not exist. In preview
- *   mode pages are read straight from Directus, bypassing the cache, and are
- *   not indexed.
+ *   sets the preview cookie, redirects to `/<path>` and logs `/<path>` as
+ *   `loggablePath` writes it; with any other token it is a plain 404, the
+ *   same as for a path that does not exist. In preview mode pages are read
+ *   straight from Directus, bypassing the cache, and are not indexed.
  * - `GET /media/<file id>/<version>`: share images, proxied from Directus
  *   through the `share` preset (see `app/server/media.server.ts`): the image
  *   of a referenced file at its current version (`Cache-Control: public,
@@ -30,6 +30,7 @@ import { RETRY_AFTER_SECONDS } from '../lib/errors.ts';
 import { NOINDEX_CONTENT } from '../lib/seo.ts';
 import { ContentUnavailableError } from './errors.server.ts';
 import { methodNotAllowedResponse, notFoundResponse, textResponse } from './http.server.ts';
+import { loggablePath } from './log.server.ts';
 import { fetchMedia, referencedFiles, resolveMedia } from './media.server.ts';
 import type { RequestScope } from './scope.server.ts';
 import { buildRobots, buildSitemap, sitemapPaths } from './seo.server.ts';
@@ -121,7 +122,7 @@ export const preview: ResourceHandler = (request, scope, params) => {
 	const location = previewRedirectPath(params['*'] ?? '', new URL(request.url).search);
 	const cookie = createPreviewCookieValue(environment.previewToken, services.now());
 	services.logger.child({ module: 'preview' }).info('Preview mode started', {
-		path: new URL(location, environment.siteUrl).pathname,
+		path: loggablePath(new URL(location, environment.siteUrl).pathname),
 	});
 	return new Response(null, {
 		status: 302,

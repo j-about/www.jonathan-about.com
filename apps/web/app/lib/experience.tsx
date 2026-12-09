@@ -24,6 +24,7 @@ import {
 import { Gate } from '../components/Gate.tsx';
 import type { InterfaceLabels } from './content.ts';
 import { GATE_ATTRIBUTE, markIntroSeen, REVEAL_ATTRIBUTE, takeQueuedGateAction } from './gate.ts';
+import { INTRO_FACE_FAMILIES } from './intro-faces.ts';
 import { createIntroHost, type IntroHost, type IntroSession } from './intro-host.ts';
 import { INTRO_LOADER } from './intro-loader.ts';
 import { prefersReducedMotion, soundController } from './sound.ts';
@@ -72,7 +73,7 @@ let introHost: IntroHost | null = null;
 
 /** The document's intro host, created on first use; browser only. */
 function sharedIntroHost(): IntroHost {
-	introHost ??= createIntroHost({ loader: INTRO_LOADER });
+	introHost ??= createIntroHost({ loader: INTRO_LOADER, faces: INTRO_FACE_FAMILIES });
 	return introHost;
 }
 

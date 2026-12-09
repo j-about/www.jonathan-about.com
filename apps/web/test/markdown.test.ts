@@ -88,6 +88,21 @@ describe('parseSafeMarkdown', () => {
 		]);
 	});
 
+	it('drops site paths that would leave the site once their dot segments are resolved', () => {
+		expect(blocks('[a](/.//evil.example) [b](/..//evil.example) [c](/%2e//evil.example)')).toEqual([
+			{
+				type: 'paragraph',
+				children: [
+					{ type: 'text', value: 'a' },
+					{ type: 'text', value: ' ' },
+					{ type: 'text', value: 'b' },
+					{ type: 'text', value: ' ' },
+					{ type: 'text', value: 'c' },
+				],
+			},
+		]);
+	});
+
 	it('resolves reference links through their definitions', () => {
 		expect(blocks('[docs][d]\n\n[d]: https://example.com/docs')).toEqual([
 			{

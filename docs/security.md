@@ -39,32 +39,38 @@ Every response carries a policy, set per response:
 
 ### Document policy
 
-| Directive         | Sources                                                                        |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `default-src`     | `'self'`                                                                       |
-| `script-src`      | `'nonce-<nonce>'` `'strict-dynamic'` `https:` `'unsafe-inline'`                |
-| `style-src`       | `'self'` `'unsafe-inline'`, Tag Manager preview origins                        |
-| `img-src`         | `'self'`, Cookiebot, Google tag and Tag Manager preview origins, extra origins |
-| `font-src`        | `'self'`, Tag Manager preview origins                                          |
-| `connect-src`     | `'self'`, Cookiebot and Google tag origins, extra origins                      |
-| `frame-src`       | `'self'`, Cookiebot and Tag Manager origins, extra origins                     |
-| `frame-ancestors` | `DIRECTUS_PUBLIC_URL` only                                                     |
-| `form-action`     | `'self'`                                                                       |
-| `base-uri`        | `'none'`                                                                       |
-| `object-src`      | `'none'`                                                                       |
-| (flag)            | `upgrade-insecure-requests` when `SITE_URL` is HTTPS                           |
+| Directive         | Sources                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `default-src`     | `'self'`                                                                                                |
+| `script-src`      | `'nonce-<nonce>'` `'strict-dynamic'` `https:` `'unsafe-inline'`                                         |
+| `style-src`       | `'self'` `'unsafe-inline'`, Tag Manager preview origins                                                 |
+| `img-src`         | `'self'`, Cookiebot, Google tag and Tag Manager preview origins, extra origins; `data:` in preview mode |
+| `font-src`        | `'self'`, Tag Manager preview origins                                                                   |
+| `connect-src`     | `'self'`, Cookiebot and Google tag origins, extra origins                                               |
+| `frame-src`       | `'self'`, Cookiebot and Tag Manager origins, extra origins                                              |
+| `frame-ancestors` | `DIRECTUS_PUBLIC_URL` only                                                                              |
+| `form-action`     | `'self'`                                                                                                |
+| `base-uri`        | `'none'`                                                                                                |
+| `object-src`      | `'none'`                                                                                                |
+| (flag)            | `upgrade-insecure-requests` when `SITE_URL` is HTTPS                                                    |
 
 **Scripts.** Only scripts that carry the response's nonce run. `'strict-dynamic'` extends that trust
-to the scripts a trusted script loads: the chunks imported by the nonced bootstrap module, and
-Cookiebot, Google Tag Manager and the tags Tag Manager loads once a nonced script inserts them.
-Browsers that support `'strict-dynamic'` ignore `https:` and `'unsafe-inline'`, which only keep
-older browsers working. In development (`NODE_ENV=development`) the policy adds `'unsafe-eval'`,
-which React uses for its development warnings; Vite's hot update WebSocket shares the server's port,
-so `connect-src 'self'` covers it.
+to the scripts a trusted script loads: the chunks imported by the nonced bootstrap module, the
+scripts Cookiebot's nonced `uc.js` loads, and Google Tag Manager and the tags it loads once the
+nonced Tag Manager snippet inserts it. Browsers that support `'strict-dynamic'` ignore `https:` and
+`'unsafe-inline'`, which only keep older browsers working. In development (`NODE_ENV=development`)
+the policy adds `'unsafe-eval'`, which React uses for its development warnings; Vite's hot update
+WebSocket shares the server's port, so `connect-src 'self'` covers it.
 
 **Styles.** `'unsafe-inline'` is needed by the inline `style` attributes React renders (the columns,
 rows, row height and tab size of an ASCII logo), by Cookiebot's banner and by the Directus Visual
 Editor overlay. Styles cannot run code.
+
+**Images.** `img-src` has no `data:` source, except in preview mode (the request carries a valid
+preview cookie): the Directus Visual Editor's overlay draws the icons of its edit buttons as `data:`
+SVG images. Visitors outside preview mode never get it. `font-src` allows `data:` for Tag Manager's
+preview mode, which Google lists; the site's own fonts and images are files of its origin (Vite's
+`assetsInlineLimit` is 0).
 
 **Frames.** `frame-ancestors` names the Directus Studio alone, so that Live Preview and the Visual
 Editor can frame the website and no other site can.
@@ -91,14 +97,16 @@ so that setting the IDs needs no release.
 Sources:
 
 - Cookiebot, developer documentation, "Cookiebot and Content Security Policy": the `.com` and
-  `.eu` consent and CDN hosts, the `imgsct` tracking pixel host. The Cookiebot scripts themselves
-  are loaded by a nonced script and need no `script-src` entry.
+  `.eu` consent and CDN hosts, the `imgsct` tracking pixel host. `uc.js` carries the response's
+  nonce and the scripts it loads are trusted through `'strict-dynamic'`, so they need no
+  `script-src` entry.
 - Google Tag Platform, "Use Tag Manager with a Content Security Policy" (security guides): the
   nonce-aware Tag Manager snippet, the Google Analytics 4 `img-src` and `connect-src` hosts, the
   Google Ads and Google signals hosts (`*.g.doubleclick.net`, `pagead2.googlesyndication.com`),
   and the preview mode hosts. Google lists `https://*.google.<TLD>` for every country domain; the
   policy names `google.com` and `google.fr`, the domains of the site's visitors. A visitor reaching
-  Google through another country domain loses the signals beacon, never page content.
+  Google through another country domain loses the signals beacon, never page content. This is a
+  departure from the deployment contract, listed with its evidence at the top of `DEPLOYMENT.md`.
 
 ### Extra origins
 
@@ -124,11 +132,21 @@ carries the response's nonce (`e2e/http.spec.ts`).
   `useNonce()` or render it with `<InlineScript code={…} />` (`app/lib/nonce.tsx`). The code of an
   inline script is a constant of the application; content from Directus or from the request never
   goes into one. Values a script needs are passed in `data-` attributes of the script element and
-  read from `document.currentScript`, so React escapes them as attribute values. Two such scripts
-  start `<head>`: the gate decision (`app/lib/gate.ts`, first visits only) and the consent and
-  analytics loader with the Cookiebot and Tag Manager IDs (`app/lib/tracking.ts`, only when both IDs
-  are set), which also puts its nonce on the two scripts it inserts so that Tag Manager can pass it
-  on to custom HTML tags.
+  read from `document.currentScript`, so React escapes them as attribute values. `<head>` holds up
+  to three: the Consent Mode defaults and the Tag Manager snippet with the container ID
+  (`app/lib/tracking.ts`, only when both tracking IDs are set), which puts its nonce on `gtm.js` so
+  that Tag Manager can pass it on to custom HTML tags, and the gate decision (`app/lib/gate.ts`,
+  first visits only).
+- **Cookiebot.** `<script id="Cookiebot" src="https://consent.cookiebot.com/uc.js" data-cbid="…">`
+  with the nonce, between the Consent Mode defaults and the Tag Manager snippet, only when both
+  tracking IDs are set (`app/components/TrackingScripts.tsx`).
+- **Order.** React writes the charset and viewport `<meta>` first, then the module preloads, then
+  the other `<meta>`, `<title>` and `<link>` elements of `<head>`, then its remaining children in
+  place: the JSON-LD, the Consent Mode defaults, Cookiebot, the Tag Manager snippet, the gate
+  decision and the stylesheet. Cookiebot has neither `async` nor `defer`, so the parser waits for
+  it: the consent defaults and Cookiebot run before every other script of the document, the
+  bootstrap module at the end of `<body>` included (`e2e/consent.spec.ts` checks it with a slow
+  Cookiebot).
 - **Data blocks.** JSON-LD and the route data are `<script>` elements whose type is not JavaScript
   (below): browsers never run them, so they carry no nonce.
 
@@ -192,8 +210,9 @@ The cookie:
   `SITE_URL` is HTTPS.
 
 A request with a valid cookie reads content straight from Directus, bypassing the cache, and is
-answered with `Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow` and
-`<meta name="robots" content="noindex, nofollow">`. In preview mode only, elements carry the
+answered with `Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow`,
+`<meta name="robots" content="noindex, nofollow">` and a document policy whose `img-src` adds
+`data:` for the Visual Editor's icons. In preview mode only, elements carry the
 `data-directus` attributes of the Visual Editor (see
 [`decisions/0002-visual-editing.md`](./decisions/0002-visual-editing.md)).
 
@@ -204,9 +223,11 @@ Content is untrusted, even though only Jonathan edits it:
 - **Links** (`contact_links.url`, `projects.website_url`, `projects.github_url`, links in Markdown)
   are rendered only when their URL uses a scheme allowed for the field (`https:`, `tel:` in E.164,
   `mailto:`; site paths and fragments in Markdown) and contains no whitespace, control character,
-  backslash, quote or angle bracket, and no credentials. `projects.github_url` must be on
-  `github.com`. Anything else (`javascript:`, `data:`, protocol-relative URLs) is dropped; the item
-  is logged by ID.
+  backslash, quote or angle bracket, and no credentials. A site path has no `.` or `..` segment,
+  plain or percent-encoded, which the browser would resolve away (`/.//host` is the
+  protocol-relative `//host`). `projects.github_url` must be on `github.com`. Anything else
+  (`javascript:`, `data:`, protocol-relative URLs, site paths with dot segments) is dropped; the
+  item is logged by ID.
 - **Markdown** is parsed on the server into a fixed subset (paragraphs, headings, lists, links,
   emphasis, inline code, line breaks) and rendered as React elements. Raw HTML is shown as text,
   images become their alternative text, and no HTML string from content reaches the page.
@@ -226,4 +247,10 @@ and length; Directus headers are not forwarded.
 
 The server writes JSON lines (`level`, `time`, `msg`, `component: "web"`). Requests are logged with
 method, path without query string, status and duration. Logs never contain tokens, cookies, IP
-addresses, user agents, query strings or content values.
+addresses, user agents, query strings or content values. A path of the preview entry point is logged
+as `/api/preview/[token]/<path>` (`loggablePath`, `app/server/log.server.ts`): it is matched as the
+site router matches it (`app/server/preview-route.server.ts`: dot segments resolved, any letter
+case, percent-encoded segments decoded) and with repeated slashes merged, so no form of the path the
+router accepts writes the token. The line `Preview mode started` logs the target path of the entry
+point through `loggablePath` too, so a target that is itself a preview path is logged with
+`[token]`.

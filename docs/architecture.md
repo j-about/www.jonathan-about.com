@@ -316,10 +316,10 @@ is the server-rendered document underneath:
 
 - The server renders the gate only for browsers without the `ja_intro=seen` session cookie, never
   for crawlers (`isbot`) or in preview mode (`app/server/gate.server.ts`).
-- A nonced inline script at the top of `<head>` (`GATE_SCRIPT`, `app/lib/gate.ts`) checks the
-  cookie again before first paint and sets `data-gate` on `<html>`; only then does the stylesheet
-  show the gate and hide the terminal (`visibility: hidden`), so content never flashes before the
-  gate. Without JavaScript the attribute is never set and the page shows as it is. Until
+- A nonced inline script in `<head>`, before the stylesheet (`GATE_SCRIPT`, `app/lib/gate.ts`),
+  checks the cookie again before first paint and sets `data-gate` on `<html>`; only then does the
+  stylesheet show the gate and hide the terminal (`visibility: hidden`), so content never flashes
+  before the gate. Without JavaScript the attribute is never set and the page shows as it is. Until
   hydration, the script records clicks on the gate's buttons and Enter or Escape, and the gate
   replays the last of them.
 - Connecting or skipping sets the session cookie (no expiry, `SameSite=Lax`, `Secure` over HTTPS),
@@ -333,10 +333,11 @@ itself, as browsers start audio only within a user gesture; everything else foll
   (`INTRO_LOADER`, `app/lib/intro-loader.ts`): a dynamic `import()`, which the client build emits as
   two chunks of their own, `intro-<hash>.js` (the engine) and `three-<hash>.js` (three.js)
   (`codeSplitting` in `vite.config.ts`), outside the scripts every page loads; the server build
-  leaves the import out. The gate loads them as soon as it is interactive, when the browser is idle
-  (`requestIdleCallback`, at most 2 s later) and at low network priority, or when the intro starts
-  if they have not arrived; a failed load is tried again on the next start. A page shown without the
-  gate loads them only on `replay`.
+  leaves the import out. The gate loads them once it is interactive and the page has loaded (its
+  `load` event), when the browser is idle (`requestIdleCallback`, at most 2 s later; a zero-delay
+  timeout where the browser has no idle callbacks; `idleAfterLoad`) and at low network priority, or
+  when the intro starts if they have not arrived; a failed load is tried again on the next start. A
+  page shown without the gate loads them only on `replay`.
 - **Low priority.** A document that shows the gate names the two chunks in its document state
   (`introModules`: the engine's entry in the client manifest and its static imports,
   `documentScripts` in `app/server/client-manifest.server.ts`); other documents name none. At idle,
@@ -346,6 +347,15 @@ itself, as browsers start audio only within a user gesture; everything else foll
   the document already references it, so it adds none and each chunk is fetched once, at low
   priority, without competing with the page's own resources. When the intro starts before the idle
   callback, and on `replay` without the gate, the helper's links fetch them at the default priority.
+- **Fonts.** The same idle callback first starts loading the rain and trace faces through the
+  document's font set (`fontFaceLoader`: `FontFace.load()` on each face of `document.fonts` whose
+  family is one of the host's `faces`, `INTRO_FACE_FAMILIES` in `app/lib/intro-faces.ts`); a start
+  that comes first, by an early connect or by `replay`, starts them itself. These are the faces of
+  the page's `@font-face` rules: they load while the engine's chunks do, and the engine's own
+  `document.fonts.load` then resolves with them without fetching anything. The HTML of the document
+  preloads the terminal face only, and the idle callback waits for the `load` event: until the page
+  has loaded, WebKit holds the first paint of a page as sparse as the gate while a font it fetches
+  is pending.
 - **Deferred start.** Creating the engine is one long task (the WebGL context and renderer, the
   first run of the engine's and three.js's code, the layout and the plan: 82 to 298 ms with the CPU
   slowed down four times, [`intro.md`](./intro.md#known-limits)). It never runs in the task of the
@@ -413,13 +423,22 @@ server renders the default state and the client corrects it after hydration.
 ### Consent and analytics
 
 When `site_settings` holds both a Google Tag Manager container ID and a Cookiebot ID, `<head>`
-starts with one nonced inline script (`TRACKING_SCRIPT`, `app/lib/tracking.ts`) that reads the IDs
-from its `data-` attributes and, in this order, sets the Google Consent Mode v2 defaults
-(`ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` denied, waiting 500 ms
-for an update), inserts Cookiebot's `uc.js` and then Tag Manager's `gtm.js`. Both inserted scripts
-are ordered (`async = false`), so Cookiebot runs first and updates the consent state when the
-visitor decides; Tag Manager only fires the tags configured in it, and those that need consent
-wait for it. While either ID is empty, neither script is rendered and the status bar has no cookie
+holds three scripts with the response's nonce (`app/components/TrackingScripts.tsx`, constants in
+`app/lib/tracking.ts`), in this order:
+
+1. an inline script that sets the Google Consent Mode v2 defaults (`ad_storage`,
+   `analytics_storage`, `ad_user_data` and `ad_personalization` denied, waiting 500 ms for an
+   update);
+2. Cookiebot's `uc.js`, as Cookiebot's installation instructions give it:
+   `<script id="Cookiebot" src="https://consent.cookiebot.com/uc.js" data-cbid="<ID>">`, without
+   `async` or `defer`. The parser waits for it, so Cookiebot runs before every script after it, the
+   client entry at the end of `<body>` included, whatever its latency;
+3. Google's Tag Manager snippet, which reads the container ID from its `data-gtm-id` attribute and
+   inserts `gtm.js`.
+
+They are the first scripts of the document that run. Cookiebot updates the consent state when the
+visitor decides; Tag Manager only fires the tags configured in it, and those that need consent wait
+for it. While either ID is empty, none of them is rendered and the status bar has no cookie
 settings button. The button calls `Cookiebot.renew()`, which reopens the banner; if Cookiebot did
 not load, it opens the legal page. The stylesheet restyles Cookiebot's banner as part of the
 terminal (monospace, phosphor green on black, square corners, no shadow) and hides Cookiebot's
@@ -462,12 +481,14 @@ Server-only code lives in `app/server/` and in `*.server.ts` modules; a Vite plu
 (`vite-plugins/server-only.ts`) fails the client build when client code imports one of them
 (type-only imports are erased and allowed). The production build (`vite build`, `vite.config.ts`)
 writes `build/client` (static files, hashed under `assets/`, the Vite manifest in
-`.vite/manifest.json`, and the `.br` and `.gz` variants) and `build/server/index.js`, a bundle of
-`server/app.ts` that inlines the workspace packages, leaves npm dependencies external and starts the
-server when Node runs it. `pnpm --filter @jonathan-about/web dev` (`server/dev.ts`) runs the same
-server with Vite in middleware mode: Vite serves the client modules with React Fast Refresh, its hot
-update WebSocket shares the server's port, and the site router is loaded again through Vite for each
-request, so edits apply without a restart.
+`.vite/manifest.json`, the licences of the bundled npm packages in `licenses.txt`, served at
+`/licenses.txt` (`vite-plugins/licenses.ts`), and the `.br` and `.gz` variants) and
+`build/server/index.js`, a bundle of `server/app.ts` that inlines the workspace packages, leaves
+npm dependencies external and starts the server when Node runs it.
+`pnpm --filter @jonathan-about/web dev` (`server/dev.ts`) runs the same server with Vite in
+middleware mode: Vite serves the client modules with React Fast Refresh, its hot update WebSocket
+shares the server's port, and the site router is loaded again through Vite for each request, so
+edits apply without a restart.
 
 ### Rendering
 
@@ -488,9 +509,11 @@ React Router (declarative mode) routes the pages: one route table (`app/routes.t
    head or in its page, is rendered again as the 500 page, with the same layout and not indexed; if
    that fails too, the answer is a plain-text 500. An error once the response has started is logged
    as `Streaming render failed`, and the browser renders that part of the document itself.
-4. `<head>` is rendered by the document itself: the nonced gate and tracking scripts, the metadata
-   of the page (`app/lib/head.ts`, rendered by `app/components/Meta.tsx`; see "SEO" below), the font
-   preload, the stylesheet and the icon.
+4. `<head>` is rendered by the document itself (`app/root.tsx`). React writes the charset and
+   viewport `<meta>` first, then the module preloads of the client entry, then the metadata of the
+   page (`app/lib/head.ts`, rendered by `app/components/Meta.tsx`; see "SEO" below), the font
+   preload of the terminal face and the icon, then the remaining children in place: the JSON-LD, the
+   nonced tracking scripts, the nonced gate script and the stylesheet.
 5. The end of `<body>` holds the data the document was rendered with, in a JSON data block
    (`<script type="application/json" id="ja-route-data">`), with the state of the document request:
    whether the gate is shown, whether the request is in preview mode, and the origin of the Visual
@@ -643,7 +666,8 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   an audio context, and as the user of the host (`scripts/playwright-audio.sh`), who keeps owning
   the test results.
 - The functional tests cover the pages and HTTP answers, preview and revalidation, the gate (once
-  per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript), the intro
+  per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript, the intro's
+  faces loaded at idle, rendering while they are on their way), the intro
   (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any moment, even before the
   engine has arrived or while its fonts load; the still version with reduced motion; Canvas 2D
   without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at

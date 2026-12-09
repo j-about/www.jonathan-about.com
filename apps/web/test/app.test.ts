@@ -1,9 +1,10 @@
+import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { RequestHandler } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NON_DOCUMENT_POLICY } from '../app/server/csp.server.ts';
 import { clientErrorStatus, createWebApp } from '../server/app.ts';
-import { READER, type RecordedLog, testServices } from './fixtures.ts';
+import { PREVIEW_TOKEN, READER, type RecordedLog, testServices } from './fixtures.ts';
 
 const logs: RecordedLog[] = [];
 
@@ -39,6 +40,21 @@ beforeAll(async () => {
 afterAll(() => {
 	close();
 });
+
+/** Sends `GET path` with the path exactly as given (no dot segment resolved); resolves to the status. */
+function getRawPath(path: string): Promise<number> {
+	const { hostname, port } = new URL(base);
+	return new Promise((resolve, reject) => {
+		const request = httpRequest({ hostname, port, path, method: 'GET' }, (response) => {
+			response.resume();
+			response.once('end', () => {
+				resolve(response.statusCode ?? 0);
+			});
+		});
+		request.once('error', reject);
+		request.end();
+	});
+}
 
 function errorLogs(): RecordedLog[] {
 	return logs.filter((entry) => entry.level === 'error');
@@ -83,6 +99,55 @@ describe('the web application', () => {
 			expect.objectContaining({
 				message: 'Unhandled request error',
 				fields: expect.objectContaining({ path: '/server-error' }),
+			}),
+		);
+	});
+
+	it('never logs the preview token, in any form of the path the preview route accepts', async () => {
+		const encodedToken = [...PREVIEW_TOKEN]
+			.map((character) => `%${character.charCodeAt(0).toString(16)}`)
+			.join('');
+		const paths = [
+			`/api/preview/${PREVIEW_TOKEN}/skills`,
+			`/API/preview/${PREVIEW_TOKEN}/skills`,
+			`/api/Preview/${PREVIEW_TOKEN}/skills`,
+			`/./api/preview/${PREVIEW_TOKEN}/x`,
+			`/%2e/api/preview/${PREVIEW_TOKEN}/x`,
+			`/api/x/../preview/${PREVIEW_TOKEN}/x`,
+			`/api/%70review/${PREVIEW_TOKEN}/skills`,
+			`/api/preview/${encodedToken}/skills`,
+			`/api/preview/${PREVIEW_TOKEN}`,
+			`/api/preview/${PREVIEW_TOKEN}/api/preview/${PREVIEW_TOKEN}/skills`,
+			`/api/preview/${PREVIEW_TOKEN}/API/Preview/${PREVIEW_TOKEN}/x`,
+			`/api/preview/${PREVIEW_TOKEN}/./api/preview/${encodedToken}/x`,
+		];
+		for (const path of paths) {
+			logs.length = 0;
+			expect(await getRawPath(path), path).toBe(302);
+			const written = JSON.stringify(logs);
+			expect(written, path).not.toContain(PREVIEW_TOKEN);
+			expect(written, path).not.toContain(encodedToken);
+			expect(logs, path).toContainEqual(
+				expect.objectContaining({
+					message: 'Request',
+					fields: expect.objectContaining({
+						path: expect.stringMatching(/^\/api\/preview\/\[token\]/),
+					}),
+				}),
+			);
+			expect(logs, path).toContainEqual(
+				expect.objectContaining({ message: 'Preview mode started' }),
+			);
+		}
+	});
+
+	it('logs the target of the preview entry point without its query', async () => {
+		logs.length = 0;
+		expect(await getRawPath(`/api/preview/${PREVIEW_TOKEN}/projects/suretbon?x=1`)).toBe(302);
+		expect(logs).toContainEqual(
+			expect.objectContaining({
+				message: 'Preview mode started',
+				fields: { path: '/projects/suretbon' },
 			}),
 		);
 	});

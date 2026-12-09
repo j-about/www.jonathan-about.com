@@ -1,6 +1,13 @@
 /**
  * Browser tests of the intro against the harness, Chromium only, one test
- * at a time (frame capture and frame timing need the whole machine).
+ * at a time (frame capture and frame timing need the whole machine): the
+ * reference screenshots, the flash analysis, the frame-time and preparation
+ * measurements (the CPU slowed through the Chrome DevTools Protocol), and
+ * the engine checks (sound cues, skip, hidden tab, the WebGL renderer, its
+ * preparation and its context, Canvas 2D without WebGL or after a lost
+ * context). Firefox and WebKit play the intro in the website's browser tests
+ * (`apps/web/e2e/intro.spec.ts`), which run in all six projects of the
+ * website, the Canvas 2D fallback without WebGL included.
  *
  * `CHROMIUM_EXECUTABLE_PATH` points at a Chromium build when the browsers of
  * this Playwright version are not installed. WebGL runs on SwiftShader in

@@ -4,6 +4,7 @@ import { pageCommand, projectCommand, unknownCommand } from '../app/lib/routes.t
 import { editDistance, MAX_SUGGESTIONS, suggestCommands } from '../app/lib/suggestions.ts';
 import { loggablePath } from '../app/server/log.server.ts';
 import { parseRevalidationNotice } from '../app/server/resources.server.ts';
+import { matchResource } from '../app/server/site.server.ts';
 
 const CANDIDATES = [
 	{ name: 'whoami', command: 'whoami', path: '/' },
@@ -94,10 +95,37 @@ describe('parseRevalidationNotice', () => {
 });
 
 describe('loggablePath', () => {
+	const token = 'c'.repeat(64);
+
 	it('never logs the preview token', () => {
-		expect(loggablePath(`/api/preview/${'c'.repeat(64)}/projects`)).toBe(
-			'/api/preview/[token]/projects',
-		);
+		expect(loggablePath(`/api/preview/${token}/projects`)).toBe('/api/preview/[token]/projects');
+		expect(loggablePath(`/api/preview/${token}`)).toBe('/api/preview/[token]');
 		expect(loggablePath('/skills')).toBe('/skills');
+		expect(loggablePath('/api/previews/x')).toBe('/api/previews/x');
+	});
+
+	it('hides the token in every form of the path the preview route accepts', () => {
+		const encoded = [...token].map((character) => `%${character.charCodeAt(0).toString(16)}`);
+		for (const path of [
+			`/API/preview/${token}/projects`,
+			`/api/PREVIEW/${token}/projects`,
+			`/./api/preview/${token}/projects`,
+			`/%2e/api/preview/${token}/projects`,
+			`/api/x/../preview/${token}/projects`,
+			`/api/%70review/${token}/projects`,
+			`/api/preview/${encoded.join('')}/projects`,
+			`//api//preview/${token}/projects`,
+		]) {
+			expect(matchResource(new URL(`http://localhost${path}`).pathname, 'GET') !== null).toBe(
+				!path.startsWith('//'),
+			);
+			expect(loggablePath(path), path).toBe('/api/preview/[token]/projects');
+		}
+	});
+
+	it('hides a token repeated in the target path', () => {
+		expect(loggablePath(`/api/preview/${token}/api/preview/${token}/x`)).toBe(
+			'/api/preview/[token]/api/preview/[token]/x',
+		);
 	});
 });

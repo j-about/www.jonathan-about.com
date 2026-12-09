@@ -151,8 +151,14 @@ number is an international phone number such as `+33 1 83 64 45 80`.
   drawing them in a fallback design, then swapping, would show a different typeface mid-animation.
   The files are small (4.7 kB and 1.6 kB). Canvas and WebGL drawing never wait for a face, so the
   intro engine must load both faces (`document.fonts.load`) before its first frame.
-- Only the terminal file is preloaded, on every page. The rain and trace files are requested by the
-  intro only.
+- Every document preloads the terminal file (`app/root.tsx`). The intro host
+  (`app/lib/intro-host.ts`) loads the rain and trace faces ahead of the intro, with
+  `FontFace.load()` on the faces of the page's `@font-face` rules: once the gate is interactive and
+  the page has loaded, when the browser is idle, so that they have arrived when the visitor
+  connects, or when the intro starts if that comes first, as with `replay` on a content page. The
+  engine's `document.fonts.load` then finds them loaded. The HTML does not preload them, and the
+  idle callback waits for the page's `load` event: until then, WebKit holds the first paint of the
+  gate while a font it fetches is pending.
 - See the [package README](../packages/fonts/README.md) for the server-side URL of the files (Vite
   SSR) and for the Directus Studio extensions, whose Rollup build does not emit assets.
 

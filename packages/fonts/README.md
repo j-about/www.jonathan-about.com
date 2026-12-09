@@ -34,9 +34,11 @@ advanceEm(terminalFont.metrics); // 0.599609375: one terminal column, equal to 1
 normalLineHeightEm(terminalFont.metrics); // 1.123046875
 ```
 
-- **Preload** only the terminal file, on every page:
+- **Preload** the terminal file on every page:
   `<link rel="preload" href="…/terminal-courier-prime-400.woff2" as="font" type="font/woff2" crossorigin>`.
-  The rain and trace files are needed by the intro only.
+  The rain and trace files are needed by the intro only: load their faces before it plays, after the
+  page's `load` event, for example with `FontFace.load()` on the faces of `document.fonts`. The
+  website does so once its gate is interactive and the page has loaded, or when the intro starts.
 - **Canvas and WebGL** do not wait for a face: load it before drawing, for example
   ``await document.fonts.load(`32px ${rainFont.stack}`, charactersOf(rainFont))``.
 - **Bold**: there is no bold face. Reset `font-weight` to 400 where user-agent styles set it

@@ -9,7 +9,7 @@ import { UnavailableOutput } from '../app/components/Outputs.tsx';
 import { TerminalFrame, TerminalPage } from '../app/components/Terminal.tsx';
 import { ExperienceProvider } from '../app/lib/experience.tsx';
 import { GATE_ATTRIBUTE } from '../app/lib/gate.ts';
-import type { IntroModule } from '../app/lib/intro-host.ts';
+import type { IntroModule, LoadableFace } from '../app/lib/intro-host.ts';
 import { STATIC_LABELS } from '../app/lib/static-labels.ts';
 import { LABELS, PAGES } from './fixtures.ts';
 
@@ -34,6 +34,39 @@ vi.mock('../app/lib/intro-loader.ts', () => ({
 
 const SITE_NAME = 'Jane Doe';
 
+/** A face of the page's font set that counts its loads. */
+interface RecordedFace extends LoadableFace {
+	status: FontFaceLoadStatus;
+	loads: number;
+}
+
+function recordedFace(family: string): RecordedFace {
+	const face: RecordedFace = {
+		family,
+		status: 'unloaded',
+		loads: 0,
+		load: () => {
+			face.loads += 1;
+			face.status = 'loaded';
+			return Promise.resolve(face);
+		},
+	};
+	return face;
+}
+
+/**
+ * Gives the document a font set, which happy-dom does not have, holding the
+ * faces of `fonts.css`; resolves with them.
+ */
+function installFontSet(): RecordedFace[] {
+	const faces = ['Courier Prime', 'BIZ UDGothic', 'Kosugi Maru'].map(recordedFace);
+	const fontSet = Object.assign(new EventTarget(), {
+		[Symbol.iterator]: () => faces[Symbol.iterator](),
+	});
+	Object.defineProperty(document, 'fonts', { configurable: true, value: fontSet });
+	return faces;
+}
+
 beforeEach(() => {
 	document.title = 'skills | Jane Doe';
 	// What the inline script of <head> does on a first visit.
@@ -43,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+	Reflect.deleteProperty(document, 'fonts');
 });
 
 function renderSite(intro: IntroContent | null): void {
@@ -175,6 +209,20 @@ describe('ExperienceProvider with intro content', () => {
 		}
 		expect(fireEvent.keyDown(skip, { key: 'Enter' }), 'a new press of Enter').toBe(true);
 		expect(gate()).not.toBeNull();
+		fireEvent.keyDown(skip, { key: 'Escape' });
+		await expectPageRevealed();
+	});
+
+	it('loads the faces of the intro, not the terminal face, once the intro starts', async () => {
+		const fontFaces = installFontSet();
+		renderSite(SEED_CONTENT);
+		fireEvent.keyDown(document.body, { key: 'Enter' });
+		expect(fontFaces.map((face) => [face.family, face.loads])).toEqual([
+			['Courier Prime', 0],
+			['BIZ UDGothic', 1],
+			['Kosugi Maru', 1],
+		]);
+		const skip = within(gate() ?? document.body).getByRole('button', { name: LABELS.skipIntro });
 		fireEvent.keyDown(skip, { key: 'Escape' });
 		await expectPageRevealed();
 	});

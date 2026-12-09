@@ -12,6 +12,7 @@ const OPTIONS: ContentSecurityPolicyOptions = {
 	extraOrigins: [],
 	upgradeInsecureRequests: true,
 	development: false,
+	visualEditing: false,
 };
 
 function directives(policy: string): Map<string, string[]> {
@@ -74,6 +75,13 @@ describe('buildDocumentPolicy', () => {
 		);
 		expect(policy.get('script-src')).toContain("'unsafe-eval'");
 		expect(policy.has('upgrade-insecure-requests')).toBe(false);
+	});
+
+	it('allows data: images in preview mode only, for the Visual Editor', () => {
+		expect(directives(buildDocumentPolicy(OPTIONS)).get('img-src')).not.toContain('data:');
+		const preview = directives(buildDocumentPolicy({ ...OPTIONS, visualEditing: true }));
+		expect(preview.get('img-src')).toContain('data:');
+		expect(preview.get('script-src')).not.toContain('data:');
 	});
 
 	it('forbids everything in responses that are not documents', () => {

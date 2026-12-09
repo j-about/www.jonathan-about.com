@@ -103,6 +103,43 @@ test.describe('security headers', () => {
 	});
 });
 
+test.describe('licences', () => {
+	const BANNER = '/*! Licences of the bundled dependencies: /licenses.txt */';
+
+	test('the licences of the bundled npm packages are served at /licenses.txt', async ({
+		request,
+	}) => {
+		const response = await request.get('/licenses.txt');
+		expect(response.status()).toBe(200);
+		expectSecurityHeaders(response);
+		expect(header(response, 'content-type')).toBe('text/plain; charset=utf-8');
+		expect(header(response, 'cache-control')).toBe('public, max-age=3600');
+		expect(header(response, 'content-security-policy')).toBe(
+			"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+		);
+		const text = await response.text();
+		for (const title of ['react 19.3.1 (MIT)', 'react-dom 19.3.1 (MIT)', 'three 0.187.0 (MIT)']) {
+			expect(text).toContain(`\n${title}\n`);
+		}
+		expect(text).toContain('Copyright (c) Meta Platforms, Inc. and affiliates.');
+		expect(text).toContain('Copyright © 2010-2026 three.js authors');
+	});
+
+	test('the scripts that bundle them point to that file', async ({ request }) => {
+		const html = await (await request.get('/')).text();
+		const entryPath = /<script type="module" src="(\/assets\/entry\.client-[^"]+\.js)"/.exec(
+			html,
+		)?.[1];
+		expect(entryPath).toBeDefined();
+		const entry = await (await request.get(entryPath ?? '')).text();
+		expect(entry).toContain(`${BANNER}\n`);
+		const threePath = /assets\/three-[^"]+\.js/.exec(entry)?.[0];
+		expect(threePath).toBeDefined();
+		const three = await (await request.get(`/${threePath ?? ''}`)).text();
+		expect(three.startsWith(`${BANNER}\n`)).toBe(true);
+	});
+});
+
 test.describe('search engines', () => {
 	test('pages carry their title, description, canonical URL and social cards', async ({ page }) => {
 		await page.goto('/skills');

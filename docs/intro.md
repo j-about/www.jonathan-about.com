@@ -213,7 +213,7 @@ are ready the frame at a given time is again a function of the plan and that tim
 
 The pixel ratio is also capped so that a frame never exceeds about 4.2 million rendered pixels.
 The rain cell height is a 26th of the viewport height (14 to 46 CSS px) and the column pitch is
-0.74 cell divided by the density, so a 1280 × 720 window gets 62 columns and a 390 × 844 phone 13.
+0.74 cell divided by the density, so a 1280 × 720 window gets 62 columns and a 390 × 844 phone 12.
 Columns follow the CSS width, and the device pixel ratio sets only the resolution: glyphs keep
 their size on high-density screens while the rendering stays within the cap. On portrait screens
 the digit sizes of phase 6 refer to a 4:3 frame, so the last framings still show several digits.
@@ -355,7 +355,7 @@ the renderer and the reported phase, not the pixels.
 
 | File                           | Time (ms) | Comparison with the description                                                   |
 | ------------------------------ | --------- | --------------------------------------------------------------------------------- |
-| `01-p1-mid.png`                | 1 000     | 13 rain columns in all (62 on the desktop window), four already started. Matches. |
+| `01-p1-mid.png`                | 1 000     | 12 rain columns in all (62 on the desktop window), four already started. Matches. |
 | `03-p3-letters-in-end+200.png` | 8 600     | Name on one line across 90 % of the width. Matches.                               |
 | `05-p5-message1-typing.png`    | 18 160    | Partial first message at the cursor position, smaller text. Matches.              |
 | `11-p6-cut3+150.png`           | 35 480    | Grid in blocks of four, a `4` locked at the top. Matches.                         |
@@ -460,8 +460,8 @@ memory (nothing is written) and prints the size of the chunk:
 
 | Chunk `intro.js`                    | Raw     | gzip    | brotli  |
 | ----------------------------------- | ------- | ------- | ------- |
-| As built (three font files inlined) | 720 376 | 183 140 | 150 774 |
-| Without the inlined fonts           | 694 353 | 161 899 | 131 110 |
+| As built (three font files inlined) | 720 512 | 183 176 | 150 983 |
+| Without the inlined fonts           | 694 489 | 161 938 | 131 202 |
 
 Bytes. Library mode inlines the three WOFF2 files as data URLs; the website's build emits them as
 separate files, so the second line is the code the website loads. Most of it is three.js
@@ -498,6 +498,14 @@ capture.
 | `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `preparation.spec.ts` | Long tasks, gaps between animation frames and keydown durations while the glyphs are prepared, with 4× CPU slowdown; in the median start without input, frames under 100 ms apart from the first yield of the preparation.                                                                                                                                                                                                                                                                                                                                                                           |
 | `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; the WebGL context lost when a run ends; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context; a WebGL preparation that yields to the event loop more than twice, in slices under 150 ms with 4× CPU slowdown, and uploads the atlas once; a skip at the first or the fifth yield of the WebGL or the Canvas 2D preparation that stops it without an error; Canvas 2D after a context lost or a failure during the WebGL preparation. |
+
+This project runs in Chromium only: the screenshots and the frame-rate measurements are Chromium's
+by definition, and the measurements slow the CPU through the Chrome DevTools Protocol. Firefox and
+WebKit play the intro in the website's browser tests (`apps/web/e2e/intro.spec.ts`), which run in
+the six projects of the website (Chromium, Firefox and WebKit, desktop and phone): the intro under
+`Skip intro`, the still version with reduced motion, Canvas 2D without WebGL (an init script makes
+every canvas refuse WebGL), nothing drawn and audio suspended while the tab is hidden, the chunks
+loaded at idle, and `replay`.
 
 The browser tests run one at a time and take about six minutes in the Playwright image. The
 screenshot spec rewrites the committed images; review any difference by eye before committing it.

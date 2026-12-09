@@ -6,7 +6,8 @@
  * with `policyOrigins`.
  *
  * - `Content-Security-Policy`: the document policy with the request's nonce
- *   and the extra origins of `site_settings` for HTML documents; the
+ *   and the extra origins of `site_settings` for HTML documents, with the
+ *   images of the Visual Editor in preview mode; the
  *   restrictive non-document policy for everything else, unless the handler
  *   set one.
  * - `Cache-Control`: `private, no-cache` unless the handler set one
@@ -60,6 +61,7 @@ export function applyResponseHeaders(
 				extraOrigins,
 				upgradeInsecureRequests: services.environment.siteUrl.startsWith('https:'),
 				development: services.environment.nodeEnv === 'development',
+				visualEditing: state.preview,
 			}),
 		);
 	} else if (!response.hasHeader('Content-Security-Policy')) {
