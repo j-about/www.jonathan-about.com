@@ -14,6 +14,11 @@
  * the browser has already placed a fresh document. The browser's own
  * restoration is turned off while the document is shown, and on again when
  * it is hidden, so that leaving the site restores as usual.
+ *
+ * React Router keys every history entry it creates, but reads the entry a
+ * document is loaded in as `default` when its state has no key. Before the
+ * router starts, `keyHistoryEntry` gives that entry a key of its own, kept
+ * in its state across reloads, so that each entry has its own position.
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -60,6 +65,21 @@ function hashTarget(hash: string): HTMLElement | null {
 	} catch {
 		return null;
 	}
+}
+
+/** A history entry key, in the form React Router creates. */
+function createKey(): string {
+	return Math.random().toString(36).slice(2, 10);
+}
+
+/** Gives the current history entry a key in its state when it has none. */
+export function keyHistoryEntry(history: History = window.history): void {
+	const state: unknown = history.state;
+	const entry: object = typeof state === 'object' && state !== null ? state : {};
+	if (typeof Reflect.get(entry, 'key') === 'string') {
+		return;
+	}
+	history.replaceState({ ...entry, key: createKey() }, '');
 }
 
 export function useScrollRestoration(): void {
