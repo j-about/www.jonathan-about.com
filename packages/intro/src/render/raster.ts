@@ -7,7 +7,33 @@
  */
 import type { RingGeometry } from '../sequencer/trace.ts';
 
-export type Context2D = CanvasRenderingContext2D;
+/** The part of a Canvas 2D context that drawing and reading back a glyph uses. */
+export interface RasterContext
+	extends Pick<
+		CanvasRenderingContext2D,
+		| 'font'
+		| 'textAlign'
+		| 'textBaseline'
+		| 'fillStyle'
+		| 'globalCompositeOperation'
+		| 'save'
+		| 'restore'
+		| 'setTransform'
+		| 'translate'
+		| 'scale'
+		| 'fillRect'
+		| 'fillText'
+	> {
+	getImageData(
+		sx: number,
+		sy: number,
+		sw: number,
+		sh: number,
+	): { readonly data: Uint8ClampedArray };
+}
+
+/** Creates a context of `width` × `height` pixels to rasterise glyphs in. */
+export type RasterContextFactory = (width: number, height: number) => RasterContext;
 
 export interface GlyphStyle {
 	/** CSS font-family stack. */
@@ -19,7 +45,11 @@ export interface GlyphStyle {
 }
 
 /** Creates a canvas with a 2D context that is read back often. */
-export function createRasterContext(doc: Document, width: number, height: number): Context2D {
+export function createRasterContext(
+	doc: Document,
+	width: number,
+	height: number,
+): CanvasRenderingContext2D {
 	const canvas = doc.createElement('canvas');
 	canvas.width = width;
 	canvas.height = height;
@@ -32,7 +62,7 @@ export function createRasterContext(doc: Document, width: number, height: number
 
 /** Draws `char` centred in the cell whose top-left corner is (`left`, `top`). */
 export function drawGlyph(
-	context: Context2D,
+	context: RasterContext,
 	char: string,
 	style: GlyphStyle,
 	left: number,
@@ -58,7 +88,7 @@ export function drawGlyph(
 
 /** Coverage (0 to 255) of a glyph drawn white on black in a cell of `cellPx`. */
 export function rasterizeGlyph(
-	context: Context2D,
+	context: RasterContext,
 	char: string,
 	style: GlyphStyle,
 	cellPx: number,

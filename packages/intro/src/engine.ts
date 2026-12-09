@@ -64,7 +64,10 @@ export interface IntroEngineHooks {
 export interface IntroEngine extends IntroController {
 	/** Draws the frame of the current clock time at once, outside the animation-frame loop. */
 	drawNow(): void;
-	/** Resolves once the faces are loaded and the glyphs rasterised (at once for the still version). */
+	/**
+	 * Resolves once the faces are loaded and the glyphs rasterised and
+	 * uploaded, or once the intro has ended (at once for the still version).
+	 */
 	readonly ready: Promise<void>;
 }
 
@@ -237,6 +240,7 @@ class StillIntro extends IntroRun {
 /** The animated sequence. */
 class AnimatedIntro extends IntroRun {
 	readonly ready: Promise<void>;
+	readonly #markReady: () => void;
 	readonly #seed: number;
 	#renderer: FrameRenderer | null = null;
 	#plan: IntroPlan | null = null;
@@ -257,6 +261,11 @@ class AnimatedIntro extends IntroRun {
 		seed: number,
 	) {
 		super(options, resolved, hooks);
+		let markReady = (): void => {};
+		this.ready = new Promise<void>((resolve) => {
+			markReady = resolve;
+		});
+		this.#markReady = markReady;
 		this.#seed = seed;
 		const preferred = options.renderer === 'canvas2d' ? 'canvas2d' : 'webgl';
 		this.#renderer = this.#createRenderer(preferred);
@@ -268,7 +277,7 @@ class AnimatedIntro extends IntroRun {
 			typeof ResizeObserver === 'function' ? new ResizeObserver(this.#onResize) : null;
 		this.#resizeObserver?.observe(options.container);
 		this.win.addEventListener('resize', this.#onResize);
-		this.ready = this.#loadFaces();
+		this.#loadFaces().catch(this.#fail);
 		this.begin();
 		if (this.#renderer === null) {
 			queueMicrotask(() => this.finish(true));
@@ -289,29 +298,44 @@ class AnimatedIntro extends IntroRun {
 			return;
 		}
 		this.#facesReady = true;
-		this.#prepare();
+		await this.#prepare();
 	}
 
-	/** Rasterises the glyphs; a WebGL failure falls back to Canvas 2D, a Canvas 2D failure ends the intro. */
-	#prepare(): void {
+	/**
+	 * Rasterises the glyphs of the current renderer in time slices, while
+	 * the frames stay black. Once done, the measured ring takes effect at the
+	 * next frame and `ready` resolves. A preparation cancelled by the end of
+	 * the run or by a change of renderer is dropped; a WebGL failure falls
+	 * back to Canvas 2D, a Canvas 2D failure ends the intro.
+	 */
+	async #prepare(): Promise<void> {
 		const renderer = this.#renderer;
 		if (renderer === null || !this.#facesReady) {
 			return;
 		}
+		let ring: RingGeometry | null;
 		try {
-			const ring = renderer.prepare(this.doc, this.resolved);
-			if (ring !== null) {
-				this.#ring = ring;
-				this.#needsLayout = true;
-			}
+			ring = await renderer.prepare(this.doc, this.resolved);
 		} catch (error) {
+			if (this.finished || this.#renderer !== renderer) {
+				return;
+			}
 			this.win.reportError(error);
 			if (renderer.kind === 'webgl') {
-				this.#fallBackToCanvas2d();
+				await this.#fallBackToCanvas2d();
 				return;
 			}
 			this.finish(true);
+			return;
 		}
+		if (this.finished || this.#renderer !== renderer) {
+			return;
+		}
+		if (ring !== null) {
+			this.#ring = ring;
+			this.#needsLayout = true;
+		}
+		this.#markReady();
 	}
 
 	#textSizes(plan: IntroPlan): TextSizes {
@@ -363,7 +387,8 @@ class AnimatedIntro extends IntroRun {
 		}
 	}
 
-	#fallBackToCanvas2d(): void {
+	/** Replaces the WebGL renderer, cancelling its preparation, and prepares Canvas 2D. */
+	async #fallBackToCanvas2d(): Promise<void> {
 		const previous = this.#renderer;
 		if (previous !== null) {
 			previous.canvas.removeEventListener('webglcontextlost', this.#onContextLost);
@@ -378,13 +403,19 @@ class AnimatedIntro extends IntroRun {
 		}
 		this.#needsLayout = true;
 		this.#applyLayout();
-		this.#prepare();
+		await this.#prepare();
 	}
 
 	readonly #onContextLost = (): void => {
 		if (!this.finished) {
-			this.#fallBackToCanvas2d();
+			this.#fallBackToCanvas2d().catch(this.#fail);
 		}
+	};
+
+	/** Ends the intro after an unexpected error, so that the page is shown. */
+	readonly #fail = (error: unknown): void => {
+		this.win.reportError(error);
+		this.finish(true);
 	};
 
 	readonly #onResize = (): void => {
@@ -509,6 +540,7 @@ class AnimatedIntro extends IntroRun {
 		this.#plan = null;
 		this.#composer = null;
 		this.#fps?.dispose();
+		this.#markReady();
 	}
 }
 

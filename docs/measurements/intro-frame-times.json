@@ -1,22 +1,22 @@
 {
 	"description": "Frame times of the WebGL intro (seed content, seed 1999) at 1280 × 720, device pixel ratio 1, real clock, CPU slowed 4× with Emulation.setCPUThrottlingRate. interval: time between consecutive frames; work: time spent composing and submitting a frame on the main thread. Milliseconds.",
 	"method": "packages/intro/e2e/frame-times.spec.ts",
-	"browser": "Chromium 158.0.8127.88 headless, WebGL on SwiftShader",
+	"browser": "Chromium 159.0.8154.6 headless, WebGL on SwiftShader",
 	"cpuSlowdown": 4,
 	"all": {
 		"interval": {
-			"frames": 2087,
-			"p50": 17.4,
-			"p95": 62.5,
-			"p99": 78,
-			"max": 406.4
+			"frames": 1831,
+			"p50": 17.5,
+			"p95": 85.2,
+			"p99": 127.6,
+			"max": 353.1
 		},
 		"work": {
-			"frames": 2087,
-			"p50": 0.5,
-			"p95": 2.1,
-			"p99": 3.6,
-			"max": 38.2
+			"frames": 1831,
+			"p50": 0.8,
+			"p95": 4.2,
+			"p99": 8.8,
+			"max": 271.5
 		}
 	},
 	"phases": [
@@ -24,144 +24,144 @@
 			"phase": 1,
 			"durationMs": 2000,
 			"interval": {
-				"frames": 46,
-				"p50": 29.2,
-				"p95": 50.4,
-				"p99": 406.4,
-				"max": 406.4
+				"frames": 94,
+				"p50": 17.1,
+				"p95": 50.9,
+				"p99": 94.6,
+				"max": 94.6
 			},
 			"work": {
-				"frames": 46,
-				"p50": 2.1,
-				"p95": 5.3,
-				"p99": 38.2,
-				"max": 38.2
+				"frames": 94,
+				"p50": 1.6,
+				"p95": 4.9,
+				"p99": 25.8,
+				"max": 25.8
 			}
 		},
 		{
 			"phase": 2,
 			"durationMs": 4800,
 			"interval": {
-				"frames": 103,
-				"p50": 45.2,
-				"p95": 56.2,
-				"p99": 58.2,
-				"max": 63.8
+				"frames": 68,
+				"p50": 62.2,
+				"p95": 128.4,
+				"p99": 209.7,
+				"max": 209.7
 			},
 			"work": {
-				"frames": 103,
-				"p50": 1.8,
-				"p95": 3.4,
-				"p99": 4.6,
-				"max": 7.3
+				"frames": 68,
+				"p50": 2.2,
+				"p95": 7.2,
+				"p99": 9.1,
+				"max": 9.1
 			}
 		},
 		{
 			"phase": 3,
 			"durationMs": 3800,
 			"interval": {
-				"frames": 191,
-				"p50": 16.9,
-				"p95": 43.3,
-				"p99": 52.7,
-				"max": 55.8
+				"frames": 92,
+				"p50": 24.3,
+				"p95": 89.5,
+				"p99": 113.8,
+				"max": 113.8
 			},
 			"work": {
-				"frames": 191,
-				"p50": 0.6,
-				"p95": 2.5,
-				"p99": 5.7,
-				"max": 6.7
+				"frames": 92,
+				"p50": 1.3,
+				"p95": 6.9,
+				"p99": 14,
+				"max": 14
 			}
 		},
 		{
 			"phase": 4,
 			"durationMs": 7050,
 			"interval": {
-				"frames": 423,
+				"frames": 421,
 				"p50": 16.7,
-				"p95": 17.6,
-				"p99": 19,
-				"max": 32.4
+				"p95": 19.7,
+				"p99": 27.3,
+				"max": 38.4
 			},
 			"work": {
-				"frames": 423,
-				"p50": 0.1,
-				"p95": 1,
-				"p99": 1.6,
-				"max": 2.8
+				"frames": 421,
+				"p50": 0.6,
+				"p95": 2.3,
+				"p99": 4.5,
+				"max": 15.7
 			}
 		},
 		{
 			"phase": 5,
 			"durationMs": 7280,
 			"interval": {
-				"frames": 436,
+				"frames": 437,
 				"p50": 16.7,
-				"p95": 17.5,
-				"p99": 18.5,
-				"max": 21.2
+				"p95": 20.9,
+				"p99": 27.8,
+				"max": 31.2
 			},
 			"work": {
-				"frames": 436,
-				"p50": 0.2,
-				"p95": 0.9,
-				"p99": 1.1,
-				"max": 1.7
+				"frames": 437,
+				"p50": 0.7,
+				"p95": 2.2,
+				"p99": 5,
+				"max": 9.4
 			}
 		},
 		{
 			"phase": 6,
 			"durationMs": 24400,
 			"interval": {
-				"frames": 468,
-				"p50": 49.4,
-				"p95": 72,
-				"p99": 84.7,
-				"max": 143.4
+				"frames": 405,
+				"p50": 55.4,
+				"p95": 106.5,
+				"p99": 141.9,
+				"max": 177.7
 			},
 			"work": {
-				"frames": 468,
-				"p50": 0.9,
-				"p95": 1.9,
-				"p99": 3,
-				"max": 7.8
+				"frames": 405,
+				"p50": 1,
+				"p95": 5.3,
+				"p99": 9.5,
+				"max": 14.6
 			}
 		},
 		{
 			"phase": 7,
 			"durationMs": 800,
 			"interval": {
-				"frames": 13,
-				"p50": 62.4,
-				"p95": 86.3,
-				"p99": 86.3,
-				"max": 86.3
+				"frames": 10,
+				"p50": 73.9,
+				"p95": 85.1,
+				"p99": 85.1,
+				"max": 85.1
 			},
 			"work": {
-				"frames": 13,
-				"p50": 0.8,
-				"p95": 2.2,
-				"p99": 2.2,
-				"max": 2.2
+				"frames": 10,
+				"p50": 1.5,
+				"p95": 7.1,
+				"p99": 7.1,
+				"max": 7.1
 			}
 		},
 		{
 			"phase": 8,
 			"durationMs": 6700,
 			"interval": {
-				"frames": 238,
-				"p50": 22.8,
-				"p95": 72.8,
-				"p99": 84.9,
-				"max": 91.3
+				"frames": 124,
+				"p50": 46.3,
+				"p95": 121.5,
+				"p99": 179.1,
+				"max": 353.1
 			},
 			"work": {
-				"frames": 238,
-				"p50": 0.9,
-				"p95": 1.8,
-				"p99": 2.9,
-				"max": 23.3
+				"frames": 124,
+				"p50": 1.1,
+				"p95": 6.4,
+				"p99": 8.6,
+				"max": 271.5
 			}
 		},
 		{
@@ -169,35 +169,35 @@
 			"durationMs": 1800,
 			"interval": {
 				"frames": 108,
-				"p50": 16.6,
-				"p95": 17.9,
-				"p99": 19.1,
-				"max": 22.2
+				"p50": 16.7,
+				"p95": 21.7,
+				"p99": 25.7,
+				"max": 29
 			},
 			"work": {
 				"frames": 108,
 				"p50": 0.1,
-				"p95": 0.7,
-				"p99": 0.8,
-				"max": 1
+				"p95": 1.1,
+				"p99": 3.5,
+				"max": 5.3
 			}
 		},
 		{
 			"phase": 10,
 			"durationMs": 1200,
 			"interval": {
-				"frames": 61,
-				"p50": 19,
-				"p95": 24,
-				"p99": 45.9,
-				"max": 45.9
+				"frames": 72,
+				"p50": 17,
+				"p95": 23.6,
+				"p99": 42.8,
+				"max": 42.8
 			},
 			"work": {
-				"frames": 61,
+				"frames": 72,
 				"p50": 0.8,
-				"p95": 1.5,
-				"p99": 5,
-				"max": 5
+				"p95": 5.8,
+				"p99": 25.6,
+				"max": 25.6
 			}
 		}
 	]

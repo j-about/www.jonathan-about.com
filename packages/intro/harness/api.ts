@@ -37,15 +37,27 @@ export interface CaptureResult {
 	readonly means: number[];
 }
 
+/** Page times of the last start. */
+export interface StartTimes {
+	/** Just before the engine was created, once the faces of the page were loaded. */
+	readonly creating: number;
+	/** Just after the engine was created, when its preparation starts. */
+	readonly created: number;
+	/** When `IntroEngine.ready` resolved, or `NaN` until then. */
+	readonly ready: number;
+}
+
 export interface IntroHarness {
 	started: boolean;
 	ready: boolean;
 	completed: boolean;
+	/** Page times of the last start, or `null` before the engine is created. */
+	startTimes: StartTimes | null;
 	/** Renderer in use, which changes from WebGL to Canvas 2D when the WebGL context is lost. */
 	readonly renderer: IntroRenderer | null;
 	readonly phases: PhaseChange[];
 	readonly sound: SoundCall[];
-	/** Starts (or restarts) the intro; resolves once its glyphs are rasterised. */
+	/** Starts (or restarts) the intro; resolves with `IntroEngine.ready`. */
 	start(): Promise<void>;
 	skip(): void;
 	drawNow(): void;

@@ -3,11 +3,14 @@
 ## Intro
 
 Measured in Chromium with the development harness of `packages/intro` and recorded in
-[`intro.md`](./intro.md): the reference screenshots at the moments derived from the seeded
-timeline ([Screenshots](./intro.md#screenshots)), the flash analysis of the whole sequence
+[`intro.md`](./intro.md): the reference screenshots at the moments derived from the seeded timeline
+([Screenshots](./intro.md#screenshots)), the flash analysis of the whole sequence
 ([Flashes](./intro.md#flashes-wcag-231), `measurements/intro-flash.json`), the frame times with the
-CPU slowed four times ([Frame times](./intro.md#frame-times), `measurements/intro-frame-times.json`)
-and the size of the engine ([Bundle](./intro.md#bundle)).
+CPU slowed four times ([Frame times](./intro.md#frame-times),
+`measurements/intro-frame-times.json`), the long tasks, gaps between animation frames and keydown
+durations while the glyphs are prepared
+([Responsiveness during the preparation](./intro.md#responsiveness-during-the-preparation),
+`measurements/intro-preparation.json`) and the size of the engine ([Bundle](./intro.md#bundle)).
 
 ## Directus startup
 
