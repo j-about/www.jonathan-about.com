@@ -52,8 +52,8 @@ try {
   block of text. It empties the container when it ends; the website removes the container in
   `onComplete`. The Skip button and the live region stay outside.
 - The canvas is opaque black until phase 10, where its CSS opacity falls to 0 so that the page
-  underneath appears. The opacity is set through the CSSOM (`style.opacity`), which a CSP without
-  `'unsafe-inline'` allows.
+  underneath appears (the website shows the page under it from the start of phase 10). The opacity
+  is set through the CSSOM (`style.opacity`), which a CSP without `'unsafe-inline'` allows.
 - Sound: the website calls `powerOn()` on connect, `unlock()` on interactions,
   `setSuspended(document.hidden)` and `setReducedMotion()`. The intro calls `startHum()` when it
   starts, `tick()` for each burst of typed characters, and `crackle(ms)` at the start of phase 6,
@@ -65,6 +65,40 @@ try {
   timeline runs meanwhile; see [Preparation](#preparation)).
 - `onPhaseChange` receives 1 to 10 in order. The still version reports 3 (the name), then 5.
 - `destroy()` is for unmounting without completion (navigation, hot reload).
+
+### On the website
+
+`apps/web` follows the snippet with these differences
+([architecture](./architecture.md#gate-and-intro)):
+
+- The engine is imported by `INTRO_LOADER` (`app/lib/intro-loader.ts`) through the intro host
+  (`app/lib/intro-host.ts`), which calls `startIntro` only once the frame after the click or key
+  press has been presented and the engine has loaded, so that its synchronous start (the WebGL
+  context and renderer, the layout, the plan) is not part of the interaction. A skip before that
+  ends the intro without starting the engine.
+- The container is the gate's stage, under the gate's `Skip intro` and sound toggle; when the intro
+  ends, the gate is removed with its stage.
+- `onPhaseChange` does not announce phases. At phase 10 it sets `data-intro-reveal` on `<html>`,
+  which makes the gate transparent and shows the terminal, inert, under the fading canvas; at the
+  end focus moves to the main area and the page title is announced.
+
+The end of the intro on the website, captured in Chromium at 1280 × 800 on `/skills` (WebGL on
+SwiftShader; times from the click on connect, the engine starting about 60 ms after it):
+
+| Time      | What shows                                                                                               |
+| --------- | -------------------------------------------------------------------------------------------------------- |
+| 56 544 ms | Phase 9: black, with `Skip intro` (focused) and the sound toggle over it; the terminal hidden.           |
+| 58 720 ms | Phase 10 reported: `data-intro-reveal` set, the gate transparent, the terminal visible under the canvas. |
+| 59 000 ms | The point of light has bloomed into a flare with its horizontal streak; the canvas is still opaque.      |
+| 59 484 ms | Canvas opacity 0.69: the terminal of `/skills` shows through the fading glow, in its final place.        |
+| 59 746 ms | Canvas opacity 0.15: the terminal almost at full brightness, the gate's controls still on top.           |
+| 59 930 ms | `onComplete`: the gate removed, focus on `main#content`, `Skills \| Jonathan About` announced.           |
+
+No layout shift was recorded from the click to the end, and the terminal does not move between the
+last frames and the page. Without WebGL (`getContext` returning `null` for WebGL) the Canvas 2D
+version plays the cross-fade in place of the dive (at 52 654 ms, a soft green glow over the large
+digits) and ends the same way: canvas opacity 0.76 at 59 437 ms, 0.28 at 59 666 ms, 0 at 59 902 ms,
+the page at 59 906 ms.
 
 ## Architecture
 
@@ -454,13 +488,13 @@ includes. It starts the intro full-viewport over a stand-in page with the seed c
 the sound cues; `window.introHarness` gives the tests control of the start, the clock and frame
 capture.
 
-| Spec                  | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `screenshots.spec.ts` | The four screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `flash.spec.ts`       | Frame capture of the whole sequence at 1024 × 768; at most 3 flashes per second in every area.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `preparation.spec.ts` | Long tasks, gaps between animation frames and keydown durations while the glyphs are prepared, with 4× CPU slowdown; in the median start without input, frames under 100 ms apart from the first yield of the preparation.                                                                                                                                                                                                                                                                                                                                   |
-| `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context; a WebGL preparation that yields to the event loop more than twice, in slices under 150 ms with 4× CPU slowdown, and uploads the atlas once; a skip at the first or the fifth yield of the WebGL or the Canvas 2D preparation that stops it without an error; Canvas 2D after a context lost or a failure during the WebGL preparation. |
+| Spec                  | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screenshots.spec.ts` | The four screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `flash.spec.ts`       | Frame capture of the whole sequence at 1024 × 768; at most 3 flashes per second in every area.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `preparation.spec.ts` | Long tasks, gaps between animation frames and keydown durations while the glyphs are prepared, with 4× CPU slowdown; in the median start without input, frames under 100 ms apart from the first yield of the preparation.                                                                                                                                                                                                                                                                                                                                                                           |
+| `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; the WebGL context lost when a run ends; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context; a WebGL preparation that yields to the event loop more than twice, in slices under 150 ms with 4× CPU slowdown, and uploads the atlas once; a skip at the first or the fifth yield of the WebGL or the Canvas 2D preparation that stops it without an error; Canvas 2D after a context lost or a failure during the WebGL preparation. |
 
 The browser tests run one at a time and take about six minutes in the Playwright image. The
 screenshot spec rewrites the committed images; review any difference by eye before committing it.
@@ -476,7 +510,8 @@ moments differ in edge pixels from the committed ones while showing the same fra
   recorded run, and up to 0.95 s and 0.71 s over seven runs.
 - Creating the WebGL engine (the WebGL context, the first run of the code and the plan) is one task
   of 88 to 155 ms with the 4× slowdown in the recorded run (82 to 298 ms over seven runs, and under
-  50 ms in some starts), in the task that calls `startIntro`.
+  50 ms in some starts), in the task that calls `startIntro`. The website calls it in a task of its
+  own, after the frame that answers the click or key press ([On the website](#on-the-website)).
 - In WebKit the drawing of a Canvas 2D sprite sheet is not finished within the task that builds it.
   In the WebKit 27.2 of the Playwright image, which has no `scheduler.postTask` and so gets the
   slices as messages, without slowdown, each sheet step takes at most 7 ms, but some steps, at

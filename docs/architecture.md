@@ -276,17 +276,54 @@ is the server-rendered document underneath:
 - Connecting or skipping sets the session cookie (no expiry, `SameSite=Lax`, `Secure` over HTTPS),
   so the gate shows once per browser session.
 
-Connecting unlocks the sound engine and plays the power-on thump, then starts the intro through
-the intro host (`app/lib/intro-host.ts`). The host loads the engine of `@jonathan-about/intro`
-through an injected loader (`INTRO_LOADER`, `app/lib/intro-loader.ts`), at idle priority as soon
-as the gate is interactive, or when the intro starts if it has not arrived; a failed load is tried
-again on the next start. The intro renders into an empty element under the `Skip intro` button and
-the sound toggle, which stay visible and focusable from the first frame to the last; Escape skips
-too. When the engine completes or is skipped, when no loader is configured, when there is no intro
-content, or when loading or starting fails, the layer is removed, the hum starts (unless sound is
-off), focus moves to the page and its title is announced. `replay` (status bar and command line)
-plays the intro again over the page, with its sounds; it is disabled when there is no intro to
-play. With reduced motion the engine gets `reducedMotion: true`; `?fps` passes `showFps`.
+Connecting unlocks the sound engine and plays the power-on thump, then starts the intro through the
+intro host (`app/lib/intro-host.ts`). The thump and the unlock run in the click or key press handler
+itself, as browsers start audio only within a user gesture; everything else follows:
+
+- **Loading.** The host loads the engine of `@jonathan-about/intro` through an injected loader
+  (`INTRO_LOADER`, `app/lib/intro-loader.ts`): a dynamic `import()`, which the client build emits as
+  two chunks of their own, `intro-<hash>.js` (the engine) and `three-<hash>.js` (three.js)
+  (`codeSplitting` in `vite.config.ts`), outside the scripts every page loads; the server build
+  leaves the import out. The gate loads them at idle priority as soon as it is interactive
+  (`requestIdleCallback`, at most 2 s later), or when the intro starts if they have not arrived; a
+  failed load is tried again on the next start. A page shown without the gate loads them only on
+  `replay`.
+- **Deferred start.** Creating the engine is one long task (the WebGL context and renderer, the
+  first run of the engine's and three.js's code, the layout and the plan: 82 to 298 ms with the CPU
+  slowed down four times, [`intro.md`](./intro.md#known-limits)). It never runs in the task of the
+  click or key press: the host starts the engine once the engine has arrived and the frame that
+  follows the request has been presented, whichever comes last (`afterNextFrame`:
+  `requestAnimationFrame`, then a task posted with `scheduler.postTask` at `user-visible` priority,
+  or a `MessageChannel` message where `postTask` is missing). The browser first paints the response
+  to the interaction: the connect button gone and focus on `Skip intro`. A skip before the engine
+  has started ends the session at once and the engine never starts; unmounting cancels the pending
+  start. The interaction latencies are in
+  [`measurements.md`](./measurements.md#interaction-to-next-paint-of-connect-and-replay).
+- **While it plays.** The intro renders into an empty element under `Skip intro` and the sound
+  toggle, which stay visible, focusable and above it from the first frame to the last; Escape skips
+  too, at any moment, including while the engine loads its fonts and prepares its glyphs. The stage
+  and what the engine draws are `aria-hidden`, and the terminal underneath is hidden by
+  `html[data-gate]` and `inert`. The phases are not announced.
+- **Last phase.** When the engine reports phase 10 (the bloom), the provider sets
+  `data-intro-reveal` on `<html>`: the gate's black background turns transparent and the terminal
+  becomes visible, still inert, under the intro's layer, whose opacity falls to 0, so the page fades
+  in under the light. Only `visibility` changes, so nothing moves.
+- **End.** When the engine completes or is skipped, when there is no intro content, or when loading
+  or starting fails, the layer is removed with both attributes, the hum starts (unless sound is
+  off), focus moves to the main area and the page title is announced, once. With reduced motion the
+  engine gets `reducedMotion: true` and plays its 3-second still version; `?fps` passes `showFps`.
+- **Replay.** `replay` (status bar and command line) plays the intro again over the current page,
+  with its sounds, after any number of client-side navigations: the document, the sound engine and
+  its audio context stay. Each play creates its own WebGL context and loses it when it ends
+  (`forceContextLoss()` after `dispose()` in the engine), so repeated plays never reach the
+  browser's limit of live contexts. `replay` does nothing while an intro plays (the terminal is
+  inert then) and is disabled when there is no intro to play.
+- **Content-Security-Policy.** The chunks are imported by the client entry, which carries the nonce,
+  so `'strict-dynamic'` lets them run; Vite's preload helper adds a `modulepreload` link for each,
+  with the nonce of `<meta property="csp-nonce">`. The engine's faces are files of the site
+  (`font-src 'self'`), its shaders need no directive, and it sets the layer's opacity through the
+  CSSOM (`style.opacity`), which `style-src` does not restrict
+  ([`security.md`](./security.md#content-security-policy)).
 
 The intro content comes from `intro_settings` and the profile, resolved on the server
 (`app/server/intro.server.ts`): the title is `title_text` or the profile's full name in capitals,
@@ -511,14 +548,14 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 
 - `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
   CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation, commands and
-  completion, screens and their address, page change, intro content, intro host with a fake engine,
-  gate, route data and its JSON data block, the client data store, history entry keys, the site
-  router with its data endpoint, documents (including pages that fail to render) and resource
-  endpoints (malformed parameters, cookies, `HEAD`, bodies abandoned by the client or failing), the
-  document renderer (render errors before and after the response starts, crawlers, the timeout,
-  clients that go away), the error handler of the web application, precompressed static files, the
-  server-only import guard) and the component tests of the page outputs and the terminal (Vitest,
-  happy-dom).
+  completion, screens and their address, page change, intro content, intro host with a fake engine
+  and a fake frame scheduler (idle prefetch, deferred start, skip and unmount before it), gate,
+  route data and its JSON data block, the client data store, history entry keys, the site router
+  with its data endpoint, documents (including pages that fail to render) and resource endpoints
+  (malformed parameters, cookies, `HEAD`, bodies abandoned by the client or failing), the document
+  renderer (render errors before and after the response starts, crawlers, the timeout, clients that
+  go away), the error handler of the web application, precompressed static files, the server-only
+  import guard) and the component tests of the page outputs and the terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -537,16 +574,21 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   an audio context, and as the user of the host (`scripts/playwright-audio.sh`), who keeps owning
   the test results.
 - The functional tests cover the pages and HTTP answers, preview and revalidation, the gate (once
-  per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript), the page
-  change (at most 400 ms, completed by a click or a key, none with reduced motion), screens (every
-  page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 % zoom, with no
-  clipped block and no scrolling inside a screen; `?page`; keys; focus; fragments; resizing; text
-  spacing), the command line, sound (no audio context before an interaction, one context across
-  pages, suspended while hidden, the stored preference), consent with fake IDs set through the
-  Directus API and both services stubbed with Playwright routing, keyboard use, and axe-core (WCAG
-  2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page, the gate and the
-  transcript. The accessibility design and the manual checks with screen readers are in
-  [`accessibility.md`](./accessibility.md).
+  per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript), the intro
+  (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any moment, even before the
+  engine has arrived or while its fonts load; the still version with reduced motion; Canvas 2D
+  without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at
+  idle on the gate and only by `replay` elsewhere; no CSP violation), `replay` (status bar and
+  command line, after client-side navigation, without a document request, each play's WebGL context
+  released), the page change (at most 400 ms, completed by a click or a key, none with reduced
+  motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at
+  200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys; focus;
+  fragments; resizing; text spacing), the command line, sound (no audio context before an
+  interaction, one context across pages, suspended while hidden, the stored preference), consent
+  with fake IDs set through the Directus API and both services stubbed with Playwright routing,
+  keyboard use, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every
+  page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
+  manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
@@ -559,8 +601,8 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   JavaScript loaded with the document: the client entry of the Vite manifest and every chunk it
   imports statically, transitively, each file compressed on its own. It fails when a page is over
   100 kB of Brotli-compressed JavaScript. Modules loaded on demand (visual editing in the preview,
-  the intro engine) are not counted. The CI `checks` job builds the website and runs it after the
-  unit tests.
+  the intro engine and three.js) are not counted. The CI `checks` job builds the website and runs it
+  after the unit tests.
 - `pnpm --filter @jonathan-about/web lighthouse [base URL]` (`scripts/lighthouse.sh`) runs
   Lighthouse CI (`@lhci/cli`) on an emulated phone with Lighthouse's default mobile throttling
   (simulated slow 4G: 150 ms round trip, 1.6 Mbit/s, CPU slowed down 4 times): every page of the
@@ -569,7 +611,8 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   least 95 in performance, accessibility, best practices and SEO, a largest contentful paint under 2
   s, a cumulative layout shift under 0.05 and a total blocking time under 200 ms, the lab proxy for
   interaction to next paint. On content pages the script transfer size must not exceed 100,000 bytes
-  (`resource-summary:script:size`); `lighthouse/gate.json` has no such assertion. The user agent is
-  a phone's without the Lighthouse token, so the website serves the gate and streams as to visitors.
-  Reports stay in `.lighthouseci/`; nothing is uploaded.
+  (`resource-summary:script:size`); `lighthouse/gate.json` has no such assertion, as the gate loads
+  the intro engine and three.js at idle. The user agent is a phone's without the Lighthouse token,
+  so the website serves the gate and streams as to visitors. Reports stay in `.lighthouseci/`;
+  nothing is uploaded.
 - Results are in [`measurements.md`](./measurements.md#website).
