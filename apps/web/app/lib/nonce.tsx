@@ -1,12 +1,13 @@
 /**
  * Nonce of the Content-Security-Policy of the current response.
  *
- * The server creates one nonce per request (`server/app.ts`), sends it in the
- * `Content-Security-Policy` header and provides it to the React tree through
- * `NonceProvider` (`app/entry.server.tsx`). Scripts rendered by the server
- * read it with `useNonce()`. In the browser the value is `undefined`:
- * browsers hide nonce attributes from the DOM, and scripts added after
- * hydration are trusted through `'strict-dynamic'`.
+ * The server creates one nonce per request (`createRequestScope` in
+ * `app/server/scope.server.ts`), sends it in the `Content-Security-Policy`
+ * header and provides it to the React tree through `NonceProvider`
+ * (`app/entry.server.tsx`). Scripts rendered by the server read it with
+ * `useNonce()`. In the browser the value is `undefined`: browsers hide nonce
+ * attributes from the DOM, and scripts added after hydration are trusted
+ * through `'strict-dynamic'`.
  */
 
 import { createContext, type ReactNode, useContext } from 'react';
