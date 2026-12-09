@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { IntroContent, IntroController, IntroOptions } from '@jonathan-about/intro';
+import { SEED_CONTENT } from '@jonathan-about/intro/fixtures/seed-content';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -115,5 +116,22 @@ describe('ExperienceProvider without intro content', () => {
 		expect(screen.getByRole('log').textContent).toContain('replay: the intro is not available');
 		expect(gate()).toBeNull();
 		expect(engine.loads.count).toBe(0);
+	});
+});
+
+describe('ExperienceProvider with intro content', () => {
+	it('ignores the repeats of a key held down from connect, so Skip intro is not pressed', async () => {
+		renderSite(SEED_CONTENT);
+		fireEvent.keyDown(document.body, { key: 'Enter' });
+		const skip = within(gate() ?? document.body).getByRole('button', { name: LABELS.skipIntro });
+		expect(document.activeElement).toBe(skip);
+		expect(document.documentElement.hasAttribute(GATE_ATTRIBUTE)).toBe(true);
+		for (const key of ['Enter', ' ']) {
+			expect(fireEvent.keyDown(skip, { key, repeat: true }), `repeated ${key}`).toBe(false);
+		}
+		expect(fireEvent.keyDown(skip, { key: 'Enter' }), 'a new press of Enter').toBe(true);
+		expect(gate()).not.toBeNull();
+		fireEvent.keyDown(skip, { key: 'Escape' });
+		await expectPageRevealed();
 	});
 });

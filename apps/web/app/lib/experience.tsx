@@ -47,6 +47,9 @@ export interface Experience {
 
 const ExperienceContext = createContext<Experience | null>(null);
 
+/** Keys that activate the focused button. */
+const ACTIVATION_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
+
 /** Phase of the intro in which the terminal fades in under the intro's layer. */
 const TERMINAL_PHASE: IntroPhaseId = 10;
 
@@ -249,12 +252,21 @@ export function ExperienceProvider({
 	}, [overlay]);
 
 	// Enter connects (unless a control has focus) and Escape skips, on the gate and during the intro.
+	// A key held down acts once: its repeats activate nothing, so the Enter that connected or
+	// replayed does not also press `Skip intro`, which takes focus when the intro starts.
 	useEffect(() => {
 		if (overlay === 'none') {
 			return;
 		}
 		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+			if (event.defaultPrevented) {
+				return;
+			}
+			if (event.repeat && ACTIVATION_KEYS.has(event.key)) {
+				event.preventDefault();
+				return;
+			}
+			if (event.altKey || event.ctrlKey || event.metaKey) {
 				return;
 			}
 			if (event.key === 'Escape') {

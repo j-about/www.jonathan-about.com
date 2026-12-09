@@ -14,7 +14,14 @@ import {
 	skipButton,
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
-import { PROMPT, pagePrompt, runCommand, statusBar, waitForTerminal } from './support/terminal.ts';
+import {
+	commandInput,
+	PROMPT,
+	pagePrompt,
+	runCommand,
+	statusBar,
+	waitForTerminal,
+} from './support/terminal.ts';
 
 declare global {
 	interface Window {
@@ -168,6 +175,19 @@ test.describe('intro', () => {
 		await page.keyboard.press('Escape');
 		await expectPageRevealed(page);
 		releaseFont();
+	});
+
+	test('holding Enter connects once: its repeats do not press Skip intro', async ({ page }) => {
+		await page.goto('/');
+		await waitForTerminal(page);
+		await page.keyboard.down('Enter');
+		await expect(skipButton(page)).toBeFocused();
+		await page.keyboard.down('Enter');
+		await page.keyboard.down('Enter');
+		await page.keyboard.up('Enter');
+		await expectIntroPlaying(page);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
 	});
 
 	test('a skip before the engine has arrived ends the intro, which never starts', async ({
@@ -354,6 +374,30 @@ test.describe('replay', () => {
 		await skipButton(page).click();
 		await expectPageRevealed(page);
 		expect(documents, 'no document request').toEqual([]);
+	});
+
+	test('holding Enter on replay plays the intro once: its repeats do not press Skip intro', async ({
+		page,
+	}) => {
+		await page.goto('/skills');
+		await waitForTerminal(page);
+		await commandInput(page).fill('replay');
+		await page.keyboard.down('Enter');
+		await expect(skipButton(page)).toBeFocused();
+		await page.keyboard.down('Enter');
+		await page.keyboard.up('Enter');
+		await expectIntroPlaying(page);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
+
+		await statusBar(page).getByRole('button', { name: SEED.labels.replay }).focus();
+		await page.keyboard.down('Enter');
+		await expect(skipButton(page)).toBeFocused();
+		await page.keyboard.down('Enter');
+		await page.keyboard.up('Enter');
+		await expectIntroPlaying(page);
+		await page.keyboard.press('Escape');
+		await expectPageRevealed(page);
 	});
 
 	test('every play releases its WebGL context when it ends', async ({ page }) => {
