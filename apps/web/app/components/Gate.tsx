@@ -5,7 +5,8 @@
  * (`[ Click to connect ]`, also Enter) and, from the first frame of the gate
  * to the last frame of the intro, `Skip intro` (also Escape) and the sound
  * toggle. The intro engine renders into the stage, an empty element behind
- * these controls.
+ * these controls. When the intro starts, the connect button goes and focus
+ * moves to `Skip intro`, unless it is already on one of the gate's controls.
  *
  * The server renders the gate for a first visit; the stylesheet shows it only
  * while `<html>` carries `data-gate`, which the inline script of `<head>`
@@ -13,7 +14,7 @@
  * stays hidden and the page shows as it is.
  */
 
-import type { ReactNode, RefObject } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
 import type { InterfaceLabels } from '../lib/content.ts';
 import type { Overlay } from '../lib/experience.tsx';
 import { BracketLabel } from './Menu.tsx';
@@ -38,8 +39,17 @@ export function Gate({
 	readonly onSkip: () => void;
 	readonly onSoundToggle: () => void;
 }): ReactNode {
+	const gateRef = useRef<HTMLElement>(null);
+	const skipRef = useRef<HTMLButtonElement>(null);
+
+	useLayoutEffect(() => {
+		if (overlay === 'intro' && !gateRef.current?.contains(document.activeElement)) {
+			skipRef.current?.focus({ preventScroll: true });
+		}
+	}, [overlay]);
+
 	return (
-		<section className="gate" aria-label={name} data-overlay={overlay}>
+		<section ref={gateRef} className="gate" aria-label={name} data-overlay={overlay}>
 			<div className="gate-stage" ref={stageRef} />
 			{overlay === 'gate' ? (
 				<div className="gate-connect">
@@ -57,7 +67,13 @@ export function Gate({
 				</div>
 			) : null}
 			<div className="gate-controls">
-				<button type="button" className="button gate-skip" data-gate-action="skip" onClick={onSkip}>
+				<button
+					ref={skipRef}
+					type="button"
+					className="button gate-skip"
+					data-gate-action="skip"
+					onClick={onSkip}
+				>
 					{labels.skipIntro}
 				</button>
 				<SoundToggle label={labels.sound} enabled={soundEnabled} onToggle={onSoundToggle} />

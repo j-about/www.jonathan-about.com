@@ -12,6 +12,10 @@
  * with the block that follows it. In the browser the frame splits the output
  * into screen-sized parts along these blocks (`app/lib/use-screens.ts`) and
  * plays the page change animation (`app/lib/typing.ts`).
+ *
+ * While the intro plays over it, the frame is inert: nothing in it can be
+ * focused or read until the intro ends, including during the intro's last
+ * phase, when the frame shows through the fading intro.
  */
 
 import {
@@ -405,7 +409,7 @@ export function TerminalFrame({
 
 	return (
 		<TerminalSessionContext value={session}>
-			<div className="terminal" ref={terminalRef}>
+			<div className="terminal" ref={terminalRef} inert={overlay === 'intro'}>
 				<a className="skip-link" href="#content">
 					{chrome === null || chrome.labels.skipLink === ''
 						? FALLBACK_SKIP_LINK

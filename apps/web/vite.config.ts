@@ -29,8 +29,24 @@ export default defineConfig({
 			build: {
 				outDir: 'build/client',
 				manifest: true,
+				// three.js (`WebGLRenderer` and what it needs) makes one chunk of
+				// about 525 kB, which only the intro loads, on demand.
+				chunkSizeWarningLimit: 600,
 				rolldownOptions: {
 					input: './app/entry.client.tsx',
+					output: {
+						// The intro engine, imported on demand (`app/lib/intro-loader.ts`),
+						// makes two chunks: `intro-<hash>.js` and `three-<hash>.js`, which
+						// stays cached while the engine changes. Groups are matched in order
+						// and take the modules their members import, so three.js comes
+						// first.
+						codeSplitting: {
+							groups: [
+								{ name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ },
+								{ name: 'intro', test: /[\\/]packages[\\/]intro[\\/]src[\\/]/ },
+							],
+						},
+					},
 				},
 			},
 		},

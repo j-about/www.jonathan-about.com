@@ -591,6 +591,19 @@ html[data-gate] body {
 	overflow: hidden;
 }
 
+/*
+ * Last phase of the intro: the terminal, inert until the intro ends, shows
+ * through the gate while the intro's layer fades out above it.
+ */
+
+html[data-gate][data-intro-reveal] .gate {
+	background-color: transparent;
+}
+
+html[data-gate][data-intro-reveal] .terminal {
+	visibility: visible;
+}
+
 .gate-stage {
 	position: absolute;
 	inset: 0;

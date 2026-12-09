@@ -8,7 +8,7 @@
  * as long as the document.
  */
 
-import type { IntroContent } from '@jonathan-about/intro';
+import type { IntroContent, IntroPhaseId } from '@jonathan-about/intro';
 import {
 	createContext,
 	type ReactNode,
@@ -23,7 +23,7 @@ import {
 } from 'react';
 import { Gate } from '../components/Gate.tsx';
 import type { InterfaceLabels } from './content.ts';
-import { GATE_ATTRIBUTE, markIntroSeen, takeQueuedGateAction } from './gate.ts';
+import { GATE_ATTRIBUTE, markIntroSeen, REVEAL_ATTRIBUTE, takeQueuedGateAction } from './gate.ts';
 import { createIntroHost, type IntroHost, type IntroSession } from './intro-host.ts';
 import { INTRO_LOADER } from './intro-loader.ts';
 import { prefersReducedMotion, soundController } from './sound.ts';
@@ -46,6 +46,9 @@ export interface Experience {
 }
 
 const ExperienceContext = createContext<Experience | null>(null);
+
+/** Phase of the intro in which the terminal fades in under the intro's layer. */
+const TERMINAL_PHASE: IntroPhaseId = 10;
 
 /** Sound is on by default; the server cannot read the visitor's stored choice. */
 const SERVER_SOUND_ENABLED = true;
@@ -79,6 +82,13 @@ function focusContent(): void {
 	document.getElementById('content')?.focus({ preventScroll: true });
 }
 
+/** Shows the terminal under the intro's layer during its last phase. */
+function showTerminalUnderIntro(phase: IntroPhaseId): void {
+	if (phase === TERMINAL_PHASE) {
+		document.documentElement.setAttribute(REVEAL_ATTRIBUTE, '');
+	}
+}
+
 export function ExperienceProvider({
 	showGate,
 	intro,
@@ -104,19 +114,24 @@ export function ExperienceProvider({
 	);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const sessionRef = useRef<IntroSession | null>(null);
-	const introAvailable = INTRO_LOADER !== null && intro !== null;
+	const introAvailable = intro !== null;
 
 	const announce = useCallback((message: string): void => {
 		setAnnouncement('');
 		window.requestAnimationFrame(() => setAnnouncement(message));
 	}, []);
 
+	/** Set when the gate or the intro ends: focus moves to the page once the terminal is shown. */
+	const focusPendingRef = useRef(false);
+
 	const reveal = useCallback((): void => {
 		sessionRef.current = null;
-		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+		const root = document.documentElement;
+		root.removeAttribute(GATE_ATTRIBUTE);
+		root.removeAttribute(REVEAL_ATTRIBUTE);
 		soundController().engine.startHum();
+		focusPendingRef.current = true;
 		setOverlay('none');
-		window.requestAnimationFrame(focusContent);
 		announce(document.title);
 	}, [announce]);
 
@@ -135,6 +150,7 @@ export function ExperienceProvider({
 			reducedMotion: prefersReducedMotion(),
 			sound: soundController().engine,
 			showFps: showFps(),
+			onPhaseChange: showTerminalUnderIntro,
 			onEnd: reveal,
 		});
 	}, [intro, reveal]);
@@ -217,6 +233,15 @@ export function ExperienceProvider({
 			startPendingIntro();
 		}
 	}, [overlay, startPendingIntro]);
+
+	// Once the gate or the intro is gone, the terminal is no longer hidden or
+	// inert, and focus moves to the page.
+	useLayoutEffect(() => {
+		if (overlay === 'none' && focusPendingRef.current) {
+			focusPendingRef.current = false;
+			focusContent();
+		}
+	}, [overlay]);
 
 	// Enter connects (unless a control has focus) and Escape skips, on the gate and during the intro.
 	useEffect(() => {

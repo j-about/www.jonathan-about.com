@@ -1,5 +1,6 @@
 import { expectNoAxeViolations } from './support/axe.ts';
 import { expect, test } from './support/fixtures.ts';
+import { connectButton, expectIntroPlaying } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { CONTENT_PATHS, runCommand, waitForTerminal } from './support/terminal.ts';
 
@@ -30,6 +31,14 @@ test.describe('accessibility', () => {
 			await waitForTerminal(page);
 			await expect(page.getByRole('region', { name: SEED.siteName })).toBeVisible();
 			await expectNoAxeViolations(page, 'the gate');
+		});
+
+		test('the intro has no axe violations', async ({ page }) => {
+			await page.goto('/');
+			await waitForTerminal(page);
+			await connectButton(page).click();
+			await expectIntroPlaying(page);
+			await expectNoAxeViolations(page, 'the intro');
 		});
 	});
 });
