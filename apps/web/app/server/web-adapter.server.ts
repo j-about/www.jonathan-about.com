@@ -5,6 +5,8 @@
  * The Web request carries the method, the headers, the URL on the site's
  * origin and, for methods that have one, the body as a stream. Its signal
  * is aborted when the client goes away before the response is complete.
+ * A response body is streamed to the client; when the client goes away
+ * first, the rest of the body is cancelled and nothing fails.
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -84,17 +86,43 @@ export function copyResponseHead(response: ServerResponse, webResponse: globalTh
 	}
 }
 
-/** Writes the body of `webResponse`, none for a `HEAD` request, and ends the response. */
+/**
+ * Writes the body of `webResponse`, none for a `HEAD` request, and ends the
+ * response. Resolves once the body is sent, or as soon as the client goes
+ * away (the body is then cancelled); rejects with the error of a body that
+ * fails while the client is still there.
+ */
 export async function sendResponseBody(
 	response: ServerResponse,
 	webResponse: globalThis.Response,
 	method: string,
 ): Promise<void> {
 	const body = webResponse.body;
+	if (response.destroyed) {
+		await body?.cancel();
+		return;
+	}
 	if (method === 'HEAD' || body === null) {
 		await body?.cancel();
 		response.end();
 		return;
 	}
-	await pipeline(Readable.fromWeb(body as NodeReadableStream<Uint8Array>), response);
+	const source = Readable.fromWeb(body as NodeReadableStream<Uint8Array>);
+	/** What stopped the body first: the client going away, or the body itself. */
+	const interruption: { first: 'client' | 'body' | null } = { first: null };
+	response.once('close', () => {
+		if (!response.writableFinished) {
+			interruption.first ??= 'client';
+		}
+	});
+	source.once('error', () => {
+		interruption.first ??= 'body';
+	});
+	try {
+		await pipeline(source, response);
+	} catch (error) {
+		if (interruption.first !== 'client') {
+			throw error;
+		}
+	}
 }

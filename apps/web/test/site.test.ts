@@ -1,6 +1,7 @@
+import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SkillGroupContent } from '../app/lib/content.ts';
 import { DOCUMENT_PAYLOAD_ID, parseDocumentPayload } from '../app/lib/route-data.ts';
 import { NOINDEX_CONTENT } from '../app/lib/seo.ts';
@@ -381,6 +382,81 @@ describe('resource endpoints', () => {
 		}
 		expect(errorLogs()).toEqual([]);
 	});
+
+	it('stop a body, without an error, when the client goes away', async () => {
+		const cancelled = Promise.withResolvers<void>();
+		const endless = async (): Promise<Response> => {
+			const chunk = new Uint8Array(256 * 1024);
+			let timer: ReturnType<typeof setInterval> | undefined;
+			return new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(chunk);
+						timer = setInterval(() => {
+							controller.enqueue(chunk);
+						}, 20);
+					},
+					cancel() {
+						clearInterval(timer);
+						cancelled.resolve();
+					},
+				}),
+				{ headers: { 'Content-Type': 'image/png' } },
+			);
+		};
+		await withAsset(endless, async () => {
+			await new Promise<void>((resolve, reject) => {
+				const outgoing = httpRequest(`${base}${IMAGE_PATH}`, (incoming) => {
+					incoming.once('data', () => {
+						outgoing.destroy();
+						resolve();
+					});
+				});
+				outgoing.on('error', (error: NodeJS.ErrnoException) => {
+					if (error.code !== 'ECONNRESET') {
+						reject(error);
+					}
+				});
+				outgoing.end();
+			});
+			await cancelled.promise;
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(errorLogs()).toEqual([]);
+		})();
+	});
+
+	it(
+		'log a body that fails while the client is still there',
+		withAsset(
+			async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(new Uint8Array(1024));
+							setTimeout(() => {
+								controller.error(new Error('upstream failed'));
+							}, 20);
+						},
+					}),
+					{ headers: { 'Content-Type': 'image/png' } },
+				),
+			async () => {
+				const response = await get(IMAGE_PATH);
+				await expect(response.arrayBuffer()).rejects.toThrow();
+				await vi.waitFor(() => {
+					expect(errorLogs()).toEqual([
+						expect.objectContaining({
+							message: 'Request failed',
+							fields: expect.objectContaining({
+								path: IMAGE_PATH,
+								error: expect.objectContaining({ message: 'upstream failed' }),
+							}),
+						}),
+					]);
+				});
+			},
+		),
+	);
 
 	it('answer the sitemap and robots.txt, and refuse other methods as documents do', async () => {
 		const sitemap = await get('/sitemap.xml');

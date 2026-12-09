@@ -167,7 +167,15 @@ function resourceRoutes(services: ServerServices): RequestHandler {
 			context.reportFailure(error);
 			webResponse = textResponse(500, 'Internal Server Error\n');
 		}
-		await sendWithHeaders(response, webResponse, scope, request.method);
+		try {
+			await sendWithHeaders(response, webResponse, scope, request.method);
+		} catch (error) {
+			services.logger.error('Request failed', {
+				method: request.method,
+				path: loggablePath(url.pathname),
+				error: errorFields(error),
+			});
+		}
 	};
 }
 
