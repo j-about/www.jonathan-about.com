@@ -1,45 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
+import { audioStates, recordAudioContexts, setHidden } from './support/audio.ts';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
 import { statusBar, waitForTerminal } from './support/terminal.ts';
-
-declare global {
-	interface Window {
-		/** Every AudioContext the page has created. */
-		audioContexts?: AudioContext[];
-	}
-}
-
-/** Records the audio contexts the page creates. */
-async function recordAudioContexts(page: Page): Promise<void> {
-	await page.addInitScript(() => {
-		const contexts: AudioContext[] = [];
-		window.audioContexts = contexts;
-		const NativeAudioContext = window.AudioContext;
-		window.AudioContext = class extends NativeAudioContext {
-			constructor(options?: AudioContextOptions) {
-				super(options);
-				contexts.push(this);
-			}
-		};
-	});
-}
-
-async function audioStates(page: Page): Promise<readonly string[]> {
-	return page.evaluate(() => (window.audioContexts ?? []).map((context) => context.state));
-}
-
-/** Makes the document report `hidden` and fires `visibilitychange`. */
-async function setHidden(page: Page, hidden: boolean): Promise<void> {
-	await page.evaluate((value) => {
-		Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
-		Object.defineProperty(document, 'visibilityState', {
-			configurable: true,
-			get: () => (value ? 'hidden' : 'visible'),
-		});
-		document.dispatchEvent(new Event('visibilitychange'));
-	}, hidden);
-}
 
 function soundToggle(page: Page): Locator {
 	return statusBar(page).getByRole('button', { name: SEED.labels.sound });
