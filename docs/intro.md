@@ -120,16 +120,21 @@ the rain moves in 24 steps per second whatever the display rate.
 
 Once the faces are loaded, the engine has its renderer prepare the glyphs. The preparation is a
 series of steps (`src/render/time-slicing.ts`) run in slices: a slice runs steps until 8 ms have
-passed, finishing the step under way, then yields to the event loop with `scheduler.yield()`, or by
-posting a message on a new `MessageChannel` where the browser has no `scheduler.yield`. Input,
-animation frames and rendering run between slices, and the first slice runs in a later task than
-the one that created the engine. No timer is involved, so the paused page clock of the browser
-tests does not hold the preparation back; as `performance.now()` does not advance on that clock,
-the preparation then runs in a single slice.
+passed, finishing the step under way, then yields to the event loop by posting the next slice as a
+task of the normal priority of ordinary tasks: with `scheduler.postTask` at the `user-visible`
+priority, or as a message on a new `MessageChannel` where the browser has no `scheduler.postTask`.
+The first slice runs in a later task than the one that created the engine, and the input, animation
+frames and rendering that fall due meanwhile run between slices; with the 4× slowdown, frames come
+about every 20 ms during the slices (see
+[Responsiveness during the preparation](#responsiveness-during-the-preparation)). The continuations
+of `scheduler.yield()` would not leave them that room in Chromium, which runs them ahead of
+rendering until rendering has waited about 100 ms. No timer is involved, so the paused page clock of
+the browser tests does not hold the preparation back; as `performance.now()` does not advance on
+that clock, the preparation then runs in a single slice.
 
 Meanwhile the frame loop goes on at the current intro time and draws black frames, as before the
-faces are loaded: the timeline does not move, and once the glyphs are ready the frame at a given
-time is again a function of the plan and that time only.
+faces are loaded: the timeline is not shifted, as the intro time keeps running, and once the glyphs
+are ready the frame at a given time is again a function of the plan and that time only.
 
 - **WebGL**: the first step submits the programs of the glyph, tunnel and bloom materials for
   compilation (`WebGLRenderer.compile`, which does not wait for the link), so that the GPU process
@@ -147,11 +152,12 @@ time is again a function of the plan and that time only.
   cell coordinates, so every byte equals the transform of the whole cell, in about half the time
   for a 192-pixel trace cell.
 - **Canvas 2D**: one step per sprite sheet (six rain bands, the rain head, the title and message
-  sizes, and three trace sheets), each in a slice of its own, because the browser finishes drawing
-  into a canvas at the end of the task, outside the time a slice measures. When a resize changes
-  the text sizes or the pixel ratio during the preparation, the sheets are built again for the new
-  sizes. Once they are ready, a resize that changes those sizes rebuilds them at once, in the frame
-  that applies the new layout; a resize that changes neither keeps them.
+  sizes, and three trace sheets), each in a slice of its own, because Blink (Chromium) finishes
+  drawing into a canvas at the end of the task, outside the time a slice measures; WebKit finishes
+  it later (see [Known limits](#known-limits)). When a resize changes the text sizes or the pixel
+  ratio during the preparation, the sheets are built again for the new sizes. Once they are ready, a
+  resize that changes those sizes rebuilds them at once, in the frame that applies the new layout; a
+  resize that changes neither keeps them.
 - **Cancellation**: each renderer owns an `AbortController` that its `dispose()` aborts. The
   preparation then stops before its next slice and rejects with an `AbortError`, which the engine
   ignores; nothing of it is uploaded or kept. Skip, `destroy()`, the end of the sequence and the
@@ -334,49 +340,80 @@ software rasterisation, not a GPU. The 60 fps check on a mid-range laptop is man
 
 | Phase | Interval p50 | p95   | p99   | max   | Work p50 | Work p95 | Work max |
 | ----- | ------------ | ----- | ----- | ----- | -------- | -------- | -------- |
-| 1     | 16.4         | 61.0  | 108.7 | 108.7 | 1.4      | 8.7      | 20.2     |
-| 2     | 75.8         | 117.6 | 137.1 | 137.1 | 1.7      | 11.7     | 15.2     |
-| 3     | 91.2         | 121.5 | 171.7 | 171.7 | 1.4      | 5.4      | 14.1     |
-| 4     | 16.7         | 21.8  | 26.3  | 34.7  | 0.3      | 3.5      | 15.0     |
-| 5     | 16.8         | 22.5  | 26.0  | 34.9  | 0.2      | 3.3      | 8.3      |
-| 6     | 65.2         | 112.8 | 134.8 | 173.5 | 0.9      | 7.1      | 28.7     |
-| 7     | 60.0         | 80.5  | 80.5  | 80.5  | 2.0      | 9.2      | 9.2      |
-| 8     | 34.5         | 121.8 | 173.2 | 238.3 | 0.8      | 6.0      | 170.9    |
-| 9     | 16.8         | 22.6  | 28.3  | 31.5  | 0.1      | 1.6      | 6.4      |
-| 10    | 16.0         | 27.6  | 58.7  | 58.7  | 0.2      | 7.2      | 38.3     |
-| All   | 18.3         | 96.9  | 121.8 | 238.3 | 0.5      | 5.9      | 170.9    |
+| 1     | 17.1         | 50.9  | 94.6  | 94.6  | 1.6      | 4.9      | 25.8     |
+| 2     | 62.2         | 128.4 | 209.7 | 209.7 | 2.2      | 7.2      | 9.1      |
+| 3     | 24.3         | 89.5  | 113.8 | 113.8 | 1.3      | 6.9      | 14.0     |
+| 4     | 16.7         | 19.7  | 27.3  | 38.4  | 0.6      | 2.3      | 15.7     |
+| 5     | 16.7         | 20.9  | 27.8  | 31.2  | 0.7      | 2.2      | 9.4      |
+| 6     | 55.4         | 106.5 | 141.9 | 177.7 | 1.0      | 5.3      | 14.6     |
+| 7     | 73.9         | 85.1  | 85.1  | 85.1  | 1.5      | 7.1      | 7.1      |
+| 8     | 46.3         | 121.5 | 179.1 | 353.1 | 1.1      | 6.4      | 271.5    |
+| 9     | 16.7         | 21.7  | 25.7  | 29.0  | 0.1      | 1.1      | 5.3      |
+| 10    | 17.0         | 23.6  | 42.8  | 42.8  | 0.8      | 5.8      | 25.6     |
+| All   | 17.5         | 85.2  | 127.6 | 353.1 | 0.8      | 4.2      | 271.5    |
 
-Milliseconds; 1 734 frames, recorded in the Chromium of the Playwright image (159.0.8154.6).
-Main-thread work stays under 12 ms at p95 in every phase, so the long intervals of phases 2, 3, 6,
-7 and 8 come from SwiftShader filling many glowing glyphs, large digits and full-screen passes. In
-phase 1 the longest intervals, up to 109 ms, are those of the start, while the glyphs are
-prepared: several slices of the preparation can run between two frames. One frame of phase 8 took
-171 ms of work in this run; it does not recur at that moment: stepping through the whole sequence
-on the manual clock with the same slowdown, no frame takes more than 30 ms of work.
+Milliseconds; 1 831 frames, one recorded run in the Chromium of the Playwright image (159.0.8154.6);
+the numbers vary from run to run. Main-thread work stays under 8 ms at p95 in every phase, so the
+long intervals of phases 2, 3, 6, 7 and 8 come from SwiftShader filling many glowing glyphs, large
+digits and full-screen passes. In phase 1 the longest intervals, 95 ms in this run and 64 to 165 ms
+in five runs, are those of the start, while the faces are loaded and the glyphs prepared (see
+[Responsiveness during the preparation](#responsiveness-during-the-preparation)). One frame of
+phase 8 takes far more work than the others: 272 ms in this run, 79 to 323 ms in five runs; stepping
+through the whole sequence on the manual clock with the same slowdown, no frame takes more than
+30 ms of work.
 
 ### Responsiveness during the preparation
 
-`e2e/preparation.spec.ts` starts the intro five times per renderer at 1280 × 720 on the real clock
-with the CPU slowed 4×, while a key is pressed every 50 ms through `Input.dispatchKeyEvent`, so
-that the key events are trusted and timed like real ones. It records the tasks over 50 ms (Long
-Tasks API) and the duration of every keydown (Event Timing, which reports none under 16 ms), and
-writes `docs/measurements/intro-preparation.json`. The creation task is the one that calls
+`e2e/preparation.spec.ts` starts the intro ten times per renderer at 1280 × 720 on the real clock
+with the CPU slowed 4×: five times without any input, then five times while a key is pressed every
+50 ms through `Input.dispatchKeyEvent`, so that the key events are trusted and timed like real ones.
+It records the animation-frame callbacks, the tasks over 50 ms (Long Tasks API) and the duration of
+every keydown (Event Timing, which reports none under 16 ms), and writes
+`docs/measurements/intro-preparation.json`. The creation task is the one that calls
 `createIntroEngine`; the preparation runs from its end to `ready`; a long task counts as a frame
-when an animation-frame callback ran in it.
+when an animation-frame callback ran in it. The frame gap is the longest time without an
+animation-frame callback until the first one after `ready`, counted from the end of the creation, or
+from the first yield of the preparation, after which its slices run between frames.
 
-| Renderer  | Preparation | Creation task over 50 | Preparation tasks over 50 | Frames over 50 | Tasks over 50 after ready | Keydowns | Longest keydown | Longest keydown after ready |
-| --------- | ----------- | --------------------- | ------------------------- | -------------- | ------------------------- | -------- | --------------- | --------------------------- |
-| WebGL     | 306–459     | 56–105 (5 of 5)       | 52 (1 of 5)               | none           | none                      | 37       | 48              | 112                         |
-| Canvas 2D | 158–220     | none                  | none                      | none           | none                      | 17       | 24              | 520                         |
+The test fails when, in the median start without input, the gap from the first yield reaches 100 ms:
+Chromium holds rendering back about that long behind the continuations of `scheduler.yield()`, with
+which the same starts got 3 to 5 frames per preparation and gaps of 105 to 126 ms from the first
+yield (one run). A median rather than the longest start keeps a start slowed down by other processes
+on the machine from failing the test.
 
-Milliseconds. Frames and keydowns are those of the preparation, the keydowns being those whose
-time stamp falls in it; the duration of a keydown runs from the key press to the next frame
-presented. Apart from one task of 52 ms in one WebGL start, no task of the preparation reaches
-50 ms, and no keydown during it takes more than 48 ms. The longest task of the start is the
-creation of the WebGL engine (the WebGL context, the first run of the engine and three.js code,
-and the plan), in the task that calls `startIntro`. In the second after `ready`, Canvas 2D keydowns
-take up to 520 ms although no task reaches 50 ms then: their duration waits for the next frame
-presented, which headless Chromium presents late with Canvas 2D.
+| Renderer  | Input | Preparation | Creation task over 50 | Preparation tasks over 50 | Tasks over 50 after ready | Frames | Frame gap | From the first yield |
+| --------- | ----- | ----------- | --------------------- | ------------------------- | ------------------------- | ------ | --------- | -------------------- |
+| WebGL     | none  | 309–608     | 88–155 (5 of 5)       | none                      | 52 (1 of 5)               | 17–31  | 41–100    | 34–54 (median 38)    |
+| WebGL     | keys  | 295–651     | 93–113 (5 of 5)       | none                      | 59 (1 of 5)               | 17–32  | 36–69     | 23–69                |
+| Canvas 2D | none  | 203–317     | none                  | none                      | none                      | 12–14  | 28–69     | 26–36 (median 28)    |
+| Canvas 2D | keys  | 250–362     | none                  | none                      | none                      | 14–16  | 33–67     | 28–35                |
+
+| Renderer  | Keydowns | Longest keydown | Longest keydown after ready |
+| --------- | -------- | --------------- | --------------------------- |
+| WebGL     | 44       | 48              | 144                         |
+| Canvas 2D | 28       | 56              | 688                         |
+
+Milliseconds, one recorded run in the Chromium of the Playwright image (159.0.8154.6). Frames and
+keydowns are those of the preparation, the keydowns being those whose time stamp falls in it; the
+duration of a keydown runs from the key press to the next frame presented. Between slices, frames
+come about every 20 ms. The longest gaps counted from the end of the creation fall before the first
+yield, between the first two frames of the new canvas, while the faces are loaded; nothing of the
+preparation runs then. No task or frame of the preparation reaches 50 ms in this run, and no keydown
+during it takes more than 56 ms. The longest task of the start is the creation of the WebGL engine
+(the WebGL context, the first run of the engine and three.js code, and the plan), in the task that
+calls `startIntro`. In the second after `ready`, Canvas 2D keydowns take up to 688 ms although no
+task reaches 50 ms then: their duration waits for the next frame presented, which headless Chromium
+presents late with Canvas 2D.
+
+The numbers vary from run to run, the more so as other work shared the machine. Over seven runs
+(35 starts per renderer and input), the WebGL preparation took 0.29 to 0.95 s and the Canvas 2D one
+0.20 to 0.71 s; the WebGL creation task took 82 to 298 ms, and under 50 ms (no long task) in 13 of
+70 starts; in the median start without input, the gap from the first yield was 30 to 67 ms with
+WebGL and 28 to 43 ms with Canvas 2D, and 110 and 63 ms in the longest start. Tasks and frames of
+the WebGL preparation over 50 ms, up to 95 and 101 ms, appeared in four runs, none with Canvas 2D.
+The longest keydown during the preparation was 48 to 176 ms per run with WebGL and 32 to 320 ms with
+Canvas 2D. In the busiest runs, one start with key presses per renderer went 254 ms (WebGL) and
+359 ms (Canvas 2D) without a frame.
 
 ## Bundle
 
@@ -416,27 +453,36 @@ includes. It starts the intro full-viewport over a stand-in page with the seed c
 the sound cues; `window.introHarness` gives the tests control of the start, the clock and frame
 capture.
 
-| Spec                  | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `screenshots.spec.ts` | The four screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                                                                                                                                                                                                                                                                    |
-| `flash.spec.ts`       | Frame capture of the whole sequence at 1024 × 768; at most 3 flashes per second in every area.                                                                                                                                                                                                                                                                                                                                                                     |
-| `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `preparation.spec.ts` | Long tasks and keydown durations while the glyphs are prepared, with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                              |
-| `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context; a WebGL preparation that yields to the event loop and uploads the atlas once; a skip during the WebGL or the Canvas 2D preparation that stops it without an error; Canvas 2D after a context lost or a failure during the WebGL preparation. |
+| Spec                  | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `screenshots.spec.ts` | The four screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `flash.spec.ts`       | Frame capture of the whole sequence at 1024 × 768; at most 3 flashes per second in every area.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `preparation.spec.ts` | Long tasks, gaps between animation frames and keydown durations while the glyphs are prepared, with 4× CPU slowdown; in the median start without input, frames under 100 ms apart from the first yield of the preparation.                                                                                                                                                                                                                                                                                                                                   |
+| `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context; a WebGL preparation that yields to the event loop more than twice, in slices under 150 ms with 4× CPU slowdown, and uploads the atlas once; a skip at the first or the fifth yield of the WebGL or the Canvas 2D preparation that stops it without an error; Canvas 2D after a context lost or a failure during the WebGL preparation. |
 
-The browser tests run one at a time and take about four minutes. The screenshot spec rewrites the
-committed images; review any difference by eye before committing it. The `Intro engine in Chromium`
-job of CI runs them in the Playwright image and keeps the screenshots and measurements it wrote as
-the `intro-screenshots` artifact for 14 days. That Chromium antialiases glyph edges slightly
-differently from a Chromium installed on the host, so the images of text-heavy moments differ in
-edge pixels from the committed ones while showing the same frame.
+The browser tests run one at a time and take about six minutes in the Playwright image. The
+screenshot spec rewrites the committed images; review any difference by eye before committing it.
+The `Intro engine in Chromium` job of CI runs them in the Playwright image and keeps the screenshots
+and measurements it wrote as the `intro-screenshots` artifact for 14 days. That Chromium antialiases
+glyph edges slightly differently from a Chromium installed on the host, so the images of text-heavy
+moments differ in edge pixels from the committed ones while showing the same frame.
 
 ## Known limits
 
 - The first frames are black until the faces are loaded and the glyphs prepared; with the 4×
-  slowdown the preparation takes 0.3 to 0.5 s with WebGL and about 0.2 s with Canvas 2D.
-- Creating the WebGL engine (the WebGL context, the first run of the code and the plan) is one
-  task of 56 to 105 ms with the 4× slowdown, in the task that calls `startIntro`.
+  slowdown the preparation takes 0.3 to 0.65 s with WebGL and 0.2 to 0.36 s with Canvas 2D in the
+  recorded run, and up to 0.95 s and 0.71 s over seven runs.
+- Creating the WebGL engine (the WebGL context, the first run of the code and the plan) is one task
+  of 88 to 155 ms with the 4× slowdown in the recorded run (82 to 298 ms over seven runs, and under
+  50 ms in some starts), in the task that calls `startIntro`.
+- In WebKit the drawing of a Canvas 2D sprite sheet is not finished within the task that builds it.
+  In the WebKit 27.2 of the Playwright image, which has no `scheduler.postTask` and so gets the
+  slices as messages, without slowdown, each sheet step takes at most 7 ms, but some steps, at
+  varying positions, are followed by a stall of 54 to 234 ms before the next task, so frames are 66
+  to 395 ms apart at the longest during the preparation (1.2 s in one start of 20). With the sheets
+  built in a single task, frames are 414 to 518 ms apart at the longest in the second after `ready`
+  instead (1.1 s in one start of 8).
 - Once the Canvas 2D sprite sheets are ready, a resize that changes the text sizes or the pixel
   ratio rebuilds all twelve of them in the frame that applies it.
 - Canvas 2D draws no aperture grille, RGB fringe or moiré.

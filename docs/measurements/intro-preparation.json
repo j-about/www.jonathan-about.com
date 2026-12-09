@@ -1,139 +1,330 @@
 {
-	"description": "Tasks over 50 ms and keydown durations while the intro (seed content, seed 1999) prepares its glyphs, at 1280 × 720, device pixel ratio 1, real clock, CPU slowed 4× with Emulation.setCPUThrottlingRate, a key pressed every 50 ms with Input.dispatchKeyEvent. Creation: the task that creates the engine. Preparation: from the end of that task to IntroEngine.ready; its tasks are split into tasks of the preparation itself and frames (tasks in which an animation-frame callback ran). After ready: the following second, in which the first frames are drawn with the glyphs. Keydown durations come from Event Timing, which reports none under 16 ms. Milliseconds; null where no task or keydown reached the threshold.",
+	"description": "Tasks over 50 ms, animation frames and keydown durations while the intro (seed content, seed 1999) prepares its glyphs, at 1280 × 720, device pixel ratio 1, real clock, CPU slowed 4× with Emulation.setCPUThrottlingRate: five starts per renderer without any input, then five while a key is pressed every 50 ms with Input.dispatchKeyEvent. Creation: the task that creates the engine. Preparation: from the end of that task to IntroEngine.ready; its tasks are split into tasks of the preparation itself and frames (tasks in which an animation-frame callback ran). Frames: animation-frame callbacks during the preparation; frame gap: the longest time without one, from the end of the creation to the first callback after ready; frame gap in slices: the same from the first yield of the preparation (scheduler.postTask), before its first slice, which must stay under maxFrameGapMs in the median start without input. After ready: the following second, in which the first frames are drawn with the glyphs. Keydown durations come from Event Timing, which reports none under 16 ms. Milliseconds; null where no task or keydown reached the threshold.",
 	"method": "packages/intro/e2e/preparation.spec.ts",
 	"browser": "Chromium 159.0.8154.6 headless, WebGL on SwiftShader",
 	"cpuSlowdown": 4,
 	"keyIntervalMs": 50,
+	"maxFrameGapMs": 100,
 	"renderers": {
 		"webgl": {
-			"summary": {
-				"preparationMsMin": 306.5,
-				"preparationMsMax": 459,
-				"longestCreationTaskMs": 105,
-				"longestPreparationTaskMs": 52,
-				"longestPreparationFrameMs": null,
-				"longestTaskAfterReadyMs": null,
-				"keydownsDuringPreparation": 37,
-				"longestKeydownDuringPreparationMs": 48,
-				"longestKeydownAfterReadyMs": 112
+			"withoutInput": {
+				"summary": {
+					"preparationMsMin": 309.3,
+					"preparationMsMax": 608.3,
+					"creationTaskMsMin": 88,
+					"creationTaskMsMax": 155,
+					"longestPreparationTaskMs": null,
+					"longestPreparationFrameMs": null,
+					"longestTaskAfterReadyMs": 52,
+					"framesDuringPreparationMin": 17,
+					"framesDuringPreparationMax": 31,
+					"longestFrameGapMsMin": 41.3,
+					"longestFrameGapMsMax": 99.5,
+					"longestFrameGapInSlicesMsMin": 33.6,
+					"longestFrameGapInSlicesMsMedian": 37.5,
+					"longestFrameGapInSlicesMsMax": 54.3
+				},
+				"runs": [
+					{
+						"preparationMs": 463.9,
+						"creationTaskMs": 155,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 22,
+						"longestFrameGapMs": 78.8,
+						"longestFrameGapInSlicesMs": 37.5
+					},
+					{
+						"preparationMs": 309.3,
+						"creationTaskMs": 104,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 17,
+						"longestFrameGapMs": 41.3,
+						"longestFrameGapInSlicesMs": 40.4
+					},
+					{
+						"preparationMs": 608.3,
+						"creationTaskMs": 103,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 31,
+						"longestFrameGapMs": 51.6,
+						"longestFrameGapInSlicesMs": 33.6
+					},
+					{
+						"preparationMs": 577.9,
+						"creationTaskMs": 114,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [52],
+						"frames": 28,
+						"longestFrameGapMs": 99.5,
+						"longestFrameGapInSlicesMs": 33.8
+					},
+					{
+						"preparationMs": 417.4,
+						"creationTaskMs": 88,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 19,
+						"longestFrameGapMs": 84.3,
+						"longestFrameGapInSlicesMs": 54.3
+					}
+				]
 			},
-			"runs": [
-				{
-					"preparationMs": 306.5,
-					"creationTaskMs": 85,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 6,
-					"keydownDurationsMs": [32, 24, null, 16, 16, null],
-					"longestKeydownAfterReadyMs": 72
+			"withKeys": {
+				"summary": {
+					"preparationMsMin": 295,
+					"preparationMsMax": 650.9,
+					"creationTaskMsMin": 93,
+					"creationTaskMsMax": 113,
+					"longestPreparationTaskMs": null,
+					"longestPreparationFrameMs": null,
+					"longestTaskAfterReadyMs": 59,
+					"framesDuringPreparationMin": 17,
+					"framesDuringPreparationMax": 32,
+					"longestFrameGapMsMin": 36.2,
+					"longestFrameGapMsMax": 68.7,
+					"longestFrameGapInSlicesMsMin": 22.5,
+					"longestFrameGapInSlicesMsMedian": 36,
+					"longestFrameGapInSlicesMsMax": 68.7,
+					"keydownsDuringPreparation": 44,
+					"longestKeydownDuringPreparationMs": 48,
+					"longestKeydownAfterReadyMs": 144
 				},
-				{
-					"preparationMs": 320.3,
-					"creationTaskMs": 83,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 7,
-					"keydownDurationsMs": [32, null, null, 16, null, 16, 40],
-					"longestKeydownAfterReadyMs": 56
-				},
-				{
-					"preparationMs": 353.1,
-					"creationTaskMs": 105,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 7,
-					"keydownDurationsMs": [32, 32, null, 16, null, null, null],
-					"longestKeydownAfterReadyMs": 32
-				},
-				{
-					"preparationMs": 459,
-					"creationTaskMs": 69,
-					"preparationTasksMs": [52],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 9,
-					"keydownDurationsMs": [32, 48, 16, 24, null, 24, 16, 16, 16],
-					"longestKeydownAfterReadyMs": 56
-				},
-				{
-					"preparationMs": 433.1,
-					"creationTaskMs": 56,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 8,
-					"keydownDurationsMs": [null, 32, 24, 24, 24, 16, 32, 32],
-					"longestKeydownAfterReadyMs": 112
-				}
-			]
+				"runs": [
+					{
+						"preparationMs": 621.1,
+						"creationTaskMs": 96,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 32,
+						"longestFrameGapMs": 68.7,
+						"longestFrameGapInSlicesMs": 68.7,
+						"keydowns": 12,
+						"keydownDurationsMs": [32, 16, 24, null, 24, 24, 16, null, null, 16, 24, 32],
+						"longestKeydownAfterReadyMs": 32
+					},
+					{
+						"preparationMs": 295,
+						"creationTaskMs": 93,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 17,
+						"longestFrameGapMs": 36.2,
+						"longestFrameGapInSlicesMs": 22.5,
+						"keydowns": 5,
+						"keydownDurationsMs": [16, 16, 24, null, 16],
+						"longestKeydownAfterReadyMs": 32
+					},
+					{
+						"preparationMs": 650.9,
+						"creationTaskMs": 113,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 32,
+						"longestFrameGapMs": 53.5,
+						"longestFrameGapInSlicesMs": 53.5,
+						"keydowns": 12,
+						"keydownDurationsMs": [40, 32, 16, 16, null, 24, 16, null, 32, 16, 40, 24],
+						"longestKeydownAfterReadyMs": 144
+					},
+					{
+						"preparationMs": 387.1,
+						"creationTaskMs": 113,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 20,
+						"longestFrameGapMs": 46,
+						"longestFrameGapInSlicesMs": 35.6,
+						"keydowns": 7,
+						"keydownDurationsMs": [48, null, 24, 16, 16, 16, 32],
+						"longestKeydownAfterReadyMs": 104
+					},
+					{
+						"preparationMs": 429.7,
+						"creationTaskMs": 101,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [59],
+						"frames": 23,
+						"longestFrameGapMs": 42.4,
+						"longestFrameGapInSlicesMs": 36,
+						"keydowns": 8,
+						"keydownDurationsMs": [32, 24, null, 16, 24, 24, 24, 24],
+						"longestKeydownAfterReadyMs": 64
+					}
+				]
+			}
 		},
 		"canvas2d": {
-			"summary": {
-				"preparationMsMin": 157.6,
-				"preparationMsMax": 219.5,
-				"longestCreationTaskMs": null,
-				"longestPreparationTaskMs": null,
-				"longestPreparationFrameMs": null,
-				"longestTaskAfterReadyMs": null,
-				"keydownsDuringPreparation": 17,
-				"longestKeydownDuringPreparationMs": 24,
-				"longestKeydownAfterReadyMs": 520
+			"withoutInput": {
+				"summary": {
+					"preparationMsMin": 203.2,
+					"preparationMsMax": 317,
+					"creationTaskMsMin": null,
+					"creationTaskMsMax": null,
+					"longestPreparationTaskMs": null,
+					"longestPreparationFrameMs": null,
+					"longestTaskAfterReadyMs": null,
+					"framesDuringPreparationMin": 12,
+					"framesDuringPreparationMax": 14,
+					"longestFrameGapMsMin": 28.2,
+					"longestFrameGapMsMax": 68.5,
+					"longestFrameGapInSlicesMsMin": 25.8,
+					"longestFrameGapInSlicesMsMedian": 28.4,
+					"longestFrameGapInSlicesMsMax": 36.2
+				},
+				"runs": [
+					{
+						"preparationMs": 268.1,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 14,
+						"longestFrameGapMs": 34.6,
+						"longestFrameGapInSlicesMs": 34.6
+					},
+					{
+						"preparationMs": 249.8,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 13,
+						"longestFrameGapMs": 60.1,
+						"longestFrameGapInSlicesMs": 27.3
+					},
+					{
+						"preparationMs": 203.2,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 12,
+						"longestFrameGapMs": 28.2,
+						"longestFrameGapInSlicesMs": 25.8
+					},
+					{
+						"preparationMs": 317,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 14,
+						"longestFrameGapMs": 68.5,
+						"longestFrameGapInSlicesMs": 36.2
+					},
+					{
+						"preparationMs": 266.1,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 14,
+						"longestFrameGapMs": 53.2,
+						"longestFrameGapInSlicesMs": 28.4
+					}
+				]
 			},
-			"runs": [
-				{
-					"preparationMs": 186.8,
-					"creationTaskMs": null,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 3,
-					"keydownDurationsMs": [16, 16, null],
-					"longestKeydownAfterReadyMs": 432
+			"withKeys": {
+				"summary": {
+					"preparationMsMin": 250.1,
+					"preparationMsMax": 361.5,
+					"creationTaskMsMin": null,
+					"creationTaskMsMax": null,
+					"longestPreparationTaskMs": null,
+					"longestPreparationFrameMs": null,
+					"longestTaskAfterReadyMs": null,
+					"framesDuringPreparationMin": 14,
+					"framesDuringPreparationMax": 16,
+					"longestFrameGapMsMin": 32.7,
+					"longestFrameGapMsMax": 66.6,
+					"longestFrameGapInSlicesMsMin": 28.3,
+					"longestFrameGapInSlicesMsMedian": 31.5,
+					"longestFrameGapInSlicesMsMax": 34.8,
+					"keydownsDuringPreparation": 28,
+					"longestKeydownDuringPreparationMs": 56,
+					"longestKeydownAfterReadyMs": 688
 				},
-				{
-					"preparationMs": 219.5,
-					"creationTaskMs": null,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 4,
-					"keydownDurationsMs": [16, null, 24, null],
-					"longestKeydownAfterReadyMs": 24
-				},
-				{
-					"preparationMs": 188.4,
-					"creationTaskMs": null,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 3,
-					"keydownDurationsMs": [24, null, null],
-					"longestKeydownAfterReadyMs": 408
-				},
-				{
-					"preparationMs": 157.6,
-					"creationTaskMs": null,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 3,
-					"keydownDurationsMs": [16, null, null],
-					"longestKeydownAfterReadyMs": 32
-				},
-				{
-					"preparationMs": 194.1,
-					"creationTaskMs": null,
-					"preparationTasksMs": [],
-					"preparationFramesMs": [],
-					"afterReadyTasksMs": [],
-					"keydowns": 4,
-					"keydownDurationsMs": [24, 16, 24, 16],
-					"longestKeydownAfterReadyMs": 520
-				}
-			]
+				"runs": [
+					{
+						"preparationMs": 250.1,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 15,
+						"longestFrameGapMs": 33.4,
+						"longestFrameGapInSlicesMs": 28.3,
+						"keydowns": 5,
+						"keydownDurationsMs": [16, null, null, null, null],
+						"longestKeydownAfterReadyMs": 488
+					},
+					{
+						"preparationMs": 304.4,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 16,
+						"longestFrameGapMs": 58.8,
+						"longestFrameGapInSlicesMs": 31.5,
+						"keydowns": 6,
+						"keydownDurationsMs": [56, null, null, null, null, 16],
+						"longestKeydownAfterReadyMs": 688
+					},
+					{
+						"preparationMs": 361.5,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 15,
+						"longestFrameGapMs": 66.6,
+						"longestFrameGapInSlicesMs": 34.8,
+						"keydowns": 7,
+						"keydownDurationsMs": [24, 40, 16, 16, 16, 24, 16],
+						"longestKeydownAfterReadyMs": 528
+					},
+					{
+						"preparationMs": 296.8,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 14,
+						"longestFrameGapMs": 54.3,
+						"longestFrameGapInSlicesMs": 30,
+						"keydowns": 5,
+						"keydownDurationsMs": [24, 16, 16, 24, 24],
+						"longestKeydownAfterReadyMs": 504
+					},
+					{
+						"preparationMs": 264.6,
+						"creationTaskMs": null,
+						"preparationTasksMs": [],
+						"preparationFramesMs": [],
+						"afterReadyTasksMs": [],
+						"frames": 14,
+						"longestFrameGapMs": 32.7,
+						"longestFrameGapInSlicesMs": 32.7,
+						"keydowns": 5,
+						"keydownDurationsMs": [32, null, null, 16, 16],
+						"longestKeydownAfterReadyMs": 432
+					}
+				]
+			}
 		}
 	}
 }
