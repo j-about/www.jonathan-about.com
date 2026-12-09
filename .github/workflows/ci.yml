@@ -266,6 +266,47 @@ jobs:
       - name: Integration tests
         run: pnpm --filter @jonathan-about/directus test:integration
 
+  local-stack:
+    name: Local stack from a clean clone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The documented command
+        run: scripts/stack.sh
+      - name: The environment file is ignored by git
+        run: |
+          git check-ignore --quiet .env
+          test -z "$(git status --porcelain)"
+      - name: Every service answers and every page renders the seed
+        run: |
+          curl --fail --silent --show-error http://localhost:8055/server/ping | grep --quiet --fixed-strings pong
+          curl --fail --silent --show-error http://localhost:3000/healthz >/dev/null
+          curl --fail --silent --show-error http://localhost:3000/readyz >/dev/null
+          declare -A seeded=(
+            [/]='Software Engineer'
+            [/skills]='Apache Airflow'
+            [/projects]='TripAdvisor'
+            [/education]='Le Wagon'
+            [/contact]='linkedin.com/in/jonathan-about'
+            [/legal]='Hosting provider'
+          )
+          for path in "${!seeded[@]}"; do
+            curl --fail --silent --show-error "http://localhost:3000${path}" \
+              | grep --quiet --fixed-strings "${seeded[${path}]}" \
+              || { echo "::error::${path} does not show '${seeded[${path}]}'"; exit 1; }
+          done
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:3000/no-such-page)"
+          test "${status}" = 404
+      - name: Logs of the stack
+        if: ${{ failure() }}
+        run: docker compose logs --no-color --timestamps
+      - name: Remove the stack
+        if: ${{ always() }}
+        run: scripts/stack.sh reset
+
   stack-browsers:
     name: Website and Studio in Chromium, Firefox and WebKit
     needs: [directus-image, web-image]
@@ -388,6 +429,7 @@ jobs:
       - intro-browser
       - directus-image
       - directus-integration
+      - local-stack
       - web-image
       - stack-browsers
       - lighthouse

@@ -334,10 +334,13 @@ ones.
 
 Dokploy autodeploy is off for both applications; GitHub Actions deploys.
 
-On every push to `master`, the `CI` workflow ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))
-runs formatting, linting, type checks, tests, both image builds with a vulnerability scan, the
-end-to-end suite against `compose.yaml`, the dependency audit and secret scanning. CodeQL runs in
-its own workflow and never blocks a deployment.
+On every push to `master`, the `CI` workflow
+([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs formatting, linting, type checks,
+tests, the JavaScript budget of each page, the browser tests of the sound and intro engines, both
+image builds with a vulnerability scan, the Directus integration tests, the local stack started from
+a clean checkout with `scripts/stack.sh`, the end-to-end suite and the Lighthouse budgets against
+`compose.yaml`, the dependency audit and secret scanning. CodeQL runs in its own workflow and never
+blocks a deployment.
 
 When every job has passed, the `deploy` job runs `node tools/ops/src/deploy/cli.ts`
 ([`tools/ops/src/deploy`](./tools/ops/src/deploy)):
