@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { type BrowserContext, type CDPSession, expect, test } from '@playwright/test';
 import '../harness/api.ts';
 import { SEED_FIXTURE_SEED } from '../src/fixtures/seed-content.ts';
+import { reportJson } from './support/report-json.ts';
 
 const CPU_SLOWDOWN = 4;
 const RUNS = 5;
@@ -231,18 +232,14 @@ test('long tasks and keydown durations while the glyphs are prepared', async ({
 	}
 	writeFileSync(
 		REPORT,
-		`${JSON.stringify(
-			{
-				description:
-					'Tasks over 50 ms and keydown durations while the intro (seed content, seed 1999) prepares its glyphs, at 1280 × 720, device pixel ratio 1, real clock, CPU slowed 4× with Emulation.setCPUThrottlingRate, a key pressed every 50 ms with Input.dispatchKeyEvent. Creation: the task that creates the engine. Preparation: from the end of that task to IntroEngine.ready; its tasks are split into tasks of the preparation itself and frames (tasks in which an animation-frame callback ran). After ready: the following second, in which the first frames are drawn with the glyphs. Keydown durations come from Event Timing, which reports none under 16 ms. Milliseconds; null where no task or keydown reached the threshold.',
-				method: 'packages/intro/e2e/preparation.spec.ts',
-				browser: `Chromium ${browser.version()} headless, WebGL on SwiftShader`,
-				cpuSlowdown: CPU_SLOWDOWN,
-				keyIntervalMs: KEY_INTERVAL_MS,
-				renderers,
-			},
-			null,
-			'\t',
-		)}\n`,
+		reportJson({
+			description:
+				'Tasks over 50 ms and keydown durations while the intro (seed content, seed 1999) prepares its glyphs, at 1280 × 720, device pixel ratio 1, real clock, CPU slowed 4× with Emulation.setCPUThrottlingRate, a key pressed every 50 ms with Input.dispatchKeyEvent. Creation: the task that creates the engine. Preparation: from the end of that task to IntroEngine.ready; its tasks are split into tasks of the preparation itself and frames (tasks in which an animation-frame callback ran). After ready: the following second, in which the first frames are drawn with the glyphs. Keydown durations come from Event Timing, which reports none under 16 ms. Milliseconds; null where no task or keydown reached the threshold.',
+			method: 'packages/intro/e2e/preparation.spec.ts',
+			browser: `Chromium ${browser.version()} headless, WebGL on SwiftShader`,
+			cpuSlowdown: CPU_SLOWDOWN,
+			keyIntervalMs: KEY_INTERVAL_MS,
+			renderers,
+		}),
 	);
 });
