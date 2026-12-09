@@ -171,6 +171,7 @@ test.describe('intro', () => {
 		if (browserName === 'chromium') {
 			await expect(webGlCanvas(page)).toHaveCount(1);
 		}
+		await expect(introStage(page)).toHaveAttribute('aria-hidden', 'true');
 		await expect(introLayer(page)).toHaveAttribute('aria-hidden', 'true');
 		await waitForIntroFaces(page);
 

@@ -5,8 +5,9 @@
  * (`[ Click to connect ]`, also Enter) and, from the first frame of the gate
  * to the last frame of the intro, `Skip intro` (also Escape) and the sound
  * toggle. The intro engine renders into the stage, an empty element behind
- * these controls. When the intro starts, the connect button goes and focus
- * moves to `Skip intro`, unless it is already on one of the gate's controls.
+ * these controls, hidden from assistive technologies: what it draws is
+ * decorative. When the intro starts, the connect button goes and focus moves
+ * to `Skip intro`, unless it is already on one of the gate's controls.
  *
  * The server renders the gate for a first visit; the stylesheet shows it only
  * while `<html>` carries `data-gate`, which the inline script of `<head>`
@@ -50,7 +51,7 @@ export function Gate({
 
 	return (
 		<section ref={gateRef} className="gate" aria-label={name} data-overlay={overlay}>
-			<div className="gate-stage" ref={stageRef} />
+			<div className="gate-stage" ref={stageRef} aria-hidden="true" />
 			{overlay === 'gate' ? (
 				<div className="gate-connect">
 					<span className="gate-cursor" aria-hidden="true" />
