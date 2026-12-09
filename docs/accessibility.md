@@ -28,10 +28,14 @@ tests check, and the manual checks with screen readers that the automated tests 
   `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
   last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`) while
   the gate shows, so focus cannot reach it. Connecting moves focus to `Skip intro`, which stays
-  focused, visible and above the intro until its end. What the intro draws is `aria-hidden` and its
-  phases are not announced; the page is `inert` while the intro plays, including the last phase,
-  when it shows through the fading light. When the intro ends or is skipped, focus moves to the main
-  area and the page title is announced, once.
+  focused, visible and above the intro until its end. The stage and what the intro draws in it are
+  `aria-hidden`, and its phases are not announced; the page is `inert` while the intro plays,
+  including the last phase, when it shows through the fading light. When the intro ends or is
+  skipped, focus moves to the main area and the page title is announced, once; a page opened
+  meanwhile (browser Back during a replay) is announced then, not before. A key held down acts once:
+  the repeats of a held Enter or Space activate nothing while the gate or the intro shows, so
+  holding Enter on connect or on `replay` plays the intro without pressing `Skip intro`, which has
+  focus by then.
 - **Motion and sound.** With `prefers-reduced-motion: reduce`, page changes show at once, the gate's
   cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven
   times (under five seconds). Nothing plays before the first click or key press; the hum then
@@ -56,7 +60,8 @@ tests check, and the manual checks with screen readers that the automated tests 
   Enter and Space, screens with Page Up, Page Down and the arrows, focus showing another screen, the
   command line (Tab completion, history), the sound toggle, the gate (Tab, Enter, Escape, Space),
   and the intro and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on
-  top; Escape at any moment; focus on the main area and the title announced at the end).
+  top; Escape at any moment; a held Enter that does not press `Skip intro`; focus on the main area
+  and the title announced once at the end, also after a page change under the intro).
 - **Layout**: every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 %
   zoom, and with WCAG text spacing, without clipped blocks.
 - **Lighthouse**: accessibility score 100 on every page and on the gate
@@ -85,6 +90,8 @@ Record the date, versions and any failure in the pull request.
 - [ ] Escape, or Enter on `Skip intro`, ends the intro at once; at its end (about 60 s, 3 s with
       reduced motion) the page title is announced once and the reading position is at the main
       area.
+- [ ] In a new browser session, holding Enter on connect for a second or more plays the intro; the
+      key's repeats do not end it.
 - [ ] Reloading the page or opening another page of the site in the same session shows no gate.
 - [ ] iOS: the gate's controls are reachable by swiping and activated by double tap.
 
@@ -96,6 +103,10 @@ Record the date, versions and any failure in the pull request.
       is at the main area.
 - [ ] After a few pages opened from the menu, `replay` plays over the last one, and the hum goes on
       after it.
+- [ ] Holding Enter on `replay` (status bar or command) plays the intro; the key's repeats do not
+      end it.
+- [ ] The browser's Back while the replayed intro plays announces nothing; when the intro ends, the
+      title of the page now shown is announced once.
 
 ### Page
 

@@ -284,10 +284,19 @@ itself, as browsers start audio only within a user gesture; everything else foll
   (`INTRO_LOADER`, `app/lib/intro-loader.ts`): a dynamic `import()`, which the client build emits as
   two chunks of their own, `intro-<hash>.js` (the engine) and `three-<hash>.js` (three.js)
   (`codeSplitting` in `vite.config.ts`), outside the scripts every page loads; the server build
-  leaves the import out. The gate loads them at idle priority as soon as it is interactive
-  (`requestIdleCallback`, at most 2 s later), or when the intro starts if they have not arrived; a
-  failed load is tried again on the next start. A page shown without the gate loads them only on
-  `replay`.
+  leaves the import out. The gate loads them as soon as it is interactive, when the browser is idle
+  (`requestIdleCallback`, at most 2 s later) and at low network priority, or when the intro starts
+  if they have not arrived; a failed load is tried again on the next start. A page shown without the
+  gate loads them only on `replay`.
+- **Low priority.** A document that shows the gate names the two chunks in its document state
+  (`introModules`: the engine's entry in the client manifest and its static imports,
+  `documentScripts` in `app/server/client-manifest.server.ts`); other documents name none. At idle,
+  the host first adds a `<link rel="modulepreload" fetchpriority="low">` with the document's nonce
+  for each (`lowPriorityModulePreloader`), then imports the engine. Vite's preload helper, through
+  which the import goes, adds a module preload for each chunk the engine needs unless a `<link>` of
+  the document already references it, so it adds none and each chunk is fetched once, at low
+  priority, without competing with the page's own resources. When the intro starts before the idle
+  callback, and on `replay` without the gate, the helper's links fetch them at the default priority.
 - **Deferred start.** Creating the engine is one long task (the WebGL context and renderer, the
   first run of the engine's and three.js's code, the layout and the plan: 82 to 298 ms with the CPU
   slowed down four times, [`intro.md`](./intro.md#known-limits)). It never runs in the task of the
@@ -302,15 +311,20 @@ itself, as browsers start audio only within a user gesture; everything else foll
 - **While it plays.** The intro renders into an empty element under `Skip intro` and the sound
   toggle, which stay visible, focusable and above it from the first frame to the last; Escape skips
   too, at any moment, including while the engine loads its fonts and prepares its glyphs. The stage
-  and what the engine draws are `aria-hidden`, and the terminal underneath is hidden by
-  `html[data-gate]` and `inert`. The phases are not announced.
+  and what the engine draws in it are `aria-hidden`, and the terminal underneath is hidden by
+  `html[data-gate]` and `inert`. The phases are not announced. A key held down acts once: while the
+  gate or the intro shows, the document's key handler cancels the repeated `keydown` events of Enter
+  and Space, so the Enter that connected or replayed does not also press `Skip intro`, which has
+  focus by then; a new press does.
 - **Last phase.** When the engine reports phase 10 (the bloom), the provider sets
   `data-intro-reveal` on `<html>`: the gate's black background turns transparent and the terminal
   becomes visible, still inert, under the intro's layer, whose opacity falls to 0, so the page fades
   in under the light. Only `visibility` changes, so nothing moves.
 - **End.** When the engine completes or is skipped, when there is no intro content, or when loading
   or starting fails, the layer is removed with both attributes, the hum starts (unless sound is
-  off), focus moves to the main area and the page title is announced, once. With reduced motion the
+  off), focus moves to the main area and the page title is announced, once. A page opened while the
+  gate or the intro covers the terminal (browser Back during a replay) is neither focused nor
+  announced until then (`TerminalFrame`, `app/components/Terminal.tsx`). With reduced motion the
   engine gets `reducedMotion: true` and plays its 3-second still version; `?fps` passes `showFps`.
 - **Replay.** `replay` (status bar and command line) plays the intro again over the current page,
   with its sounds, after any number of client-side navigations: the document, the sound engine and
@@ -319,10 +333,10 @@ itself, as browsers start audio only within a user gesture; everything else foll
   browser's limit of live contexts. `replay` does nothing while an intro plays (the terminal is
   inert then) and is disabled when there is no intro to play.
 - **Content-Security-Policy.** The chunks are imported by the client entry, which carries the nonce,
-  so `'strict-dynamic'` lets them run; Vite's preload helper adds a `modulepreload` link for each,
-  with the nonce of `<meta property="csp-nonce">`. The engine's faces are files of the site
-  (`font-src 'self'`), its shaders need no directive, and it sets the layer's opacity through the
-  CSSOM (`style.opacity`), which `style-src` does not restrict
+  so `'strict-dynamic'` lets them run; their `modulepreload` links, the host's on the gate and
+  Vite's preload helper's otherwise, carry the nonce of `<meta property="csp-nonce">`. The engine's
+  faces are files of the site (`font-src 'self'`), its shaders need no directive, and it sets the
+  layer's opacity through the CSSOM (`style.opacity`), which `style-src` does not restrict
   ([`security.md`](./security.md#content-security-policy)).
 
 The intro content comes from `intro_settings` and the profile, resolved on the server

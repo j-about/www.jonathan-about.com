@@ -75,9 +75,10 @@ try {
   (`app/lib/intro-host.ts`), which calls `startIntro` only once the frame after the click or key
   press has been presented and the engine has loaded, so that its synchronous start (the WebGL
   context and renderer, the layout, the plan) is not part of the interaction. A skip before that
-  ends the intro without starting the engine.
-- The container is the gate's stage, under the gate's `Skip intro` and sound toggle; when the intro
-  ends, the gate is removed with its stage.
+  ends the intro without starting the engine. On the gate, the host fetches the engine's chunks when
+  the browser is idle, through module preloads of low fetch priority.
+- The container is the gate's stage, `aria-hidden`, under the gate's `Skip intro` and sound toggle;
+  when the intro ends, the gate is removed with its stage.
 - `onPhaseChange` does not announce phases. At phase 10 it sets `data-intro-reveal` on `<html>`,
   which makes the gate transparent and shows the terminal, inert, under the fading canvas; at the
   end focus moves to the main area and the page title is announced.

@@ -138,8 +138,10 @@ attributes from the DOM, so in the browser `useNonce()` returns nothing; scripts
 hydration need no nonce, as they are loaded by trusted scripts (`'strict-dynamic'`).
 
 The intro engine and three.js are two such chunks (`intro-<hash>.js`, `three-<hash>.js`), imported
-by the client entry at idle on the gate or on `replay`, with their `modulepreload` links nonced that
-way. While the intro plays, the engine loads its faces from the site's own files
+by the client entry at idle on the gate or on `replay`. On the gate the intro host adds their
+`<link rel="modulepreload" fetchpriority="low">` itself before the import, with the nonce read the
+same way (`app/lib/intro-host.ts`), and Vite's helper adds none; on `replay` without the gate the
+helper adds them. While the intro plays, the engine loads its faces from the site's own files
 (`font-src 'self'`), compiles its WebGL shaders, which no directive governs, and sets the opacity of
 its layer through the CSSOM (`style.opacity`), which `style-src` does not restrict. The browser
 tests play it in Chromium, Firefox and WebKit and fail on any CSP violation (`e2e/intro.spec.ts`).
