@@ -3,18 +3,17 @@
 	"compilerOptions": {
 		"lib": ["es2024", "dom", "dom.iterable"],
 		"types": ["node", "vite/client"],
-		"jsx": "react-jsx",
-		"rootDirs": [".", "./.react-router/types"]
+		"jsx": "react-jsx"
 	},
 	"include": [
 		"app/**/*.ts",
 		"app/**/*.tsx",
 		"server/**/*.ts",
+		"vite-plugins/**/*.ts",
 		"test/**/*.ts",
 		"test/**/*.tsx",
 		"e2e/**/*.ts",
 		"scripts/**/*.ts",
-		".react-router/types/**/*",
 		"*.ts"
 	]
 }

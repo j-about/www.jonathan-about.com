@@ -151,9 +151,9 @@ describe('sitemap and robots', () => {
 		);
 	});
 
-	it('announces the sitemap and keeps crawlers out of the API', () => {
+	it('announces the sitemap and keeps crawlers out of the API and the route data', () => {
 		expect(buildRobots(SITE_URL)).toBe(
-			'User-agent: *\nDisallow: /api/\n\nSitemap: https://www.example.com/sitemap.xml\n',
+			'User-agent: *\nDisallow: /api/\nDisallow: /_data/\n\nSitemap: https://www.example.com/sitemap.xml\n',
 		);
 	});
 

@@ -12,8 +12,11 @@ import type {
 	ProjectContent,
 	SkillGroupContent,
 } from '../app/lib/content.ts';
+import type { ContentReader } from '../app/server/content.server.ts';
+import type { DirectusGateway } from '../app/server/directus.server.ts';
 import type { Logger } from '../app/server/log.server.ts';
 import { parseSafeMarkdown } from '../app/server/markdown.server.ts';
+import type { ServerServices } from '../app/server/scope.server.ts';
 
 export const SHARE_IMAGE = { id: '0b5e5c1a-58f4-4a83-9d1b-6f0f8f3b2d10', version: 'lx1k2a3b' };
 export const PROJECTS_IMAGE = { id: '6c1f0e2d-7b4a-4c9e-8a3d-2e5f1b0c9d87', version: 'm0abc123' };
@@ -190,5 +193,51 @@ export function recordingLogger(records: RecordedLog[] = []): Logger {
 		warn: record('warn'),
 		error: record('error'),
 		child: () => recordingLogger(records),
+	};
+}
+
+export const REVALIDATE_TOKEN = 'a'.repeat(64);
+export const PREVIEW_TOKEN = 'b'.repeat(64);
+
+/** Content reader of every fixture above. */
+export const READER: ContentReader = {
+	layout: async () => LAYOUT,
+	skillGroups: async () => SKILL_GROUPS,
+	projects: async () => PROJECTS,
+	education: async () => EDUCATION,
+	contactLinks: async () => CONTACT_LINKS,
+	legalSections: async () => LEGAL_SECTIONS,
+};
+
+export interface TestServicesOptions {
+	/** Content of each request, read when the request starts. */
+	readonly reader: () => ContentReader;
+	readonly logs: RecordedLog[];
+	readonly fetchAsset?: DirectusGateway['fetchAsset'];
+}
+
+/** Services of the site on `https://www.example.com`, with a Directus that is never called. */
+export function testServices(options: TestServicesOptions): ServerServices {
+	return {
+		environment: {
+			nodeEnv: 'test',
+			port: 0,
+			siteUrl: 'https://www.example.com',
+			directusInternalUrl: 'http://directus:8055',
+			directusPublicUrl: 'https://studio.example.com',
+			directusToken: 'token',
+			revalidateToken: REVALIDATE_TOKEN,
+			previewToken: PREVIEW_TOKEN,
+		},
+		logger: recordingLogger(options.logs),
+		content: { reader: options.reader, invalidate: () => {} },
+		directus: {
+			request: async () => {
+				throw new Error('not used');
+			},
+			ping: async () => true,
+			fetchAsset: options.fetchAsset ?? (async () => new Response(null, { status: 404 })),
+		},
+		now: Date.now,
 	};
 }

@@ -1,23 +1,47 @@
-import { index, type RouteConfig, route } from '@react-router/dev/routes';
-
 /**
- * Pages render content; resource routes (no component) answer the cache
- * invalidation webhook, the preview entry point, media files, the sitemap
- * and robots.txt. The final splat route answers every other path with the
- * "command not found" page.
+ * Route table of the pages, shared by the server, which loads the data of
+ * the matched page, and the client, which renders it with `<Routes>`.
+ *
+ * Paths are matched with React Router's `matchRoutes`: case-insensitive, a
+ * trailing slash allowed, parameters decoded. The final splat route matches
+ * every other path; its page is the 404 "command not found" output. The HTTP
+ * endpoints (webhook, preview, media, sitemap, robots.txt, data) are Express
+ * routes of the server, see `app/server/site.server.ts`.
  */
-export default [
-	index('routes/home.tsx'),
-	route('skills', 'routes/skills.tsx'),
-	route('projects', 'routes/projects.tsx'),
-	route('projects/:slug', 'routes/project.tsx'),
-	route('education', 'routes/education.tsx'),
-	route('contact', 'routes/contact.tsx'),
-	route('legal', 'routes/legal.tsx'),
-	route('api/revalidate', 'routes/api.revalidate.ts'),
-	route('api/preview/:token/*', 'routes/api.preview.ts'),
-	route('media/:id/:version', 'routes/media.ts'),
-	route('sitemap.xml', 'routes/sitemap.ts'),
-	route('robots.txt', 'routes/robots.ts'),
-	route('*', 'routes/not-found.tsx'),
-] satisfies RouteConfig;
+
+import { matchRoutes } from 'react-router';
+
+export const ROUTES = [
+	{ id: 'home', path: '/' },
+	{ id: 'skills', path: '/skills' },
+	{ id: 'projects', path: '/projects' },
+	{ id: 'project', path: '/projects/:slug' },
+	{ id: 'education', path: '/education' },
+	{ id: 'contact', path: '/contact' },
+	{ id: 'legal', path: '/legal' },
+	{ id: 'not-found', path: '*' },
+] as const;
+
+export type RouteId = (typeof ROUTES)[number]['id'];
+
+interface MatchableRoute {
+	readonly id: RouteId;
+	readonly path: string;
+}
+
+const MATCHABLE_ROUTES: MatchableRoute[] = ROUTES.map(({ id, path }) => ({ id, path }));
+
+export interface RouteMatch {
+	readonly id: RouteId;
+	/** Decoded path parameters (`slug` of `/projects/:slug`). */
+	readonly params: Readonly<Record<string, string | undefined>>;
+}
+
+/** The route of `pathname`; the splat route when no page matches. */
+export function matchRoute(pathname: string): RouteMatch {
+	const match = matchRoutes(MATCHABLE_ROUTES, pathname)?.[0];
+	if (match === undefined) {
+		return { id: 'not-found', params: {} };
+	}
+	return { id: match.route.id, params: match.params };
+}

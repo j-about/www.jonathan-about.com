@@ -3,9 +3,10 @@
 #   docker build -f apps/web/Dockerfile .
 #
 # The build stage installs the workspace with the frozen lockfile and builds
-# the React Router application; the runtime stage holds the build and the
-# production dependencies only, and runs as the unprivileged `node` user.
-# Configuration and secrets come from the environment at run time.
+# the website (the client bundle with its precompressed variants, and the
+# server); the runtime stage holds the build and the production dependencies
+# only, and runs as the unprivileged `node` user. Configuration and secrets
+# come from the environment at run time.
 
 ARG NODE_IMAGE=node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 

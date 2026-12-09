@@ -2,10 +2,10 @@
  * Content-Security-Policy of the website.
  *
  * Scripts run only with the per-request nonce; `'strict-dynamic'` extends
- * that trust to the scripts a nonced script loads (the React Router modules,
- * Cookiebot, Google Tag Manager and the tags it loads). `https:` and
- * `'unsafe-inline'` in `script-src` are ignored by browsers that support
- * nonces and only keep the policy working in older ones.
+ * that trust to the scripts a nonced script loads (the chunks the bootstrap
+ * module imports, Cookiebot, Google Tag Manager and the tags it loads).
+ * `https:` and `'unsafe-inline'` in `script-src` are ignored by browsers that
+ * support nonces and only keep the policy working in older ones.
  *
  * The third-party origins below are those the vendors document; they are
  * listed with their sources in `docs/security.md`. Jonathan adds further

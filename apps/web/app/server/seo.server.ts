@@ -5,6 +5,7 @@
  */
 
 import type { LayoutContent, MediaFile, ProjectContent } from '../lib/content.ts';
+import { DATA_PATH_PREFIX } from '../lib/route-data.ts';
 import { mediaPath, PAGE_ROUTES, type PageRoute, projectPath } from '../lib/routes.ts';
 import { absoluteUrl, type PageSeo, type ShareImage } from '../lib/seo.ts';
 import { SHARE_IMAGE_SIZE } from './media.server.ts';
@@ -93,5 +94,6 @@ export function buildSitemap(siteUrl: string, paths: readonly string[]): string 
 
 /** `robots.txt`: everything but the API may be crawled; the sitemap is announced. */
 export function buildRobots(siteUrl: string): string {
-	return `User-agent: *\nDisallow: /api/\n\nSitemap: ${absoluteUrl(siteUrl, '/sitemap.xml')}\n`;
+	const sitemap = absoluteUrl(siteUrl, '/sitemap.xml');
+	return `User-agent: *\nDisallow: /api/\nDisallow: ${DATA_PATH_PREFIX}/\n\nSitemap: ${sitemap}\n`;
 }

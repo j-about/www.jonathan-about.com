@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { formatMonth } from '../app/lib/dates.ts';
 import { pageCommand, projectCommand, unknownCommand } from '../app/lib/routes.ts';
 import { editDistance, MAX_SUGGESTIONS, suggestCommands } from '../app/lib/suggestions.ts';
-import { parseRevalidationNotice } from '../app/routes/api.revalidate.ts';
 import { loggablePath } from '../app/server/log.server.ts';
+import { parseRevalidationNotice } from '../app/server/resources.server.ts';
 
 const CANDIDATES = [
 	{ name: 'whoami', command: 'whoami', path: '/' },

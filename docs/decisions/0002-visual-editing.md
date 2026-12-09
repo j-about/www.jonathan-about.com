@@ -16,12 +16,12 @@ access; otherwise keep Live Preview alone.
 
 ## Evaluation
 
-**Server-side content.** The library works on the rendered DOM, not on data. Elements that show
-an item carry a `data-directus` attribute (`collection:…;item:…;fields:…;mode:…`, the format of
-its `setAttr` helper); in the browser, `apply({ directusUrl, onSaved })` turns them into edit
-buttons. The website renders the attributes on the server and refreshes the page data after a save
-by running the route loaders again, which in preview mode read from Directus without the cache. No
-content request moves to the browser.
+**Server-side content.** The library works on the rendered DOM, not on data. Elements that show an
+item carry a `data-directus` attribute (`collection:…;item:…;fields:…;mode:…`, the format of its
+`setAttr` helper); in the browser, `apply({ directusUrl, onSaved })` turns them into edit buttons.
+The website renders the attributes on the server and refreshes the page data after a save by loading
+the data of the location again from the server, whose loaders in preview mode read from Directus
+without the cache. No content request moves to the browser.
 
 **Access.** Version 2.1.0 of the library, read in its published `dist` files:
 

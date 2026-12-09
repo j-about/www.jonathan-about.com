@@ -16,7 +16,7 @@ place of the title.
 
 | Path                | Content                                                                                                                                                |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/web`          | The public website: React Router, server-side rendered on Node.js, with its Dockerfile and browser tests.                                              |
+| `apps/web`          | The public website: React, routed by React Router in declarative mode and streamed from its own Node.js server, with its Dockerfile and browser tests. |
 | `apps/directus`     | The Directus image: Dockerfile, Studio extensions, versioned schema and configuration, content seed and startup runtime.                               |
 | `packages/shared`   | Content-model types generated from the schema, the intro timeline and the terminal constants, shared by both apps.                                     |
 | `packages/fonts`    | Self-hosted, subset fonts with their licences.                                                                                                         |
@@ -102,7 +102,7 @@ and Gitleaks on the staged changes.
 | `pnpm --filter @jonathan-about/web build`                    | Builds the website; `start` serves the build.                                                                      |
 | `pnpm --filter @jonathan-about/web test:e2e`                 | Runs the website's browser tests in Chromium against a running stack ([details](./docs/architecture.md#tests)).    |
 | `pnpm --filter @jonathan-about/web test:e2e:container`       | Runs them in Firefox and WebKit in the Playwright image.                                                           |
-| `pnpm --filter @jonathan-about/web bundle-size`              | Measures the JavaScript each page loads, after a build, against the budget.                                        |
+| `pnpm --filter @jonathan-about/web bundle-size`              | Measures the compressed JavaScript each page loads, after a build; fails over 100 kB.                              |
 | `pnpm --filter @jonathan-about/web lighthouse`               | Audits the pages and the gate of a running website with Lighthouse CI.                                             |
 
 ### Changing the Directus configuration
@@ -122,15 +122,15 @@ that would destroy data unless `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA=true`; see
 
 ## Continuous integration and deployment
 
-Every push to `master` runs the `CI` workflow: formatting, linting, type checks, tests, the browser
-tests of the sound and intro engines, the Directus and website image builds with a vulnerability
-scan, the dependency audit, secret scanning, the Directus integration tests, and, against the stack
-started from both images, the Studio tests, the website's browser tests in Chromium, Firefox and
-WebKit on a desktop and a phone with axe accessibility checks, and the Lighthouse budgets. When it
-passes, its deploy job releases the changed applications to Dokploy; until the Dokploy repository
-settings exist, it skips with a notice. CodeQL scans the code in a separate workflow, and Dependabot
-proposes grouped updates that never touch the pinned versions. [`DEPLOYMENT.md`](./DEPLOYMENT.md)
-describes the production setup and the release flow.
+Every push to `master` runs the `CI` workflow: formatting, linting, type checks, tests, the
+JavaScript budget of each page, the browser tests of the sound and intro engines, the Directus and
+website image builds with a vulnerability scan, the dependency audit, secret scanning, the Directus
+integration tests, and, against the stack started from both images, the Studio tests, the website's
+browser tests in Chromium, Firefox and WebKit on a desktop and a phone with axe accessibility
+checks, and the Lighthouse budgets. When it passes, its deploy job releases the changed applications
+to Dokploy; until the Dokploy repository settings exist, it skips with a notice. CodeQL scans the
+code in a separate workflow, and Dependabot proposes grouped updates that never touch the pinned
+versions. [`DEPLOYMENT.md`](./DEPLOYMENT.md) describes the production setup and the release flow.
 
 ## Documentation
 

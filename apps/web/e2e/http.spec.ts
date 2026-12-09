@@ -60,7 +60,11 @@ test.describe('security headers', () => {
 		const html = await response.text();
 		const scripts = [...html.matchAll(/<script\b[^>]*>/g)]
 			.map((match) => match[0])
-			.filter((script) => !script.includes('type="application/ld+json"'));
+			.filter(
+				(script) =>
+					!script.includes('type="application/ld+json"') &&
+					!script.includes('type="application/json"'),
+			);
 		expect(scripts.length).toBeGreaterThan(0);
 		for (const script of scripts) {
 			expect(script).toContain(`nonce="${nonce}"`);

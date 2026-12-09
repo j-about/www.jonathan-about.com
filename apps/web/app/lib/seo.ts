@@ -1,12 +1,23 @@
 /**
  * Search engine and social metadata of a page: title, description, canonical
- * URL, Open Graph and X card, and the JSON-LD `Person` and `WebSite`.
+ * URL, Open Graph and X card, and the JSON-LD `Person` and `WebSite`. The
+ * document renders the descriptors in `<head>` (`app/components/Meta.tsx`).
  */
-
-import type { MetaDescriptor } from 'react-router';
 
 /** Robots directive of pages that must not be indexed (preview mode, error pages). */
 export const NOINDEX_CONTENT = 'noindex, nofollow';
+
+/**
+ * One element of `<head>`: `<title>`, `<meta name>`, `<meta property>`,
+ * `<link>` or a JSON-LD `<script>`. The attributes are rendered in the order
+ * of the object's keys.
+ */
+export type MetaDescriptor =
+	| { readonly title: string }
+	| { readonly name: string; readonly content: string }
+	| { readonly property: string; readonly content: string }
+	| { readonly tagName: 'link'; readonly rel: string; readonly href: string }
+	| { readonly 'script:ld+json': Readonly<Record<string, unknown>> };
 
 export interface ShareImage {
 	/** Absolute URL of the image, on the website's origin. */
@@ -120,9 +131,9 @@ export function structuredData(input: StructuredDataInput): Record<string, unkno
 }
 
 /**
- * Serialises JSON for an inline `<script type="application/ld+json">`:
- * `<`, `>`, `&` and the line separators are escaped, so content can never
- * close the script element.
+ * Serialises JSON for a data block, `<script type="application/ld+json">` or
+ * `<script type="application/json">`: `<`, `>`, `&` and the line separators
+ * are escaped, so content can never close the script element.
  */
 export function serialiseJsonForScript(value: unknown): string {
 	return JSON.stringify(value)

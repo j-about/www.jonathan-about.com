@@ -1,14 +1,18 @@
 /**
- * Response headers of everything React Router answers (documents, data
- * requests and resource routes), set by the root route's middleware.
+ * Response headers of everything the site router answers (documents, data
+ * responses and resource routes), applied once the status and the
+ * `Content-Type` of the response are set and before its body is written.
+ * Documents also need the extra origins of their policy, read beforehand
+ * with `policyOrigins`.
  *
  * - `Content-Security-Policy`: the document policy with the request's nonce
  *   and the extra origins of `site_settings` for HTML documents; the
- *   restrictive non-document policy for everything else, unless the route
+ *   restrictive non-document policy for everything else, unless the handler
  *   set one.
- * - `Cache-Control`: `private, no-cache` unless the route set one (documents
- *   carry a per-request nonce and must never be stored by shared caches);
- *   `private, no-store` and `X-Robots-Tag: noindex, nofollow` in preview mode.
+ * - `Cache-Control`: `private, no-cache` unless the handler set one
+ *   (documents carry a per-request nonce and must never be stored by shared
+ *   caches); `private, no-store` and `X-Robots-Tag: noindex, nofollow` in
+ *   preview mode.
  * - `Retry-After` on 503 responses.
  *
  * The headers sent with every response (HSTS, `nosniff`, referrer and
@@ -16,56 +20,60 @@
  * `server/app.ts`.
  */
 
-import type { MiddlewareFunction } from 'react-router';
 import { RETRY_AFTER_SECONDS } from '../lib/errors.ts';
 import { NOINDEX_CONTENT } from '../lib/seo.ts';
 import { buildDocumentPolicy, NON_DOCUMENT_POLICY } from './csp.server.ts';
-import { requestScope } from './pages.server.ts';
+import type { RequestScope } from './scope.server.ts';
 
-/** Extra origins of the policy: none while `site_settings` cannot be read. */
-async function extraOrigins(
-	read: () => Promise<{ readonly site: { readonly cspExtraOrigins: readonly string[] } }>,
-) {
+/** The part of a Node.js response whose headers are set. */
+export interface HeaderTarget {
+	readonly statusCode: number;
+	getHeader(name: string): number | string | string[] | undefined;
+	hasHeader(name: string): boolean;
+	setHeader(name: string, value: string): unknown;
+}
+
+/** Extra origins of the document policy: none while `site_settings` cannot be read. */
+export async function policyOrigins(scope: RequestScope): Promise<readonly string[]> {
 	try {
-		return (await read()).site.cspExtraOrigins;
+		return (await scope.state.content.layout()).site.cspExtraOrigins;
 	} catch {
 		return [];
 	}
 }
 
-export const responseHeadersMiddleware: MiddlewareFunction<Response> = async (
-	{ context },
-	next,
-) => {
-	const { services, state } = requestScope(context);
-	const response = await next();
-	const { headers } = response;
-	const isDocument = headers.get('Content-Type')?.startsWith('text/html') === true;
+export function applyResponseHeaders(
+	response: HeaderTarget,
+	scope: RequestScope,
+	extraOrigins: readonly string[],
+): void {
+	const { services, state } = scope;
+	const contentType = response.getHeader('Content-Type');
+	const isDocument = typeof contentType === 'string' && contentType.startsWith('text/html');
 
 	if (isDocument) {
-		headers.set(
+		response.setHeader(
 			'Content-Security-Policy',
 			buildDocumentPolicy({
 				nonce: state.nonce,
 				frameAncestor: services.environment.directusPublicUrl,
-				extraOrigins: await extraOrigins(() => state.content.layout()),
+				extraOrigins,
 				upgradeInsecureRequests: services.environment.siteUrl.startsWith('https:'),
 				development: services.environment.nodeEnv === 'development',
 			}),
 		);
-	} else if (!headers.has('Content-Security-Policy')) {
-		headers.set('Content-Security-Policy', NON_DOCUMENT_POLICY);
+	} else if (!response.hasHeader('Content-Security-Policy')) {
+		response.setHeader('Content-Security-Policy', NON_DOCUMENT_POLICY);
 	}
 
 	if (state.preview) {
-		headers.set('Cache-Control', 'private, no-store');
-		headers.set('X-Robots-Tag', NOINDEX_CONTENT);
-	} else if (!headers.has('Cache-Control')) {
-		headers.set('Cache-Control', 'private, no-cache');
+		response.setHeader('Cache-Control', 'private, no-store');
+		response.setHeader('X-Robots-Tag', NOINDEX_CONTENT);
+	} else if (!response.hasHeader('Cache-Control')) {
+		response.setHeader('Cache-Control', 'private, no-cache');
 	}
 
-	if (response.status === 503 && !headers.has('Retry-After')) {
-		headers.set('Retry-After', String(RETRY_AFTER_SECONDS));
+	if (response.statusCode === 503 && !response.hasHeader('Retry-After')) {
+		response.setHeader('Retry-After', String(RETRY_AFTER_SECONDS));
 	}
-	return response;
-};
+}
