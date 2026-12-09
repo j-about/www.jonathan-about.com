@@ -1,16 +1,18 @@
 /**
- * Server rendering of HTML documents, streamed with React's
- * `renderToPipeableStream` once the data of the location is loaded.
+ * Server rendering of HTML documents with React's `renderToPipeableStream`,
+ * once the data of the location is loaded: the response starts with the
+ * status of that data, and the document is written as React produces it.
  *
  * Every document is rendered with the nonce of its request: React puts it on
  * the bootstrap module, the module preloads and the inline scripts it emits,
  * and `NonceProvider` makes it available to the components. Crawlers get the
- * complete document at once (`onAllReady`); browsers get the shell as soon as
- * it is ready. A `HEAD` request gets the status and the headers only.
+ * complete document at once (`onAllReady`); browsers get it as soon as its
+ * shell is ready. A `HEAD` request gets the status and the headers only.
  *
- * A document whose shell fails to render is rendered again as the 500 page;
- * if that fails too, the response is a plain 500 text. Rendering stops after
- * `STREAM_TIMEOUT_MS`, or as soon as the client goes away.
+ * A document that fails to render before its first byte is sent, in its
+ * shell or in its page, is rendered again as the 500 page, with the same
+ * layout; if that fails too, the response is a plain 500 text. Rendering
+ * stops after `STREAM_TIMEOUT_MS`, or as soon as the client goes away.
  */
 
 import type { ServerResponse } from 'node:http';
@@ -28,7 +30,7 @@ import {
 import { App } from './root.tsx';
 import type { DocumentScripts } from './server/client-manifest.server.ts';
 
-/** Time after which the rendering of a document still streaming is aborted, in milliseconds. */
+/** Time after which the rendering of a document is aborted, by default, in milliseconds. */
 const STREAM_TIMEOUT_MS = 5_000;
 
 export const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
@@ -80,26 +82,76 @@ function responseDone(response: ServerResponse): Promise<void> {
 
 type Attempt = 'page' | 'error-page';
 
+/** The render of the 500 page in place of `render`'s page, with the same layout. */
+function errorPageRender(render: DocumentRender): DocumentRender {
+	const { document, data } = render.payload;
+	return {
+		...render,
+		payload: { document, data: { layout: data.layout, page: { kind: 'error' } } },
+	};
+}
+
 function renderAttempt(
 	response: ServerResponse,
 	request: DocumentRequest,
 	render: DocumentRender,
 	attempt: Attempt,
+	timeoutMs: number,
 ): void {
 	const { payload, nonce } = render;
-	let status = statusOf(payload.data.page);
+	const status = statusOf(payload.data.page);
+	/** Part of the document is sent: errors no longer change the response. */
 	let shellSent = false;
+	/** An error happened before anything was sent: this render is replaced. */
+	let failedBeforeShell = false;
+	/** This render was given up for another one, or for no response. */
+	let abandoned = false;
 	const store = createRouteDataStore({
 		key: dataKey(new URL(request.location, 'http://localhost')),
 		data: payload.data,
 	});
 	const waitForAllContent = request.userAgent !== null && isbot(request.userAgent);
-	let timeout: ReturnType<typeof setTimeout> | undefined;
+
+	const stop = (): void => {
+		abandon(request.signal.reason);
+	};
+	const timeout = setTimeout(() => {
+		abort(new Error(`The document was not complete after ${timeoutMs} ms`));
+	}, timeoutMs);
+	const release = (): void => {
+		clearTimeout(timeout);
+		request.signal.removeEventListener('abort', stop);
+	};
+	/** Stops this render without sending it. */
+	function abandon(reason?: unknown): void {
+		abandoned = true;
+		release();
+		abort(reason);
+	}
+	/** Answers in place of this render: the 500 page, else a plain 500, or nothing for a gone client. */
+	const replace = (): void => {
+		abandon();
+		if (request.signal.aborted) {
+			response.destroy();
+		} else if (attempt === 'page') {
+			renderAttempt(response, request, errorPageRender(render), 'error-page', timeoutMs);
+		} else {
+			sendRenderFailure(response, render);
+		}
+	};
 	const send = (): void => {
+		if (abandoned) {
+			return;
+		}
+		if (failedBeforeShell || request.signal.aborted) {
+			replace();
+			return;
+		}
 		shellSent = true;
 		sendHead(response, status, render);
 		pipe(response);
 	};
+
 	const { pipe, abort } = renderToPipeableStream(
 		<NonceProvider nonce={nonce}>
 			<StaticRouter location={request.location}>
@@ -120,29 +172,16 @@ function renderAttempt(
 			progressiveChunkSize: Number.POSITIVE_INFINITY,
 			...(waitForAllContent ? { onAllReady: send } : { onShellReady: send }),
 			onShellError() {
-				clearTimeout(timeout);
-				if (request.signal.aborted) {
-					response.destroy();
-				} else if (attempt === 'page') {
-					renderAttempt(
-						response,
-						request,
-						{
-							...render,
-							payload: {
-								document: payload.document,
-								data: { layout: payload.data.layout, page: { kind: 'error' } },
-							},
-						},
-						'error-page',
-					);
-				} else {
-					sendRenderFailure(response, render);
+				if (!abandoned) {
+					replace();
 				}
 			},
 			onError(error: unknown) {
+				if (abandoned) {
+					return;
+				}
 				if (!shellSent) {
-					status = 500;
+					failedBeforeShell = true;
 				}
 				if (!request.signal.aborted) {
 					render.reportError(error, shellSent);
@@ -150,18 +189,13 @@ function renderAttempt(
 			},
 		},
 	);
-	timeout = setTimeout(() => {
-		abort(new Error(`The document was not complete after ${STREAM_TIMEOUT_MS} ms`));
-	}, STREAM_TIMEOUT_MS);
-	const stop = (): void => {
-		clearTimeout(timeout);
-		abort(request.signal.reason);
-	};
 	request.signal.addEventListener('abort', stop, { once: true });
-	response.once('close', () => {
-		clearTimeout(timeout);
-		request.signal.removeEventListener('abort', stop);
-	});
+	response.once('close', release);
+}
+
+export interface RenderOptions {
+	/** Time after which a document still rendering is aborted, in milliseconds. */
+	readonly timeoutMs?: number;
 }
 
 /** Renders the document of `request` into `response`; resolves once the response is done. */
@@ -169,6 +203,7 @@ export function renderDocument(
 	response: ServerResponse,
 	request: DocumentRequest,
 	render: DocumentRender,
+	options: RenderOptions = {},
 ): Promise<void> {
 	if (request.method === 'HEAD') {
 		sendHead(response, statusOf(render.payload.data.page), render);
@@ -176,6 +211,6 @@ export function renderDocument(
 		return Promise.resolve();
 	}
 	const done = responseDone(response);
-	renderAttempt(response, request, render, 'page');
+	renderAttempt(response, request, render, 'page', options.timeoutMs ?? STREAM_TIMEOUT_MS);
 	return done;
 }

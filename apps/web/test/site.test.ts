@@ -1,65 +1,26 @@
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { SkillGroupContent } from '../app/lib/content.ts';
 import { DOCUMENT_PAYLOAD_ID, parseDocumentPayload } from '../app/lib/route-data.ts';
+import { NOINDEX_CONTENT } from '../app/lib/seo.ts';
 import type { ContentReader } from '../app/server/content.server.ts';
 import { NON_DOCUMENT_POLICY } from '../app/server/csp.server.ts';
 import { ContentUnavailableError } from '../app/server/errors.server.ts';
 import type { ServerServices } from '../app/server/scope.server.ts';
 import { createSiteRouter } from '../app/server/site.server.ts';
 import { createPreviewCookieValue, PREVIEW_COOKIE } from '../app/server/tokens.server.ts';
-import {
-	CONTACT_LINKS,
-	EDUCATION,
-	LAYOUT,
-	LEGAL_SECTIONS,
-	PROJECTS,
-	type RecordedLog,
-	recordingLogger,
-	SKILL_GROUPS,
-} from './fixtures.ts';
-
-const PREVIEW_TOKEN = 'b'.repeat(64);
-
-const READER: ContentReader = {
-	layout: async () => LAYOUT,
-	skillGroups: async () => SKILL_GROUPS,
-	projects: async () => PROJECTS,
-	education: async () => EDUCATION,
-	contactLinks: async () => CONTACT_LINKS,
-	legalSections: async () => LEGAL_SECTIONS,
-};
+import { PREVIEW_TOKEN, READER, type RecordedLog, SKILL_GROUPS, testServices } from './fixtures.ts';
 
 const unavailable = async (): Promise<never> => {
 	throw new ContentUnavailableError('site_settings');
 };
 
-/** Content of each test path prefix: `/down` has no content, `/broken` fails. */
+/** Content of the requests of the current test. */
 let reader: ContentReader = READER;
 const logs: RecordedLog[] = [];
 
-const services: ServerServices = {
-	environment: {
-		nodeEnv: 'test',
-		port: 0,
-		siteUrl: 'https://www.example.com',
-		directusInternalUrl: 'http://directus:8055',
-		directusPublicUrl: 'https://studio.example.com',
-		directusToken: 'token',
-		revalidateToken: 'a'.repeat(64),
-		previewToken: PREVIEW_TOKEN,
-	},
-	logger: recordingLogger(logs),
-	content: { reader: () => reader, invalidate: () => {} },
-	directus: {
-		request: async () => {
-			throw new Error('not used');
-		},
-		ping: async () => true,
-		fetchAsset: async () => new Response(null, { status: 404 }),
-	},
-	now: Date.now,
-};
+const services: ServerServices = testServices({ reader: () => reader, logs });
 
 let base = '';
 let close: () => void = () => {};
@@ -84,6 +45,10 @@ afterAll(() => {
 
 async function get(path: string, init: RequestInit = {}): Promise<Response> {
 	return fetch(`${base}${path}`, init);
+}
+
+function errorLogs(): RecordedLog[] {
+	return logs.filter((entry) => entry.level === 'error');
 }
 
 function withReader(next: ContentReader, run: () => Promise<void>): () => Promise<void> {
@@ -228,4 +193,44 @@ describe('documents', () => {
 			expect(await response.text()).toContain('<title>503: service unavailable</title>');
 		}),
 	);
+});
+
+describe('documents whose page fails to render', () => {
+	/** Skill groups of the wrong shape: the loader passes them on, the page cannot render them. */
+	const MALFORMED_GROUPS = [
+		{ id: 1, category: 'Languages', matrixAlias: '', skills: null },
+	] as unknown as readonly SkillGroupContent[];
+
+	const USER_AGENTS = {
+		browser: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0 Safari/537.36',
+		crawler: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+	};
+
+	for (const [client, userAgent] of Object.entries(USER_AGENTS)) {
+		it(
+			`are the 500 page with the layout, never indexed (${client})`,
+			withReader({ ...READER, skillGroups: async () => MALFORMED_GROUPS }, async () => {
+				logs.length = 0;
+				const response = await get('/skills', { headers: { 'User-Agent': userAgent } });
+				expect(response.status).toBe(500);
+				expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+				const html = await response.text();
+				expect(html).toContain('<title>500: internal error | Jane Doe</title>');
+				expect(html).toContain(`<meta name="robots" content="${NOINDEX_CONTENT}"/>`);
+				expect(html).not.toContain('rel="canonical"');
+				expect(html).toContain('Something went wrong while rendering this page.');
+				expect(html).toContain('<nav');
+				const block = new RegExp(
+					`<script type="application/json" id="${DOCUMENT_PAYLOAD_ID}">([^<]*)</script>`,
+				).exec(html)?.[1];
+				expect(parseDocumentPayload(block ?? '')?.data.page).toEqual({ kind: 'error' });
+				expect(errorLogs()).toEqual([
+					expect.objectContaining({
+						message: 'Request failed',
+						fields: expect.objectContaining({ method: 'GET', path: '/skills' }),
+					}),
+				]);
+			}),
+		);
+	}
 });
