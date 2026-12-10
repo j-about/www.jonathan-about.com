@@ -10,8 +10,11 @@
  * the output or taller than a screen with its heading, so the page never
  * scrolls horizontally and the logo fits one screen. The client corrects the
  * size for user styles (`app/lib/art-fit.ts`); where nothing corrects it, the
- * box, the named image, scrolls the art. Tab stops and row height are those
- * of the Studio's preview (`@jonathan-about/shared/terminal`).
+ * box, the named image, scrolls the art. The box is rendered in the Tab order
+ * so that the keyboard can scroll it there in every browser; the client keeps
+ * it there only while it scrolls. The column a tab character reaches and the
+ * row height are those of the Studio's preview
+ * (`@jonathan-about/shared/terminal`).
  */
 
 import {
@@ -42,6 +45,8 @@ export function AsciiLogo({
 			className="ascii-logo"
 			role="img"
 			aria-label={label}
+			// biome-ignore lint/a11y/noNoninteractiveTabindex: the box scrolls the art where nothing fits it, and WebKit lets the keyboard scroll only a box that takes focus.
+			tabIndex={0}
 			data-block={ASCII_ART_BLOCK}
 			{...editAttributes}
 		>

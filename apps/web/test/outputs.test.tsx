@@ -276,7 +276,11 @@ describe('page outputs', () => {
 		const container = renderAt('/projects/alpha', <ProjectOutput project={firstProject()} />);
 		const logo = screen.getByRole('img', { name: 'Alpha' });
 		const art = logo.querySelector('pre');
+		expect(logo.getAttribute('tabindex'), 'the box in the Tab order, for when it scrolls').toBe(
+			'0',
+		);
 		expect(art?.getAttribute('aria-hidden')).toBe('true');
+		expect(art?.hasAttribute('tabindex'), 'never the art').toBe(false);
 		expect(art?.textContent).toBe(' /\\\n/--\\');
 		expect(art?.getAttribute('style')).toContain('--ascii-columns: 4');
 		expect(screen.getByRole('link', { name: 'alpha.example.com' }).getAttribute('rel')).toBe(

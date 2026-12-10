@@ -81,9 +81,10 @@ tests check, and the manual checks with screen readers that the automated tests 
   other keys of the browser, from its top or from the target of the address's fragment, and the
   output never scrolls on its own, so the keyboard and screen readers reach all of it. Focus stays
   where it was. A project's ASCII logo that user styles widen scrolls sideways in its box rather
-  than clip, as without JavaScript. The box is the image named after the project: a browser that
-  lets the keyboard scroll it (Chrome, Firefox) focuses the image, never the art, which is hidden
-  from assistive technologies.
+  than clip, as without JavaScript. The box is the image named after the project; there it is a Tab
+  stop in every browser, and the arrow keys scroll it, while the art, hidden from assistive
+  technologies, never takes focus. Where the website's script runs, it fits the logo to its screen
+  and keeps the box a Tab stop only while it scrolls.
 - **Motion and sound.** With `prefers-reduced-motion: reduce`, page changes show at once, the gate's
   cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven
   times (under five seconds). Nothing plays before the first click or key press; the hum then
@@ -113,8 +114,9 @@ tests check, and the manual checks with screen readers that the automated tests 
   rules and axe's best practices on every page, the 404 page, a second screen, the command
   transcript, the gate and the playing intro, in Chromium, Firefox and WebKit on desktop and phone;
   the 503 page at 1280x800 and 390x844 (`e2e/stack/directus-down.spec.ts`); `/skills`, `/legal` at a
-  fragment, the 404 page and a document rendered with the gate laid out without the website's
-  script, which cannot start (`e2e/start.spec.ts`). No violation is allowed.
+  fragment, the 404 page, a document rendered with the gate and a project page at 320x568 under WCAG
+  text spacing, its ASCII logo scrolling in its box, laid out without the website's script, which
+  cannot start (`e2e/start.spec.ts`). No violation is allowed.
 - **Keyboard** (`e2e/terminal.spec.ts`, `e2e/gate.spec.ts`, `e2e/start.spec.ts`,
   `e2e/intro.spec.ts`, `e2e/screens.spec.ts`, `e2e/focus.spec.ts`, `e2e/command-line.spec.ts`,
   `e2e/sound.spec.ts`): Tab order (skip link, output, menu, command line, status bar), the skip
@@ -128,13 +130,14 @@ tests check, and the manual checks with screen readers that the automated tests 
   focused on its main area, scrolling with Page Down and at the target of the address's fragment,
   when the website's script cannot start), a page without the gate whose script cannot start (Page
   Down from the main area scrolling the document, from its top or from the target of the address's
-  fragment, focus left where it was; Tab never stopping on the art of a project's ASCII logo whose
-  box scrolls, also without JavaScript), the links of the contents of `/legal` (focus on their
-  section at 1280x800, at 320x568 and when the page scrolls, also for the link the address names and
-  for one link after another, nothing announced; focus on the display after Back and Forward), and
-  the intro and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top;
-  Escape at any moment; a held Enter that does not press `Skip intro`; focus on the main area and
-  the title announced once at the end, also after a page change under the intro).
+  fragment, focus left where it was; Tab reaching the box of a project's ASCII logo that scrolls,
+  the arrow keys scrolling it, and never stopping on its art, also without JavaScript; no Tab stop
+  on a logo that does not scroll), the links of the contents of `/legal` (focus on their section at
+  1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
+  link after another, nothing announced; focus on the display after Back and Forward), and the intro
+  and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at
+  any moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
+  announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
@@ -290,9 +293,10 @@ date, versions and any failure in the pull request.
       clipped, a project's ASCII logo stays whole, the command field shows its whole placeholder,
       and focus stays on the display.
 - [ ] With the request for the client entry blocked as in the Page section, the same bookmarklet on
-      a project page at 320 CSS pixels: the ASCII logo scrolls sideways in its box, and Tab stops on
-      the box (Chrome, Firefox), which the reader announces as an image named after the project,
-      never as its characters.
+      a project page at 320 CSS pixels: the ASCII logo scrolls sideways in its box, Tab stops on the
+      box (Chrome, Firefox, and Safari with "Press Tab to highlight each item on a webpage" on), the
+      arrow keys scroll it, and the reader announces it as an image named after the project, never
+      as its characters.
 - [ ] Windows high contrast (forced colours): text, focus and buttons stay visible.
 - [ ] Reduced motion (operating system setting): page changes are instant, the gate's cursor does
       not blink.

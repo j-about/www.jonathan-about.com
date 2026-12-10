@@ -17,6 +17,7 @@
  */
 
 import { type ReactNode, useLayoutEffect } from 'react';
+import { ASCII_ART_BLOCK } from './art-fit.ts';
 import { SCREENS_ATTRIBUTE, type ScreenPlan, TERMINAL_CLASS } from './screens.ts';
 
 /**
@@ -36,7 +37,8 @@ export interface ApplicationStart {
 	 * Lays the page out as it is without scripting: the terminal marked
 	 * `data-screens="scroll"`, so the page is not split into screens and
 	 * scrolls as a document, with the target of the address's fragment, or
-	 * else the block at the top of the output, at the top of the window.
+	 * else the block at the top of the output, at the top of the window, and
+	 * every ASCII logo in the Tab order, as the server renders it.
 	 */
 	readonly showPage: () => void;
 	/**
@@ -90,9 +92,13 @@ const FALLBACK_LAYOUT: ScreenPlan['mode'] = 'scroll';
  * load; otherwise, when the output has been scrolled, the first block not
  * above its top edge is scrolled to the top of the window. Before the
  * document has loaded, the scroll waits for its `load` event: the stylesheet
- * and the fonts, which change where things are, have loaded by then.
+ * and the fonts, which change where things are, have loaded by then. It also
+ * puts every ASCII logo back in the Tab order, as the server renders it: the
+ * application takes a logo out of it while it does not scroll, and nothing
+ * fits the logos of a page laid out without the application, which can then
+ * scroll (`app/lib/art-fit.ts`).
  */
-export const START_SCRIPT = `(function(){var d=document,w=window,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS})})})();`;
+export const START_SCRIPT = `(function(){var d=document,w=window,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");[].forEach.call(t.querySelectorAll("[data-block=${ASCII_ART_BLOCK}]"),function(b){b.tabIndex=0});if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS})})})();`;
 
 /**
  * Tells the inline script that the application has started: from then on,

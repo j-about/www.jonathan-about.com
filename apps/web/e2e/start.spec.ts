@@ -291,6 +291,28 @@ test.describe('an ASCII logo widened by text spacing', () => {
 		expect(stops, 'Tab through the whole page').toBeLessThan(MAX_TAB_STOPS);
 	}
 
+	/**
+	 * Expects Tab, from the top of the page, to reach the box, the image named
+	 * after the project, and the arrow keys to scroll it then.
+	 */
+	async function expectKeyboardScrollsLogo(page: Page): Promise<void> {
+		const box = page.locator('.ascii-logo');
+		const focused = (): Promise<boolean> =>
+			box.evaluate((element) => element === document.activeElement);
+		let stops = 0;
+		while (!(await focused()) && stops < MAX_TAB_STOPS) {
+			await page.keyboard.press('Tab');
+			stops += 1;
+		}
+		await expect(box, 'Tab reaches the box').toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect
+			.poll(() => box.evaluate((element) => element.scrollLeft), {
+				message: 'the arrow keys scroll the box',
+			})
+			.toBeGreaterThan(0);
+	}
+
 	test('scrolls in its box, never clipped, on a page laid out without the application', async ({
 		page,
 	}) => {
@@ -299,6 +321,8 @@ test.describe('an ASCII logo widened by text spacing', () => {
 		await expect.poll(() => startFailed(page)).toBe(true);
 		await page.addStyleTag({ content: TEXT_SPACING_CSS });
 		await expectLogoScrolls(page);
+		await expectNoAxeViolations(page, 'a project page laid out without the application');
+		await expectKeyboardScrollsLogo(page);
 		await expectTabSkipsHiddenContent(page);
 	});
 
@@ -324,6 +348,7 @@ test.describe('an ASCII logo widened by text spacing', () => {
 			await page.goto(path);
 			await expect(page.locator('.terminal')).not.toHaveAttribute('data-screens');
 			await expectLogoScrolls(page);
+			await expectKeyboardScrollsLogo(page);
 			await expectTabSkipsHiddenContent(page);
 		});
 	});
@@ -338,6 +363,10 @@ test.describe('an ASCII logo widened by text spacing', () => {
 		const layout = await logoLayout(page);
 		expect(layout.scrolls, 'nothing to scroll in its box').toBeLessThanOrEqual(0);
 		expect(layout.clips, 'the whole drawing in its box').toBeLessThanOrEqual(0);
+		await expect(
+			page.locator('.ascii-logo'),
+			'no Tab stop for nothing to scroll',
+		).not.toHaveAttribute('tabindex');
 	});
 });
 

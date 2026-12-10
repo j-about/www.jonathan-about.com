@@ -54,7 +54,7 @@ import {
 	useState,
 } from 'react';
 import { NavigationType, useLocation, useNavigationType } from 'react-router';
-import { fitArt } from './art-fit.ts';
+import { fitArt, reachScrollingArt } from './art-fit.ts';
 import {
 	focusUntilBlur,
 	keepFocusOnDisplay,
@@ -299,6 +299,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				recordBlocks();
 			}
 			terminal.setAttribute(SCREENS_ATTRIBUTE, plan.mode);
+			reachScrollingArt(blocks);
 			if (plan.mode === 'scroll') {
 				recordBlocks();
 			}
