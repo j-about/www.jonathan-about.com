@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineColumns, TAB_SIZE, TERMINAL_COLOURS } from './terminal.ts';
+import { artColumns, drawnArt, lineColumns, TAB_SIZE, TERMINAL_COLOURS } from './terminal.ts';
 
 /** WCAG 2.2 relative luminance of an sRGB colour written `#rrggbb`. */
 function luminance(hex: string): number {
@@ -41,5 +41,34 @@ describe('lineColumns', () => {
 		expect(lineColumns('')).toBe(0);
 		expect(lineColumns('é—€')).toBe(3);
 		expect(lineColumns('😀a')).toBe(2);
+	});
+});
+
+describe('drawnArt', () => {
+	it('splits at every kind of line break', () => {
+		expect(drawnArt('a\r\nb\rc\nd')).toEqual({ lines: ['a', 'b', 'c', 'd'], firstLine: 0 });
+	});
+
+	it('removes the whitespace at the end of each line, and only there', () => {
+		expect(drawnArt('  a \t\n\tb\u00a0\u3000\n c  d  ').lines).toEqual(['  a', '\tb', ' c  d']);
+	});
+
+	it('leaves out the blank lines at the start and the end, and counts those at the start', () => {
+		expect(drawnArt('\n \t\r\n  x \n\n \ny\n  \n\n')).toEqual({
+			lines: ['  x', '', '', 'y'],
+			firstLine: 2,
+		});
+	});
+
+	it('draws nothing for empty or blank text', () => {
+		expect(drawnArt('')).toEqual({ lines: [], firstLine: 0 });
+		expect(drawnArt(' \n\t\r\n\n')).toEqual({ lines: [], firstLine: 0 });
+	});
+});
+
+describe('artColumns', () => {
+	it('gives the width of the widest line, tabs to their stop', () => {
+		expect(artColumns(['ab', '\tc', ''])).toBe(9);
+		expect(artColumns([])).toBe(0);
 	});
 });

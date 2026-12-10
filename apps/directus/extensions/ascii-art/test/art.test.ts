@@ -1,14 +1,17 @@
+import { artColumns, drawnArt } from '@jonathan-about/shared/terminal';
 import { describe, expect, it } from 'vitest';
 import { lineEndingOf, linesOf, measureArt, toEditorText, toStoredText } from '../src/art.ts';
 import { seededLogo } from './seed.ts';
 
 describe('measureArt', () => {
-	it('measures the seeded logo: 35 columns, 18 rows, LF line breaks', () => {
+	it('measures the seeded logo as the website draws it: 34 columns, 18 rows', () => {
 		expect(measureArt(seededLogo, 36)).toEqual({
-			columns: 35,
+			columns: 34,
 			rows: 18,
 			lineEnding: 'LF',
 			tabs: 0,
+			blankEdgeLines: 0,
+			trailingWhitespace: true,
 			linesOverLimit: [],
 		});
 	});
@@ -20,19 +23,48 @@ describe('measureArt', () => {
 		expect(measures.linesOverLimit).toEqual([2, 4]);
 	});
 
-	it('counts trailing spaces as columns', () => {
-		expect(measureArt('ab   ', 36).columns).toBe(5);
+	it('numbers the lines over the limit as the editor does, blank lines at the start included', () => {
+		const text = ['', '  ', 'x'.repeat(37), 'x', '', 'x'.repeat(38), ''].join('\r\n');
+		const measures = measureArt(text, 36);
+		expect(measures.rows).toBe(4);
+		expect(measures.blankEdgeLines).toBe(2);
+		expect(measures.linesOverLimit).toEqual([3, 6]);
 	});
 
-	it('counts zero rows for empty text and no extra row after a final line break', () => {
-		expect(measureArt('', 36).rows).toBe(0);
-		expect(measureArt('a\nb\n', 36).rows).toBe(2);
-		expect(measureArt('a\n\n', 36).rows).toBe(2);
-		expect(measureArt('\n', 36).rows).toBe(1);
+	it('leaves the whitespace at line ends out of the columns, as the website does', () => {
+		expect(measureArt('ab   ', 36)).toMatchObject({ columns: 2, trailingWhitespace: true });
+		expect(measureArt(`ab${' '.repeat(40)}\t`, 36)).toMatchObject({
+			columns: 2,
+			linesOverLimit: [],
+		});
+		expect(measureArt('  ab', 36)).toMatchObject({ columns: 4, trailingWhitespace: false });
 	});
 
-	it('counts the tabs', () => {
-		expect(measureArt('\ta\tb', 36).tabs).toBe(2);
+	it('leaves the blank lines at the start and end out of the rows, not those between', () => {
+		expect(measureArt('\n \na\n\nb\n\t\n\n', 36)).toMatchObject({
+			rows: 3,
+			blankEdgeLines: 4,
+			trailingWhitespace: false,
+		});
+		expect(measureArt('a\nb\n', 36)).toMatchObject({ rows: 2, blankEdgeLines: 0 });
+	});
+
+	it('counts nothing for empty or blank text', () => {
+		expect(measureArt('', 36)).toMatchObject({ columns: 0, rows: 0, blankEdgeLines: 0 });
+		expect(measureArt('\n', 36)).toMatchObject({ columns: 0, rows: 0, blankEdgeLines: 1 });
+		expect(measureArt(' \n\t', 36)).toMatchObject({ columns: 0, rows: 0, blankEdgeLines: 2 });
+	});
+
+	it('counts the tabs drawn, not those at line ends', () => {
+		expect(measureArt('\ta\tb\t', 36).tabs).toBe(2);
+	});
+
+	it('measures as the website draws: drawnArt from the shared terminal module', () => {
+		const text = '\r\n  \r\n /\\ \t\r\n\t/--\\\r\n \r\n';
+		const { lines } = drawnArt(text);
+		const measures = measureArt(text, 36);
+		expect(measures.rows).toBe(lines.length);
+		expect(measures.columns).toBe(artColumns(lines));
 	});
 });
 

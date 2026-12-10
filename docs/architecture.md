@@ -341,18 +341,20 @@ styles) keeps the focused element on the display if it was there before the chan
 it, moved just enough to be inside the window; a page scrolled away from the focused element keeps
 its place.
 
-**ASCII logo.** A project's logo (`app/components/AsciiLogo.tsx`) is at most the size of the text.
-The style sheet shrinks it to the width of the output (its columns counted with `lineColumns` from
-`@jonathan-about/shared/terminal`, a tab reaching the next stop every `TAB_SIZE` columns, as the
-browser draws it) and to the height of the output area less its heading and the blank line under it
-(its rows `ASCII_ART_LINE_HEIGHT` times the font size apart), so the project page fits its screens
-from the first paint, down to 320x568 on a touch screen. For the height it never shrinks below half
-the text size; the page then scrolls. When user styles widen the columns, heighten the rows or the
-heading, the client measures the logo before splitting and gives the style sheet the measured values
-(`app/lib/art-fit.ts`), so the logo is never clipped. Without scripting, or on a page laid out
-without the application, nothing measures it: its box, the image named after the project
-(`role="img"`), scrolls the art sideways, while the art, hidden from assistive technologies, neither
-clips nor scrolls, so a browser that lets the keyboard scroll the box focuses the named image.
+**ASCII logo.** A project's logo (`app/components/AsciiLogo.tsx`) is drawn as `drawnArt` from
+`@jonathan-about/shared/terminal` gives it, without the whitespace at line ends and the blank lines
+at its start and end, which the Studio's counters leave out too, and at most the size of the text.
+The style sheet shrinks it to the width of the output (its columns counted with `artColumns`, a tab
+reaching the next stop every `TAB_SIZE` columns, as the browser draws it) and to the height of the
+output area less its heading and the blank line under it (its rows `ASCII_ART_LINE_HEIGHT` times the
+font size apart), so the project page fits its screens from the first paint, down to 320x568 on a
+touch screen. For the height it never shrinks below half the text size; the page then scrolls. When
+user styles widen the columns, heighten the rows or the heading, the client measures the logo before
+splitting and gives the style sheet the measured values (`app/lib/art-fit.ts`), so the logo is never
+clipped. Without scripting, or on a page laid out without the application, nothing measures it: its
+box, the image named after the project (`role="img"`), scrolls the art sideways, while the art,
+hidden from assistive technologies, neither clips nor scrolls, so a browser that lets the keyboard
+scroll the box focuses the named image.
 
 Screens are changed with the status bar's previous and next buttons, Page Up and Page Down, and the
 arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address (absent

@@ -60,7 +60,7 @@ test('ascii-art edits the logo and the API stores it byte for byte', async ({ pa
 	await expect(editor).toBeVisible();
 	await expect(editor).toHaveValue(project.logo);
 	await expect(page.getByTestId('ascii-art-size')).toHaveText(
-		'35\u00a0columns × 18\u00a0rows · LF line breaks',
+		'34\u00a0columns × 18\u00a0rows · LF line breaks · whitespace at line ends, not drawn',
 	);
 
 	const preview = await fontFacts(page, '[data-testid="ascii-art-preview"]');
@@ -91,7 +91,7 @@ test('ascii-art edits the logo and the API stores it byte for byte', async ({ pa
 	const expected = `${FILLED_DRAWING}${TYPED_ENDING}`;
 	await expect(editor).toHaveValue(expected);
 	await expect(page.getByTestId('ascii-art-size')).toHaveText(
-		'40\u00a0columns × 6\u00a0rows · LF line breaks · 2\u00a0tabs, each up to the next multiple of 8 columns',
+		'40\u00a0columns × 6\u00a0rows · LF line breaks · 1\u00a0tab, each up to the next multiple of 8 columns · whitespace at line ends, not drawn',
 	);
 	await expect(page.getByTestId('ascii-art-warning')).toContainText(
 		'40 columns wide: more than the 36 columns of the smallest screen',
@@ -242,7 +242,7 @@ test('ascii-art speaks French in the French Studio', async ({ page }) => {
 	const project = await suretbonProject(page);
 	await openItem(page, `/admin/content/projects/${project.id}`);
 	await expect(page.getByTestId('ascii-art-size')).toHaveText(
-		'35\u00a0colonnes × 18\u00a0lignes · sauts de ligne LF',
+		'34\u00a0colonnes × 18\u00a0lignes · sauts de ligne LF · blancs en fin de ligne, non dessinés',
 	);
 	await page.getByTestId('ascii-art-editor').scrollIntoViewIfNeeded();
 	await screenshot(page, 'ascii-art-seeded-fr');

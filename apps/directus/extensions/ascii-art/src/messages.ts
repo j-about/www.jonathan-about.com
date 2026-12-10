@@ -7,6 +7,8 @@ export interface AsciiArtMessages {
 	readonly size: (columns: number, rows: number) => string;
 	readonly lineEnding: Readonly<Record<Exclude<LineEnding, 'none'>, string>>;
 	readonly tabs: (count: number, tabSize: number) => string;
+	readonly blankEdgeLines: (count: number) => string;
+	readonly trailingWhitespace: string;
 	readonly tooWideTitle: (columns: number, limit: number) => string;
 	readonly tooWideBody: (width: number, height: number, lines: readonly number[]) => string;
 	readonly previewCaption: (fontSizePx: number) => string;
@@ -35,6 +37,9 @@ export const catalogue: Catalogue<AsciiArtMessages> = {
 		},
 		tabs: (count, tabSize) =>
 			`${plural(count, 'tab', 'tabs')}, each up to the next multiple of ${tabSize} columns`,
+		blankEdgeLines: (count) =>
+			`${plural(count, 'blank line', 'blank lines')} at the start or end, not drawn`,
+		trailingWhitespace: 'whitespace at line ends, not drawn',
 		tooWideTitle: (columns, limit) =>
 			`${columns} columns wide: more than the ${limit} columns of the smallest screen`,
 		tooWideBody: (width, height, lines) =>
@@ -59,6 +64,11 @@ export const catalogue: Catalogue<AsciiArtMessages> = {
 		},
 		tabs: (count, tabSize) =>
 			`${plural(count, 'tabulation', 'tabulations')}, chacune jusqu’au multiple de ${tabSize} colonnes suivant`,
+		blankEdgeLines: (count) =>
+			`${plural(count, 'ligne vide', 'lignes vides')} au début ou à la fin, non ${
+				count === 1 ? 'dessinée' : 'dessinées'
+			}`,
+		trailingWhitespace: 'blancs en fin de ligne, non dessinés',
 		tooWideTitle: (columns, limit) =>
 			`${columns} colonnes de large${NBSP}: plus que les ${limit} colonnes du plus petit écran`,
 		tooWideBody: (width, height, lines) =>

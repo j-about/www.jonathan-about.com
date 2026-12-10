@@ -294,6 +294,19 @@ describe('page outputs', () => {
 		expect(art?.style.getPropertyValue('--ascii-line-height')).toBe(String(ASCII_ART_LINE_HEIGHT));
 	});
 
+	it('ASCII logo: drawn without whitespace at line ends and blank lines around it', () => {
+		render(<AsciiLogo art={'\r\n  \n ab  \r\n\tc\t\n\n \n'} label="Trimmed" />);
+		const art = screen.getByRole('img', { name: 'Trimmed' }).querySelector('pre');
+		expect(art?.textContent).toBe(' ab\n\tc');
+		expect(art?.style.getPropertyValue('--ascii-columns')).toBe('9');
+		expect(art?.style.getPropertyValue('--ascii-rows')).toBe('2');
+	});
+
+	it('ASCII logo: nothing for a blank drawing', () => {
+		const { container } = render(<AsciiLogo art={' \n\t\n'} label="Blank" />);
+		expect(container.innerHTML).toBe('');
+	});
+
 	it('education: dates, field, degree and school, ongoing entries end with ui_ongoing', () => {
 		renderAt(
 			'/education',
