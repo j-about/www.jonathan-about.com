@@ -2,8 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+	focusUntilBlur,
 	handFocus,
 	handFocusFrom,
+	keepFocusOnDisplay,
 	keepFocusOnScreen,
 	onDisplay,
 	topOnDisplay,
@@ -57,6 +59,47 @@ describe('keepFocusOnScreen', () => {
 	});
 });
 
+describe('focusUntilBlur', () => {
+	it('focuses an element that does not take focus until it loses focus', () => {
+		document.body.innerHTML = '<section id="terms"><h2>Terms</h2></section><a href="/a">a</a>';
+		const section = document.querySelector<HTMLElement>('section');
+		const link = document.querySelector('a');
+		if (section === null || link === null) {
+			throw new Error('the page is incomplete');
+		}
+		focusUntilBlur(section);
+		expect(document.activeElement).toBe(section);
+		expect(section.getAttribute('tabindex')).toBe('-1');
+		link.focus();
+		expect(section.hasAttribute('tabindex')).toBe(false);
+	});
+
+	it('keeps the tabindex of an element that has one', () => {
+		document.body.innerHTML = '<main tabindex="-1"></main>';
+		const main = document.querySelector<HTMLElement>('main');
+		if (main === null) {
+			throw new Error('the page has no main');
+		}
+		focusUntilBlur(main);
+		expect(document.activeElement).toBe(main);
+		main.blur();
+		expect(main.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('leaves an element that cannot take focus as it was', () => {
+		document.body.innerHTML = '<div inert=""><section id="terms"></section></div>';
+		const section = document.querySelector<HTMLElement>('section');
+		if (section === null) {
+			throw new Error('the page has no section');
+		}
+		const focus = vi.spyOn(section, 'focus').mockImplementation(() => {});
+		focusUntilBlur(section);
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+		expect(document.activeElement).not.toBe(section);
+		expect(section.hasAttribute('tabindex')).toBe(false);
+	});
+});
+
 describe('handFocus', () => {
 	it('moves focus to the element given', () => {
 		const field = document.createElement('input');
@@ -104,6 +147,81 @@ describe('onDisplay', () => {
 		expect(onDisplay(laidOut(-5, 10))).toBe(true);
 		expect(onDisplay(laidOut(height - 1, 10))).toBe(true);
 		expect(onDisplay(laidOut(height, 10))).toBe(false);
+	});
+});
+
+/**
+ * A page that scrolls: an output of three blocks, the first above the window,
+ * the second and third in it, a section holding the third, and a field
+ * outside the output.
+ */
+function scrolledOutput(): {
+	output: HTMLElement;
+	blocks: HTMLElement[];
+	section: HTMLElement;
+	field: HTMLElement;
+} {
+	const output = document.createElement('div');
+	output.innerHTML = `
+		<p data-block=""><a href="/a">above</a></p>
+		<p data-block="">on the display</p>
+		<section id="terms"><h2 data-block="">Terms</h2></section>`;
+	const field = document.createElement('input');
+	document.body.append(output, field);
+	const blocks = Array.from(output.querySelectorAll<HTMLElement>('[data-block]'));
+	const section = output.querySelector('section');
+	if (blocks.length !== 3 || section === null) {
+		throw new Error('the output is incomplete');
+	}
+	const tops = [-200, 40, 120];
+	blocks.forEach((block, index) => {
+		vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, tops[index], 100, 20));
+	});
+	vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 100, 20));
+	const link = output.querySelector('a');
+	if (link !== null) {
+		vi.spyOn(link, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -200, 100, 20));
+	}
+	return { output, blocks, section, field };
+}
+
+describe('keepFocusOnDisplay', () => {
+	it('moves focus on the document to the element preferred when it is on the display', () => {
+		const { output, section } = scrolledOutput();
+		keepFocusOnDisplay(output, section);
+		expect(document.activeElement).toBe(section);
+		expect(section.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('moves focus off the display to the first block on the display', () => {
+		const { output, blocks, section } = scrolledOutput();
+		const link = output.querySelector('a');
+		link?.focus();
+		expect(document.activeElement).toBe(link);
+		vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -400, 100, 20));
+		keepFocusOnDisplay(output, section);
+		expect(document.activeElement).toBe(blocks[1]);
+	});
+
+	it('moves focus on a hidden screen, and never to a hidden block', () => {
+		const { output, blocks } = scrolledOutput();
+		blocks[1]?.setAttribute(HIDDEN_ATTRIBUTE, '');
+		blocks[0]?.setAttribute('tabindex', '0');
+		blocks[0]?.setAttribute(HIDDEN_ATTRIBUTE, '');
+		blocks[0]?.focus();
+		keepFocusOnDisplay(output, null);
+		expect(document.activeElement).toBe(blocks[2]);
+	});
+
+	it('leaves focus the visitor can see', () => {
+		const { output, blocks, section, field } = scrolledOutput();
+		field.focus();
+		keepFocusOnDisplay(output, section);
+		expect(document.activeElement).toBe(field);
+		blocks[1]?.setAttribute('tabindex', '0');
+		blocks[1]?.focus();
+		keepFocusOnDisplay(output, section);
+		expect(document.activeElement).toBe(blocks[1]);
 	});
 });
 

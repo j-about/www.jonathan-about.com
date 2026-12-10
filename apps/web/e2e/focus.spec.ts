@@ -4,8 +4,11 @@
  * hidden screen and never on the document.
  */
 
+import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
+import { SEED } from './support/seed.ts';
 import {
+	announcer,
 	expectFocusVisible,
 	nextFrames,
 	output,
@@ -14,6 +17,28 @@ import {
 	TEXT_SPACING_CSS,
 	waitForTerminal,
 } from './support/terminal.ts';
+
+/**
+ * Waits until focus is on something the visitor can see: an element that is
+ * not the document, not on a hidden screen, and inside the window.
+ */
+async function expectFocusOnDisplay(page: Page, label: string): Promise<void> {
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() => {
+					const active = document.activeElement;
+					return (
+						active !== null &&
+						active !== document.body &&
+						active.closest('[data-screen-hidden]') === null
+					);
+				}),
+			{ message: `${label}: focus is on an element of the screen shown` },
+		)
+		.toBe(true);
+	await expect(page.locator(':focus'), `${label}: focus is on the display`).toBeInViewport();
+}
 
 /** A window in which /contact takes several screens, with a mouse or a touch screen. */
 const SPLIT_VIEWPORT = { width: 480, height: 640 };
@@ -148,5 +173,170 @@ test.describe('focus after a screen change', () => {
 		await page.keyboard.press('PageDown');
 		await expect(pagerPosition(page)).toHaveText(/^2\//);
 		await expectFocusVisible(page, 'after Page Down');
+	});
+});
+
+test.describe('focus after a link to a fragment of the page', () => {
+	const section = SEED.legalSections.at(-1);
+	if (section === undefined) {
+		throw new Error('the seed has no legal section');
+	}
+	const windows = [
+		{ name: '1280x800', viewport: { width: 1280, height: 800 }, mode: 'fit' },
+		{ name: '320x568', viewport: { width: 320, height: 568 }, mode: 'fit' },
+		{
+			name: '640x360, where /legal scrolls',
+			viewport: { width: 640, height: 360 },
+			mode: 'scroll',
+		},
+	];
+	for (const { name, viewport, mode } of windows) {
+		for (const activation of ['Enter', 'a click']) {
+			test(`${activation} on a link of the contents of /legal at ${name} focuses its section`, async ({
+				page,
+			}) => {
+				await page.setViewportSize(viewport);
+				await page.goto('/legal');
+				await waitForTerminal(page);
+				await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+				const link = output(page).locator(`.toc a[href="#${section.slug}"]`);
+				if (activation === 'Enter') {
+					await link.focus();
+					await page.keyboard.press('Enter');
+				} else {
+					await link.click();
+				}
+				await expect(page).toHaveURL(new RegExp(`#${section.slug}$`));
+				const target = output(page).locator(`section#${section.slug}`);
+				await expect(target).toBeFocused();
+				await expect(target.locator('h2')).toBeInViewport();
+				if (mode === 'fit') {
+					await expect(pagerPosition(page)).not.toHaveText(/^1\//);
+				}
+				const focus = await page.evaluate(() => ({
+					onDocument: document.activeElement === document.body,
+					hidden: document.activeElement?.closest('[data-screen-hidden]') !== null,
+				}));
+				expect(focus, 'focus is on the section, shown').toEqual({
+					onDocument: false,
+					hidden: false,
+				});
+				await expect(announcer(page), 'focus, not the live region, tells the screen').toHaveText(
+					'',
+				);
+
+				await page.keyboard.press('Tab');
+				const afterTarget = await target.evaluate((element) => {
+					const active = document.activeElement;
+					return (
+						active !== null &&
+						(element.compareDocumentPosition(active) &
+							(Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINED_BY)) !==
+							0
+					);
+				});
+				expect(afterTarget, 'Tab goes on from the section').toBe(true);
+				await expectFocusVisible(page, 'after Tab');
+			});
+		}
+	}
+
+	const first = SEED.legalSections.at(0);
+	const before = SEED.legalSections.at(-2);
+	if (first === undefined || before === undefined) {
+		throw new Error('the seed has fewer than two legal sections');
+	}
+	for (const { name, viewport, mode } of windows) {
+		test(`links of the contents of /legal at ${name}, one after another and the same one twice, focus their section`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(viewport);
+			await page.goto('/legal');
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+			const entries = (): Promise<number> => page.evaluate(() => window.history.length);
+			const follow = async (slug: string, activation: 'Enter' | 'a click'): Promise<void> => {
+				const link = output(page).locator(`.toc a[href="#${slug}"]`);
+				await link.focus();
+				if (activation === 'Enter') {
+					await page.keyboard.press('Enter');
+				} else {
+					await link.click();
+				}
+				await expect(page).toHaveURL(new RegExp(`#${slug}$`));
+				const target = output(page).locator(`section#${slug}`);
+				await expect(target, `${activation} on the link to #${slug}`).toBeFocused();
+				await expect(target.locator('h2'), 'the section starts on the display').toBeInViewport();
+			};
+			await follow(section.slug, 'Enter');
+			const afterFirst = await entries();
+			await follow(section.slug, 'a click');
+			await follow(section.slug, 'Enter');
+			expect(await entries(), 'the link the address names replaces its entry').toBe(afterFirst);
+			await follow(first.slug, 'Enter');
+			expect(await entries(), 'a link to another fragment adds an entry').toBe(afterFirst + 1);
+		});
+	}
+
+	test('Back and Forward keep focus on the display when /legal scrolls', async ({ page }) => {
+		await page.setViewportSize({ width: 640, height: 360 });
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+		const scrollY = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY));
+		await output(page).locator(`.toc a[href="#${before.slug}"]`).focus();
+		await page.keyboard.press('Enter');
+		await expect(output(page).locator(`section#${before.slug}`)).toBeFocused();
+		const later = output(page).locator(`section#${section.slug} a`).first();
+		await later.focus();
+		await expect(later).toBeInViewport();
+		const place = await scrollY();
+		expect(place, 'the link is further down').toBeGreaterThan(0);
+
+		await page.goBack();
+		await expect(page).not.toHaveURL(/#/);
+		await expect.poll(scrollY, { message: 'Back returns to the top of the page' }).toBe(0);
+		await expectFocusOnDisplay(page, 'after Back');
+
+		await page.goForward();
+		await expect(page).toHaveURL(new RegExp(`#${before.slug}$`));
+		await expect.poll(scrollY, { message: 'Forward returns to the place left' }).toBe(place);
+		await expectFocusOnDisplay(page, 'after Forward');
+		await page.keyboard.press('Tab');
+		await expectFocusOnDisplay(page, 'after Tab');
+	});
+
+	test('Back and Forward keep focus on the screen shown when /legal is split', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'fit');
+		await output(page).locator(`.toc a[href="#${section.slug}"]`).focus();
+		await page.keyboard.press('Enter');
+		await expect(output(page).locator(`section#${section.slug}`)).toBeFocused();
+		const screen = (await pagerPosition(page).textContent()) ?? '';
+		expect(screen, 'the section is on a later screen').not.toMatch(/^1\//);
+
+		await page.goBack();
+		await expect(pagerPosition(page)).toHaveText(/^1\//);
+		await expectFocusOnDisplay(page, 'after Back');
+
+		await page.goForward();
+		await expect(pagerPosition(page)).toHaveText(screen);
+		await expectFocusOnDisplay(page, 'after Forward');
+	});
+
+	test('a page loaded at a fragment shows its section and leaves focus to the browser', async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto(`/legal#${section.slug}`);
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'fit');
+		const target = output(page).locator(`section#${section.slug}`);
+		await expect(target.locator('h2')).toBeInViewport();
+		await expect(pagerPosition(page)).not.toHaveText(/^1\//);
+		await expect(target).not.toBeFocused();
+		await expect(target).not.toHaveAttribute('tabindex');
 	});
 });

@@ -226,9 +226,13 @@ a:focus-visible {
 	margin-top: 0;
 }
 
-/* A block focused when a screen change hid the focused element (`app/lib/focus.ts`). */
+/*
+ * An element of the output that takes focus for a moment (`app/lib/focus.ts`): a block focused
+ * when a screen change hid the focused element, the target of a link to a fragment of the page.
+ * The outline is drawn inside, where the output area and the window never cut it.
+ */
 
-[data-block]:focus-visible {
+[data-output] [tabindex="-1"]:focus-visible {
 	outline-offset: -2px;
 }
 

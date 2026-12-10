@@ -283,9 +283,17 @@ of the output), focus moves to the first block of the screen shown, which takes 
 it (`tabindex="-1"`), so that Tab goes on from there. A completion candidate, which disappears once
 chosen, hands focus back to the command field. A button of the log whose command empties the output
 (`clear`) or the log (the page shown, opened again) first hands focus to the main area, as a page
-change does. When the page scrolls instead of being split, a split (zoom, resize, fonts, styles)
-keeps the focused element on the display if it was there before the change that called for it, moved
-just enough to be inside the window; a page scrolled away from the focused element keeps its place.
+change does. A link to a fragment (the contents of `/legal`), also to the fragment the address
+already names, moves focus to its target once its screen is shown or it is scrolled into view, and
+the target takes focus until it loses it: the browser would otherwise move focus to the document. A
+page loaded at a fragment shows its target and leaves focus where the browser puts it. Back and
+Forward within a page show the screen of the entry or return to its place; focus the visitor cannot
+see then (on the document, where some browsers move it, on a hidden screen, off the display) moves
+to the fragment's target if it is on the display, and otherwise to the first block on the display
+(`keepFocusOnDisplay`). When the page scrolls instead of being split, a split (zoom, resize, fonts,
+styles) keeps the focused element on the display if it was there before the change that called for
+it, moved just enough to be inside the window; a page scrolled away from the focused element keeps
+its place.
 
 **ASCII logo.** A project's logo (`app/components/AsciiLogo.tsx`) is at most the size of the text.
 The style sheet shrinks it to the width of the output (its columns counted with `lineColumns` from
@@ -305,9 +313,15 @@ React Router shows, and the address is left as it is while it names another page
 changes the address at once, but the page shown changes only once its data has arrived
 (`pageAddress`, `app/lib/screens.ts`). The canonical URL and the sitemap never carry `page`, and a
 navigation that changes only `page` does not load the page's data again (`dataKey`,
-`app/lib/route-data.ts`). Page changes announce the document title, and screen changes
-`ui_screen_announcement` with the screen's position and the number of screens ("Screen 2 of 5"), in
-a polite live region.
+`app/lib/route-data.ts`). Page changes announce the document title in a polite live region. A
+screen change asked for with the status bar's previous and next buttons, Page Up, Page Down, the
+arrow keys, or a command that opens the page shown (its first screen) announces
+`ui_screen_announcement` with the screen's position and the number of screens ("Screen 2 of 5") in
+the same region (`goToScreen`, `app/components/Terminal.tsx`). The other screen changes announce
+nothing: a screen shown because focus moved into it (Tab, a screen reader, a link to a fragment,
+whose target takes focus) is told by the focused element, the last screen shown after a command by
+the log that prints its output, and a page split again (resize, zoom, fonts, styles) keeps showing
+the focused block, or the block the visitor last moved to.
 
 **Page change.** On a client-side navigation the command of the new prompt line types itself
 (20 ms per character, at most 200 ms), then the output prints from the top in 180 ms
@@ -588,12 +602,17 @@ by `PageRoutes` (`app/pages.tsx`) to render the page of that match, on the serve
 
 After hydration, links and commands navigate on the client: `BrowserRouter` updates the location in
 a transition, and the current page stays on screen until the data of the next one has arrived. A
-page that fails to render shows the 500 output inside the terminal
-(`app/components/PageErrorBoundary.tsx`) until the next location. The scroll position of each
-history entry is recorded under the entry's key and kept in `sessionStorage` (`app/lib/scroll.ts`):
-back and forward return to it; other locations start at their hash target or at the top. Before the
-router starts, the entry the document is loaded in gets a key of its own when its state has none
-(React Router reads such an entry as `default`), so that no two documents share a position.
+link of the output to a fragment of the output does too (`app/lib/fragment-links.ts`): followed by
+the browser, it would create a history entry without state, which React Router reads as `default`
+for every such entry, and Firefox reports no change for a link to the fragment the address already
+names. On the client each gets an entry with a key of its own, and a link to the address shown
+replaces its entry, as the browser does. A page that fails to render shows the 500 output inside the
+terminal (`app/components/PageErrorBoundary.tsx`) until the next location. The scroll position of
+each history entry is recorded under the entry's key and kept in `sessionStorage`
+(`app/lib/scroll.ts`): back and forward return to it; other locations start at their hash target or
+at the top. Before the router starts, the entry the document is loaded in gets a key of its own when
+its state has none (React Router reads such an entry as `default`), so that no two documents share a
+position.
 
 ### Data
 
@@ -706,16 +725,17 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 - `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
   CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation, commands and
   completion, screens (their address, and a screen that overflows once laid out), the focus rule,
-  page change, intro content, intro host with a fake engine and a fake frame scheduler (idle
-  prefetch, deferred start, skip and unmount before it), gate, route data and its JSON data block,
-  the client data store, history entry keys, route matching (paths that do not percent-decode), the
-  site router with its data endpoint (told from documents after dot segments resolve), documents
-  (including pages that fail to render) and resource endpoints (paths that do not decode, cookies,
-  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
-  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
-  the web application, the logged paths (no secret wherever a path puts it, nothing after the
-  preview prefix, nothing written on the console), precompressed static files, the server-only
-  import guard) and the component tests of the page outputs and the terminal (Vitest, happy-dom).
+  links to a fragment of the output, page change, intro content, intro host with a fake engine and a
+  fake frame scheduler (idle prefetch, deferred start, skip and unmount before it), gate, route data
+  and its JSON data block, the client data store, history entry keys, route matching (paths that do
+  not percent-decode), the site router with its data endpoint (told from documents after dot
+  segments resolve), documents (including pages that fail to render) and resource endpoints (paths
+  that do not decode, cookies, `HEAD`, bodies abandoned by the client or failing), the document
+  renderer (render errors before and after the response starts, crawlers, the timeout, clients that
+  go away), the error handler of the web application, the logged paths (no secret wherever a path
+  puts it, nothing after the preview prefix, nothing written on the console), precompressed static
+  files, the server-only import guard) and the component tests of the page outputs and the terminal
+  (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -750,8 +770,11 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   logo at 320x568, without layout shift in Chromium, which reports it), focus kept on the screen
   shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing, Page Down; the main
   area after the log's `clear`; the focused link on the display when zooming up to 400 %, and the
-  place of a page scrolled away from it), the command line (the log in the page before the first
-  command, focus back in the field after a completion candidate), sound (no audio context before an
+  place of a page scrolled away from it; the target of a link of the contents of `/legal` at
+  1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
+  link after another, focus on the display after Back and Forward, and focus left to the browser on
+  a page loaded at a fragment), the command line (the log in the page before the first command,
+  focus back in the field after a completion candidate), sound (no audio context before an
   interaction, one context across pages, suspended while hidden, the stored preference), consent
   with fake IDs set through the Directus API and both services stubbed with Playwright routing,
   keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of

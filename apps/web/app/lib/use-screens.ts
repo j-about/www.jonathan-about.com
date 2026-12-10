@@ -28,7 +28,15 @@
  * fragment's target, a page that leaves fit mode scrolls to its anchor, and
  * a page split again in scroll mode keeps the focused element on the display
  * if it was there (`app/lib/focus.ts`), and otherwise the block at the top of
- * the window where it was.
+ * the window where it was. When a link changes the fragment, or opens a
+ * page at one (React Router pushes or replaces the location; links to a
+ * fragment of the output are followed by `app/lib/fragment-links.ts`), the
+ * fragment's target takes focus once it is shown, on its screen or scrolled
+ * into view. The location the document was loaded at and a location reached
+ * with Back or Forward (a pop) do not move focus to the target; after Back or
+ * Forward within the page, once the place of the entry is restored, focus
+ * that the visitor cannot see moves back onto the display
+ * (`keepFocusOnDisplay`, `app/lib/focus.ts`).
  *
  * The screen of a new page comes from the location React Router shows,
  * which a navigation changes once the next page's data has arrived; the
@@ -45,9 +53,16 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { useLocation } from 'react-router';
+import { NavigationType, useLocation, useNavigationType } from 'react-router';
 import { fitArt } from './art-fit.ts';
-import { keepFocusOnScreen, onDisplay, topOnDisplay } from './focus.ts';
+import {
+	focusUntilBlur,
+	keepFocusOnDisplay,
+	keepFocusOnScreen,
+	onDisplay,
+	topOnDisplay,
+} from './focus.ts';
+import { fragmentTarget } from './fragment-links.ts';
 import { type LayoutChanges, watchLayoutChanges } from './layout-changes.ts';
 import {
 	type Address,
@@ -114,24 +129,6 @@ function replacePageParameter(shown: Address, position: number): void {
 	}
 }
 
-function decodedFragment(hash: string): string {
-	try {
-		return decodeURIComponent(hash.slice(1));
-	} catch {
-		return '';
-	}
-}
-
-/** Element named by the fragment `hash`, if it is in `output`. */
-function fragmentTarget(output: HTMLElement, hash: string): Element | null {
-	const id = decodedFragment(hash);
-	if (id === '') {
-		return null;
-	}
-	const target = document.getElementById(id);
-	return target !== null && output.contains(target) ? target : null;
-}
-
 /** Index of the block holding `element`, or of the first block inside it; `-1` for neither. */
 function blockIndexOf(blocks: readonly HTMLElement[], element: Element | null): number {
 	if (element === null) {
@@ -179,8 +176,13 @@ function restoreScroll(hold: ScrollHold): void {
 
 export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens {
 	const location = useLocation();
+	const navigationType = useNavigationType();
 	/** The location shown, once committed. */
 	const shownRef = useRef<Address>(location);
+	/** How the location shown was reached: `POP` for the document's own and for Back and Forward. */
+	const navigationRef = useRef<NavigationType>(navigationType);
+	/** Key and path of the location shown last, `null` before the first. */
+	const lastShownRef = useRef<{ readonly key: string; readonly pathname: string } | null>(null);
 	const [state, setState] = useState<ScreensState>(INITIAL_STATE);
 	const planRef = useRef<ScreenPlan>({ mode: 'fit', screens: [{ start: 0, end: 0 }] });
 	const blocksRef = useRef<HTMLElement[]>([]);
@@ -196,7 +198,8 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 
 	useLayoutEffect(() => {
 		shownRef.current = location;
-	}, [location]);
+		navigationRef.current = navigationType;
+	}, [location, navigationType]);
 
 	const output = useCallback((): HTMLElement | null => {
 		return terminalRef.current?.querySelector<HTMLElement>('[data-output]') ?? null;
@@ -352,6 +355,13 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			} else {
 				present(anchorBlock === -1 ? indexRef.current : Math.max(0, screenOf(plan, anchorBlock)));
 			}
+			if (
+				fragment !== null &&
+				navigationRef.current !== NavigationType.Pop &&
+				(plan.mode === 'scroll' || anchor === fragment)
+			) {
+				focusUntilBlur(fragment);
+			}
 			changes?.settle();
 			noteFocus();
 		},
@@ -389,6 +399,26 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			window.removeEventListener('scroll', onScroll);
 		};
 	}, [layout, noteFocus, terminalRef]);
+
+	// Back and Forward within the page: once every layout effect has run, the place of the entry
+	// included (`app/lib/scroll.ts`), focus that the visitor cannot see moves back onto the display.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new location only.
+	useEffect(() => {
+		const previous = lastShownRef.current;
+		lastShownRef.current = { key: location.key, pathname: location.pathname };
+		const element = outputRef.current;
+		if (
+			previous === null ||
+			previous.key === location.key ||
+			previous.pathname !== location.pathname ||
+			navigationType !== NavigationType.Pop ||
+			element === null
+		) {
+			return;
+		}
+		keepFocusOnDisplay(element, fragmentTarget(element, location.hash));
+		noteFocus();
+	}, [location.key]);
 
 	// Focus on something of another screen (Tab, a screen reader) shows that screen. Every
 	// focus change notes whether the focused element is on the display.

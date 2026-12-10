@@ -13,8 +13,10 @@
  * The output is a sequence of blocks. Every element marked `data-block` is
  * one block: blocks never nest, and a heading (`data-keep-with-next`) belongs
  * with the block that follows it. In the browser the frame splits the output
- * into screen-sized parts along these blocks (`app/lib/use-screens.ts`) and
- * plays the page change animation (`app/lib/typing.ts`).
+ * into screen-sized parts along these blocks (`app/lib/use-screens.ts`),
+ * follows the links of the output to a fragment of it on the client
+ * (`app/lib/fragment-links.ts`) and plays the page change animation
+ * (`app/lib/typing.ts`).
  *
  * While the intro plays over it, the frame is inert: nothing in it can be
  * focused or read until the intro ends, including during the intro's last
@@ -42,6 +44,7 @@ import {
 import type { CommandHelpEntry, InterfaceLabels, PageEntry, TrackingIds } from '../lib/content.ts';
 import { useExperience } from '../lib/experience.tsx';
 import { handFocusFrom } from '../lib/focus.ts';
+import { useFragmentLinks } from '../lib/fragment-links.ts';
 import { screenAnnouncement } from '../lib/screens.ts';
 import { prefersReducedMotion } from '../lib/sound.ts';
 import { STATIC_LABELS, type TerminalLabels } from '../lib/static-labels.ts';
@@ -242,6 +245,7 @@ export function TerminalFrame({
 	const experience = useExperience();
 	const terminalRef = useRef<HTMLDivElement>(null);
 	const screens = useScreens(terminalRef);
+	useFragmentLinks(terminalRef);
 	const [transcript, setTranscript] = useState<readonly TranscriptEntry[]>([]);
 	const [cleared, setCleared] = useState(false);
 	const [history, setHistory] = useState<readonly string[]>([]);

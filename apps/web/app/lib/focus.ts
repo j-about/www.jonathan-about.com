@@ -9,6 +9,20 @@
  *   again after a resize, a zoom, a font or a style change, Page Down. The
  *   block takes focus for that moment only (`tabindex="-1"` until it loses
  *   focus), so that Tab continues from the screen shown.
+ * - A link to a fragment of the page (the table of contents of `/legal`),
+ *   followed on the client (`app/lib/fragment-links.ts`), moves focus to the
+ *   fragment's target once its screen is shown or it is scrolled into view
+ *   (`app/lib/use-screens.ts`), also when the address already names it: a
+ *   browser focuses a fragment's target only when it takes focus, and
+ *   otherwise moves focus to the document. The target takes focus until it
+ *   loses it, as a block does. A page loaded with a fragment shows its
+ *   target and leaves focus where the browser puts it.
+ * - Back and Forward within a page restore the screen or the place of the
+ *   entry, and some browsers then move focus to the fragment's target, or to
+ *   the document when it does not take focus. Once the place is restored,
+ *   focus that the visitor cannot see (on the document, on a hidden screen,
+ *   off the display) moves to the fragment's target if it is on the display,
+ *   and otherwise to the first block on the display (`keepFocusOnDisplay`).
  * - A control that disappears when it is used first hands focus on
  *   (`handFocus`, `handFocusFrom`): a completion candidate to the command
  *   field; a button of the log whose command empties the output (`clear`) or
@@ -25,7 +39,7 @@
  * Focus moves without scrolling: what receives it is already in view.
  */
 
-import { HIDDEN_ATTRIBUTE, START_ATTRIBUTE } from './screens.ts';
+import { HIDDEN_ATTRIBUTE, outputBlocks, START_ATTRIBUTE } from './screens.ts';
 
 /** Moves focus to `element` without scrolling. */
 export function handFocus(element: HTMLElement | null): void {
@@ -43,19 +57,29 @@ export function handFocusFrom(part: Element | null, to: HTMLElement | null): voi
 	}
 }
 
-/** Focuses `block`, which takes focus until it loses it. */
-function focusBlock(block: HTMLElement): void {
-	if (!block.hasAttribute('tabindex')) {
-		block.setAttribute('tabindex', '-1');
-		block.addEventListener(
-			'blur',
-			() => {
-				block.removeAttribute('tabindex');
-			},
-			{ once: true },
-		);
+/**
+ * Focuses `element`, without scrolling; an element that does not take focus
+ * takes it until it loses it (`tabindex="-1"`). An element that cannot take
+ * focus at all (hidden, or under an `inert` ancestor) is left as it was.
+ */
+export function focusUntilBlur(element: HTMLElement): void {
+	if (element.hasAttribute('tabindex')) {
+		handFocus(element);
+		return;
 	}
-	handFocus(block);
+	element.setAttribute('tabindex', '-1');
+	handFocus(element);
+	if (document.activeElement !== element) {
+		element.removeAttribute('tabindex');
+		return;
+	}
+	element.addEventListener(
+		'blur',
+		() => {
+			element.removeAttribute('tabindex');
+		},
+		{ once: true },
+	);
 }
 
 /**
@@ -73,7 +97,7 @@ export function keepFocusOnScreen(output: HTMLElement): void {
 	}
 	const start = output.querySelector<HTMLElement>(`[data-block][${START_ATTRIBUTE}]`);
 	if (start !== null) {
-		focusBlock(start);
+		focusUntilBlur(start);
 	}
 }
 
@@ -81,6 +105,31 @@ export function keepFocusOnScreen(output: HTMLElement): void {
 export function onDisplay(element: Element): boolean {
 	const box = element.getBoundingClientRect();
 	return box.bottom > 0 && box.top < window.innerHeight;
+}
+
+/** Whether `element` is on the display and not on a hidden screen. */
+function seen(element: Element): boolean {
+	return element.closest(`[${HIDDEN_ATTRIBUTE}]`) === null && onDisplay(element);
+}
+
+/**
+ * Moves focus that the visitor cannot see, on the document or on an element
+ * of `output` that is hidden or off the display, to `preferred` when it is
+ * on the display, and otherwise to the first block of `output` on the
+ * display.
+ */
+export function keepFocusOnDisplay(output: HTMLElement, preferred: HTMLElement | null): void {
+	const active = document.activeElement;
+	const lost =
+		active === null || active === document.body || (output.contains(active) && !seen(active));
+	if (!lost) {
+		return;
+	}
+	const target =
+		preferred !== null && seen(preferred) ? preferred : outputBlocks(output).find(seen);
+	if (target !== undefined) {
+		focusUntilBlur(target);
+	}
 }
 
 /**

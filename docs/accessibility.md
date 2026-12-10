@@ -28,13 +28,23 @@ tests check, and the manual checks with screen readers that the automated tests 
   and the glow around text are off.
 - **Screens.** The blocks of the screens not shown are visually hidden but stay in the accessibility
   tree, so a screen reader reads the whole page in order. Moving focus to a link or button of
-  another screen (Tab, a screen reader's focus) shows that screen. Screen changes are announced
-  ("Screen 2 of 5") in a polite live region; the status bar's previous and next buttons keep focus
-  at the first and last screen (`aria-disabled`, not `disabled`). Focus never stays on a hidden
-  block: when a screen change hides the focused element (a command run from a button of the log, a
-  resize or a zoom, fonts or styles that split the page again, Page Down from a link), focus moves
-  to the first block of the screen shown, so that Tab goes on from there (`app/lib/focus.ts`). When
-  the page scrolls instead, a split keeps the focused element on the display if it was there.
+  another screen (Tab, a screen reader's focus) shows that screen. A screen change asked for with
+  the status bar's previous and next buttons, Page Up, Page Down, the arrows, or a command that
+  opens the page shown is announced ("Screen 2 of 5") in a polite live region; the status bar's
+  previous and next buttons keep focus at the first and last screen (`aria-disabled`, not
+  `disabled`). The other screen changes are not announced: the focused element tells a screen shown
+  because focus moved into it, the log tells the output of a command, and a page split again after a
+  resize or a zoom keeps showing the focused block. Focus never stays on a hidden block: when a
+  screen change hides the focused element (a command run from a button of the log, a resize or a
+  zoom, fonts or styles that split the page again, Page Down from a link), focus moves to the first
+  block of the screen shown, so that Tab goes on from there (`app/lib/focus.ts`). A link of the
+  contents of `/legal`, also the one the address already names, moves focus to its section, on its
+  screen, where the browser would leave it on the document. When the page scrolls instead, a split
+  keeps the focused element on the display if it was there, and a link of the contents focuses its
+  section scrolled into view. Back and Forward within a page show the screen of the entry or return
+  to its place, and focus that is then on the document, on a hidden screen or off the display moves
+  to the section of the address if it is on the display, otherwise to the first block on the
+  display.
 - **Page changes.** Page changes in the browser announce the new title in the same live region.
   Focus moves to the main area, unless it is already in it (a menu link, which stays focused) or in
   the command line. The new page is in the document at once; the typing animation only reveals it.
@@ -92,9 +102,12 @@ tests check, and the manual checks with screen readers that the automated tests 
   spacing and Page Down, focus on the main area after the log's `clear`, the focused link on the
   display when zooming up to 400 %, the command line (Tab completion and its candidates, history,
   the log present before the first command), the sound toggle, the gate (Tab, Enter, Escape, Space),
-  and the intro and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on
-  top; Escape at any moment; a held Enter that does not press `Skip intro`; focus on the main area
-  and the title announced once at the end, also after a page change under the intro).
+  the links of the contents of `/legal` (focus on their section at 1280x800, at 320x568 and when the
+  page scrolls, also for the link the address names and for one link after another, nothing
+  announced; focus on the display after Back and Forward), and the intro and `replay` (focus on
+  `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held
+  Enter that does not press `Skip intro`; focus on the main area and the title announced once at the
+  end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
