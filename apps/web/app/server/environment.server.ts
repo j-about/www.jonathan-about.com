@@ -27,6 +27,11 @@ export interface WebEnvironment {
 	readonly previewToken: string;
 }
 
+/** The secrets of `environment`, which no logged path holds (`loggablePath`, `log.server.ts`). */
+export function environmentSecrets(environment: WebEnvironment): readonly string[] {
+	return [environment.directusToken, environment.revalidateToken, environment.previewToken];
+}
+
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /** 32 random bytes written as 64 lowercase hexadecimal characters. */

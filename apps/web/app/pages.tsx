@@ -18,7 +18,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { Route, Routes, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import {
 	ContactOutput,
 	EducationOutput,
@@ -35,7 +35,7 @@ import { TerminalPage } from './components/Terminal.tsx';
 import type { PageData, RouteData } from './lib/route-data.ts';
 import { useRouteData } from './lib/route-data-context.tsx';
 import { unknownCommand } from './lib/routes.ts';
-import { ROUTES, type RouteId } from './routes.ts';
+import { matchRoute, type RouteId } from './routes.ts';
 
 function PageOutput({ data }: { readonly data: PageData }): ReactNode {
 	switch (data.route) {
@@ -107,16 +107,8 @@ function ResultPage({
 	}
 }
 
-function RoutePage({ route }: { readonly route: RouteId }): ReactNode {
-	return <ResultPage route={route} data={useRouteData()} />;
-}
-
+/** The page of the route that the location matches, as the server loaded its data. */
 export function PageRoutes(): ReactNode {
-	return (
-		<Routes>
-			{ROUTES.map((route) => (
-				<Route key={route.id} path={route.path} element={<RoutePage route={route.id} />} />
-			))}
-		</Routes>
-	);
+	const { pathname } = useLocation();
+	return <ResultPage route={matchRoute(pathname).id} data={useRouteData()} />;
 }

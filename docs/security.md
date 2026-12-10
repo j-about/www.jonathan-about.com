@@ -187,11 +187,11 @@ document would have. `robots.txt` disallows `/_data/`.
 
 ## Secrets
 
-| Variable           | Use                                                               | Handling                                                                                                  |
-| ------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `DIRECTUS_TOKEN`   | static token of the read-only `site-reader` user                  | sent only to `DIRECTUS_INTERNAL_URL` from the server; never in a page, a URL the browser sees or a log    |
-| `REVALIDATE_TOKEN` | bearer token of `POST /api/revalidate`, sent by the Directus flow | compared in constant time (SHA-256 digests, `timingSafeEqual`); 401 with `WWW-Authenticate` otherwise     |
-| `PREVIEW_TOKEN`    | path segment of `/api/preview/<token>/<path>`                     | compared in constant time; a wrong token is a plain 404; the segment is replaced by `[token]` in the logs |
+| Variable           | Use                                                               | Handling                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `DIRECTUS_TOKEN`   | static token of the read-only `site-reader` user                  | sent only to `DIRECTUS_INTERNAL_URL` from the server; never in a page, a URL the browser sees or a log                          |
+| `REVALIDATE_TOKEN` | bearer token of `POST /api/revalidate`, sent by the Directus flow | compared in constant time (SHA-256 digests, `timingSafeEqual`); 401 with `WWW-Authenticate` otherwise                           |
+| `PREVIEW_TOKEN`    | path segment of `/api/preview/<token>/<path>`                     | compared in constant time; a wrong token is a plain 404; logged paths show `[token]` for it and for what follows `/api/preview` |
 
 The three tokens are 32 random bytes written as 64 lowercase hexadecimal characters. The server
 refuses to start when one is missing or malformed and logs the names of the invalid variables, never
@@ -251,10 +251,20 @@ and length; Directus headers are not forwarded.
 The server writes JSON lines (`level`, `time`, `msg`, `component: "web"`). Requests are logged with
 method, path without query string, status and duration, except the health checks `/healthz` and
 `/readyz`, which are logged at debug level, below the `info` level the server writes. Logs never
-contain tokens, cookies, IP addresses, user agents, query strings or content values. A path of the
-preview entry point is logged as `/api/preview/[token]/<path>` (`loggablePath`,
-`app/server/log.server.ts`): it is matched as the site router matches it
-(`app/server/preview-route.server.ts`: dot segments resolved, any letter case, percent-encoded
-segments decoded) and with repeated slashes merged, so no form of the path the router accepts writes
-the token. The line `Preview mode started` logs the target path of the entry point through
-`loggablePath` too, so a target that is itself a preview path is logged with `[token]`.
+contain tokens, cookies, IP addresses, user agents, query strings or content values. Every logged
+path goes through `loggablePath` (`app/server/log.server.ts`): the request records, the errors of a
+request and the target of `Preview mode started`. It compares the segments of the path
+percent-decoded and in any letter case, with plain and percent-encoded slashes and backslashes as
+separators, and replaces with `[token]`:
+
+- every segment that holds `DIRECTUS_TOKEN`, `REVALIDATE_TOKEN` or `PREVIEW_TOKEN`, wherever the
+  path puts it: `/<token>/../api/preview/<token>/x` is logged as `/[token]/../api/preview/[token]`;
+- in a path that contains the prefix of the preview entry point, everything after the prefix, so
+  that a wrong token is not logged either: `/api/preview/[token]`, `/_data/api/preview/[token]`.
+  The prefix is found in every form that the URL parser, the router or a decoder of the path could
+  read as `/api/preview/<token>`; its two segments need not be adjacent, since dot segments
+  between them resolve away (`/api/x/../preview/[token]`).
+
+React Router never receives a path that does not percent-decode, which it would write on standard
+error with the path (see "Request flow" in [`architecture.md`](./architecture.md#request-flow)), so
+the server writes nothing there.

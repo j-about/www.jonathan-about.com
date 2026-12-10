@@ -1,7 +1,7 @@
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SkillGroupContent } from '../app/lib/content.ts';
 import { INTRO_SEEN_COOKIE, INTRO_SEEN_VALUE } from '../app/lib/gate.ts';
 import { DOCUMENT_PAYLOAD_ID, parseDocumentPayload } from '../app/lib/route-data.ts';
@@ -34,12 +34,17 @@ const INTRO_MODULES = ['/assets/intro.js', '/assets/three.js'];
 const BROWSER_USER_AGENT =
 	'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0 Safari/537.36';
 
-/** The document state of the JSON data block of `html`. */
-function documentState(html: string) {
+/** The payload of the JSON data block of `html`. */
+function documentPayload(html: string) {
 	const block = new RegExp(
 		`<script type="application/json" id="${DOCUMENT_PAYLOAD_ID}">([^<]*)</script>`,
 	).exec(html)?.[1];
-	return parseDocumentPayload(block ?? '')?.document;
+	return parseDocumentPayload(block ?? '');
+}
+
+/** The document state of the JSON data block of `html`. */
+function documentState(html: string) {
+	return documentPayload(html)?.document;
 }
 
 /** Content of the requests of the current test. */
@@ -387,13 +392,6 @@ describe('resource endpoints', () => {
 		expect(matchResource('/media/a', 'GET')).toBeNull();
 	});
 
-	it('keep a parameter that cannot be decoded as it is', () => {
-		expect(matchResource('/media/%E0%A4%A/x', 'GET')?.params).toMatchObject({
-			id: '%E0%A4%A',
-			version: 'x',
-		});
-	});
-
 	it('invalidate the cache on an authorised POST /api/revalidate', async () => {
 		const before = invalidations;
 		const response = await get('/api/revalidate', {
@@ -432,14 +430,12 @@ describe('resource endpoints', () => {
 		expect(home.headers.get('location')).toBe('/');
 	});
 
-	it('answer 404 to a wrong or malformed preview token, without an error', async () => {
+	it('answer 404 to a wrong preview token, without an error', async () => {
 		logs.length = 0;
-		for (const path of ['/api/preview/wrong/skills', '/api/preview/%E0%A4%A/x']) {
-			const response = await get(path, { redirect: 'manual' });
-			expect(response.status).toBe(404);
-			expect(await response.text()).toBe('Not Found\n');
-			expect(response.headers.getSetCookie()).toEqual([]);
-		}
+		const response = await get('/api/preview/wrong/skills', { redirect: 'manual' });
+		expect(response.status).toBe(404);
+		expect(await response.text()).toBe('Not Found\n');
+		expect(response.headers.getSetCookie()).toEqual([]);
 		expect(errorLogs()).toEqual([]);
 	});
 
@@ -563,5 +559,54 @@ describe('resource endpoints', () => {
 		const post = await get('/robots.txt', { method: 'POST' });
 		expect(post.status).toBe(405);
 		expect(post.headers.get('allow')).toBe('GET, HEAD');
+	});
+});
+
+describe('paths that do not percent-decode', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('get the 404 page of an unknown path and write nothing on the console', async () => {
+		const warn = vi.spyOn(console, 'warn');
+		logs.length = 0;
+		for (const path of ['/%', '/skills%zz', '/%E0%A4%A', '/projects/%C0%AF', '/api/revalidate%']) {
+			const response = await getRawPath(path);
+			expect(response.status, path).toBe(404);
+			expect(response.contentType, path).toBe('text/html; charset=utf-8');
+			expect(response.setCookie, path).toEqual([]);
+			expect(documentPayload(response.body)?.data.page, path).toMatchObject({
+				kind: 'not-found',
+				command: path.slice(1),
+			});
+		}
+		const data = await getRawPath('/_data/%E0%A4%A');
+		expect(data.status).toBe(404);
+		expect(data.contentType).toBe('application/json; charset=utf-8');
+		expect(JSON.parse(data.body).page).toMatchObject({ kind: 'not-found', command: '%E0%A4%A' });
+		expect(warn).not.toHaveBeenCalled();
+		expect(errorLogs()).toEqual([]);
+	});
+
+	it('under an endpoint with parameters, get its plain 404 and never a document or a preview', async () => {
+		const warn = vi.spyOn(console, 'warn');
+		logs.length = 0;
+		for (const path of [
+			'/media/%/x',
+			`/media/${SHARE_IMAGE.id}%ZZ/1`,
+			`/MEDIA/${SHARE_IMAGE.id}/%`,
+			'/api/preview/%E0%A4%A/x',
+			`/api/preview/${PREVIEW_TOKEN}/%`,
+			`/api/preview/${PREVIEW_TOKEN}%`,
+			`/API/Preview/${PREVIEW_TOKEN}/skills/%E0%A4%A`,
+		]) {
+			const response = await getRawPath(path);
+			expect(response.status, path).toBe(404);
+			expect(response.contentType, path).toBe('text/plain; charset=utf-8');
+			expect(response.body, path).toBe('Not Found\n');
+			expect(response.setCookie, path).toEqual([]);
+		}
+		expect(warn).not.toHaveBeenCalled();
+		expect(errorLogs()).toEqual([]);
 	});
 });

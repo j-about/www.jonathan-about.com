@@ -202,6 +202,7 @@ export function recordingLogger(records: RecordedLog[] = []): Logger {
 	};
 }
 
+export const DIRECTUS_TOKEN = 'd'.repeat(64);
 export const REVALIDATE_TOKEN = 'a'.repeat(64);
 export const PREVIEW_TOKEN = 'b'.repeat(64);
 
@@ -231,7 +232,7 @@ export function testServices(options: TestServicesOptions): ServerServices {
 			siteUrl: 'https://www.example.com',
 			directusInternalUrl: 'http://directus:8055',
 			directusPublicUrl: 'https://studio.example.com',
-			directusToken: 'token',
+			directusToken: DIRECTUS_TOKEN,
 			revalidateToken: REVALIDATE_TOKEN,
 			previewToken: PREVIEW_TOKEN,
 		},

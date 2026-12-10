@@ -33,7 +33,11 @@ import {
 } from '../app/server/content.server.ts';
 import { NON_DOCUMENT_POLICY } from '../app/server/csp.server.ts';
 import { createDirectusGateway } from '../app/server/directus.server.ts';
-import { readEnvironment, type WebEnvironment } from '../app/server/environment.server.ts';
+import {
+	environmentSecrets,
+	readEnvironment,
+	type WebEnvironment,
+} from '../app/server/environment.server.ts';
 import { ConfigurationError } from '../app/server/errors.server.ts';
 import { createLogger, errorFields, type Logger, loggablePath } from '../app/server/log.server.ts';
 import type { ServerServices } from '../app/server/scope.server.ts';
@@ -69,11 +73,12 @@ export function createServices(environment: WebEnvironment, logger: Logger): Ser
 }
 
 /**
- * Logs one record per response: method, path without query string, status and
- * duration, at debug level for the health checks, at error level for a 5xx
- * status and at info level otherwise.
+ * Logs one record per response: method, path as `loggablePath` writes it
+ * (without query string or `secrets`), status and duration, at debug level
+ * for the health checks, at error level for a 5xx status and at info level
+ * otherwise.
  */
-function requestLogger(logger: Logger): RequestHandler {
+function requestLogger(logger: Logger, secrets: readonly string[]): RequestHandler {
 	const httpLogger = logger.child({ module: 'http' });
 	return (request, response, next) => {
 		const startedAt = performance.now();
@@ -81,7 +86,7 @@ function requestLogger(logger: Logger): RequestHandler {
 		response.on('finish', () => {
 			const fields = {
 				method: request.method,
-				path: loggablePath(path),
+				path: loggablePath(path, secrets),
 				status: response.statusCode,
 				durationMs: Math.round(performance.now() - startedAt),
 			};
@@ -144,6 +149,7 @@ export interface WebAppOptions {
 export function createWebApp(options: WebAppOptions): express.Express {
 	const { services, client } = options;
 	const { logger } = services;
+	const secrets = environmentSecrets(services.environment);
 	const app = express();
 	app.disable('x-powered-by');
 
@@ -151,7 +157,7 @@ export function createWebApp(options: WebAppOptions): express.Express {
 		response.set(SECURITY_HEADERS);
 		next();
 	});
-	app.use(requestLogger(logger));
+	app.use(requestLogger(logger, secrets));
 	app.use(
 		compression({
 			brotli: { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } },
@@ -193,7 +199,7 @@ export function createWebApp(options: WebAppOptions): express.Express {
 		if (clientStatus === null) {
 			logger.error('Unhandled request error', {
 				method: request.method,
-				path: loggablePath(request.path),
+				path: loggablePath(request.path, secrets),
 				error: errorFields(error),
 			});
 		}

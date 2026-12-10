@@ -7,15 +7,20 @@
  * - a target that is not a valid path: `400`;
  * - the resource endpoints of `app/server/resources.server.ts`, through the
  *   Web `Request`/`Response` adapter. Their paths are matched as the pages'
- *   are, with React Router's `matchRoutes`: case-insensitive, a trailing
- *   slash allowed, parameters decoded, and a path that cannot be decoded
- *   matched as it is;
+ *   are (`matchFirstRoute`, `app/lib/route-match.ts`): case-insensitive, a
+ *   trailing slash allowed, parameters decoded. A path that does not
+ *   percent-decode but has the shape of an endpoint with parameters gets
+ *   that endpoint's plain `404`, as for an unknown file or a wrong token;
  * - any other method than `GET` or `HEAD`: `405`;
  * - `GET /_data/<path>?<search>` (the prefix in any letter case): the route
  *   data of a location as JSON (`{ layout, page }`), with the status the
  *   document of that location would have, for client-side navigation;
  * - every other request: the HTML document of the location
  *   (`app/entry.server.tsx`), its data loaded before rendering starts.
+ *
+ * Any other location whose path does not percent-decode matches no page,
+ * so it gets the 404 "command not found" result like any other unknown
+ * path.
  *
  * Every response gets the headers of `app/server/response-headers.server.ts`.
  * Errors that are not part of a result (anything but a missing page or
@@ -25,7 +30,6 @@
 
 import type { ServerResponse } from 'node:http';
 import express, { type Request as ExpressRequest } from 'express';
-import { matchRoutes } from 'react-router';
 import { type DocumentRender, renderDocument } from '../entry.server.tsx';
 import {
 	DATA_PATH_PREFIX,
@@ -33,9 +37,16 @@ import {
 	type RouteData,
 	statusOf,
 } from '../lib/route-data.ts';
+import {
+	decodesPath,
+	matchFirstRoute,
+	matchRouteShape,
+	type PathMatch,
+} from '../lib/route-match.ts';
 import type { DocumentScripts } from './client-manifest.server.ts';
+import { environmentSecrets } from './environment.server.ts';
 import { showsGate } from './gate.server.ts';
-import { methodNotAllowedResponse, textResponse } from './http.server.ts';
+import { methodNotAllowedResponse, notFoundResponse, textResponse } from './http.server.ts';
 import { errorFields, loggablePath } from './log.server.ts';
 import { PREVIEW_ROUTE_PATH } from './preview-route.server.ts';
 import {
@@ -97,7 +108,7 @@ function requestContext(
 			if (!signal.aborted) {
 				services.logger.error('Request failed', {
 					method: request.method,
-					path: loggablePath(url.pathname),
+					path: loggablePath(url.pathname, environmentSecrets(services.environment)),
 					error: errorFields(error),
 				});
 			}
@@ -141,10 +152,28 @@ export interface ResourceMatch {
 	readonly params: ResourceParams;
 }
 
+/** The answer of the endpoints to a parameter that names nothing: an unknown file, a wrong token. */
+const notFound: ResourceHandler = () => notFoundResponse();
+
+/**
+ * The route of the resource endpoint `pathname` is for, with its parameters.
+ * A path that does not percent-decode matches no endpoint; when its shape is
+ * that of an endpoint with parameters (`/media/%/1`, `/api/preview/<token>/%`),
+ * it gets the endpoint's answer to a parameter that names nothing, `notFound`,
+ * and never a document.
+ */
+function resourceRoute(pathname: string): PathMatch<ResourceRoute> | null {
+	if (decodesPath(pathname)) {
+		return matchFirstRoute(RESOURCE_ROUTES, pathname);
+	}
+	const route = matchRouteShape(RESOURCE_ROUTES, pathname);
+	return route === null ? null : { route: { ...route, handler: notFound }, params: {} };
+}
+
 /** The resource endpoint of `pathname` for `method`; `null` when the request is not for one. */
 export function matchResource(pathname: string, method: string): ResourceMatch | null {
-	const match = matchRoutes(RESOURCE_ROUTES, pathname)?.[0];
-	if (match === undefined) {
+	const match = resourceRoute(pathname);
+	if (match === null) {
 		return null;
 	}
 	const { route, params } = match;
@@ -175,7 +204,7 @@ async function answerResource(
 	} catch (error) {
 		services.logger.error('Request failed', {
 			method: request.method,
-			path: loggablePath(url.pathname),
+			path: loggablePath(url.pathname, environmentSecrets(services.environment)),
 			error: errorFields(error),
 		});
 	}
@@ -262,7 +291,7 @@ async function answerDocument(
 		reportError: (error, streaming) => {
 			if (streaming) {
 				services.logger.error('Streaming render failed', {
-					path: loggablePath(url.pathname),
+					path: loggablePath(url.pathname, environmentSecrets(services.environment)),
 					error: errorFields(error),
 				});
 			} else {

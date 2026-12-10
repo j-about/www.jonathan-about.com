@@ -1,15 +1,17 @@
 /**
  * Route table of the pages, shared by the server, which loads the data of
- * the matched page, and the client, which renders it with `<Routes>`.
+ * the matched page, and the client and the server renderer, which render
+ * the page of the same match (`PageRoutes`, `app/pages.tsx`).
  *
- * Paths are matched with React Router's `matchRoutes`: case-insensitive, a
- * trailing slash allowed, parameters decoded. The final splat route matches
- * every other path; its page is the 404 "command not found" output. The HTTP
- * endpoints (webhook, preview, media, sitemap, robots.txt, data) are Express
- * routes of the server, see `app/server/site.server.ts`.
+ * Paths are matched with `matchFirstRoute` (`app/lib/route-match.ts`):
+ * case-insensitive, a trailing slash allowed, parameters decoded. The final
+ * splat route matches every other path, and a path that does not
+ * percent-decode matches it too; its page is the 404 "command not found"
+ * output. The HTTP endpoints (webhook, preview, media, sitemap, robots.txt,
+ * data) are routes of the server, see `app/server/site.server.ts`.
  */
 
-import { matchRoutes } from 'react-router';
+import { matchFirstRoute } from './lib/route-match.ts';
 
 export const ROUTES = [
 	{ id: 'home', path: '/' },
@@ -37,10 +39,10 @@ export interface RouteMatch {
 	readonly params: Readonly<Record<string, string | undefined>>;
 }
 
-/** The route of `pathname`; the splat route when no page matches. */
+/** The route of `pathname`; the splat route when no page matches or the path does not decode. */
 export function matchRoute(pathname: string): RouteMatch {
-	const match = matchRoutes(MATCHABLE_ROUTES, pathname)?.[0];
-	if (match === undefined) {
+	const match = matchFirstRoute(MATCHABLE_ROUTES, pathname);
+	if (match === null) {
 		return { id: 'not-found', params: {} };
 	}
 	return { id: match.route.id, params: match.params };

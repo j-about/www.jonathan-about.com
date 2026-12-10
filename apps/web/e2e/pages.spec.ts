@@ -187,6 +187,26 @@ test.describe('not found', () => {
 		await expect(page.locator('ul.suggestions a').first()).toHaveText('cd skills');
 	});
 
+	test('a path that does not percent-decode answers 404 command not found, without a warning', async ({
+		page,
+	}) => {
+		const warnings: string[] = [];
+		page.on('console', (message) => {
+			if (message.type() === 'warning') {
+				warnings.push(message.text());
+			}
+		});
+		const response = await page.goto('/skills%zz');
+		expect(response?.status()).toBe(404);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			`skills%zz: ${SEED.labels.notFound}`,
+		);
+		await page.locator('ul.suggestions').getByRole('link', { name: 'cd skills' }).click();
+		await expect(page.locator('.prompt')).toHaveText(`${PROMPT} cd skills`);
+		expect(new URL(page.url()).pathname).toBe('/skills');
+		expect(warnings.filter((text) => text.includes('could not be decoded'))).toEqual([]);
+	});
+
 	test('a close command is suggested first', async ({ page }) => {
 		await page.goto('/skils');
 		await expect(page.locator('ul.suggestions a').first()).toHaveText('cd skills');

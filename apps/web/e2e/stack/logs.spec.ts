@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
 import { expect, test } from '../support/fixtures.ts';
 import {
 	containerLogs,
@@ -10,8 +11,10 @@ import {
 /**
  * The logs of both containers, after every other test has run against them:
  * one JSON object per line on standard output, nothing on standard error, and
- * none of the personal data that requests carry. The website writes a request
- * record for the pages but none for its health checks.
+ * none of the personal data or secrets that requests carry. The website writes
+ * a request record for the pages but none for its health checks, and never
+ * the preview token, wherever a path puts it and however it spells it, nor
+ * anything on standard error for a path that does not percent-decode.
  */
 
 /** A client address (TEST-NET-3) and a browser user agent that only the probe requests carry. */
@@ -63,6 +66,81 @@ function requestPaths(output: string): unknown[] {
 		.filter((record) => record.msg === 'Request')
 		.map((record) => record.path);
 }
+
+/**
+ * Sends `GET path` to the website with the path exactly as given, like
+ * `curl --path-as-is`: dot segments are not resolved and nothing is encoded.
+ * Resolves to the status.
+ */
+function getRawPath(path: string): Promise<number> {
+	const { hostname, port } = new URL(stackEnvironment().webUrl);
+	return new Promise((resolve, reject) => {
+		const outgoing = httpRequest(
+			{ hostname, port, path, method: 'GET', headers: probeHeaders() },
+			(incoming) => {
+				incoming.resume();
+				incoming.once('end', () => {
+					resolve(incoming.statusCode ?? 0);
+				});
+			},
+		);
+		outgoing.once('error', reject);
+		outgoing.end();
+	});
+}
+
+/** Every character of `text` percent-encoded. */
+function percentEncoded(text: string): string {
+	return [...text].map((character) => `%${character.charCodeAt(0).toString(16)}`).join('');
+}
+
+test('the website logs every path that carries the preview token, or does not decode, as JSON without the token', async () => {
+	const { previewToken } = stackEnvironment();
+	const encodedToken = percentEncoded(previewToken);
+	const requests: ReadonlyArray<readonly [string, number, string]> = [
+		[`/_data/api/preview/${previewToken}/x`, 404, '/_data/api/preview/[token]'],
+		[`/api/preview/${previewToken}/../../x`, 404, '/api/preview/[token]'],
+		[`/api/preview/${previewToken}/%2e%2e/%2e%2e//evil`, 404, '/api/preview/[token]'],
+		[`/api/x/../preview/${previewToken}/skills`, 302, '/api/x/../preview/[token]'],
+		[`/API/Preview/${encodedToken}/skills`, 302, '/API/Preview/[token]'],
+		[
+			`/${previewToken}/../api/preview/${previewToken}/skills`,
+			302,
+			'/[token]/../api/preview/[token]',
+		],
+		[
+			`/api/${previewToken}/../preview/${previewToken}/skills`,
+			302,
+			'/api/[token]/../preview/[token]',
+		],
+		[`/api/preview/${previewToken}/${previewToken}`, 302, '/api/preview/[token]'],
+		[`/${previewToken}`, 404, '/[token]'],
+		[`/api/previews/${encodedToken}`, 404, '/api/previews/[token]'],
+		[`/api/preview/${previewToken}/%`, 404, '/api/preview/[token]'],
+		[`/api/preview/${previewToken}%`, 404, '/api/preview/[token]'],
+		['/%', 404, '/%'],
+		['/skills%zz', 404, '/skills%zz'],
+		['/_data/%E0%A4%A', 404, '/_data/%E0%A4%A'],
+		['/media/%/x', 404, '/media/%/x'],
+	];
+	for (const [path, status] of requests) {
+		expect(await getRawPath(path), path.replaceAll(previewToken, '<token>')).toBe(status);
+	}
+
+	const { stdout, stderr } = await containerLogs(WEB_SERVICE);
+	expect(stderr, 'standard error of the website').toBe('');
+	expect(linesThatAreNotJsonObjects(stdout), 'lines of the website that are not JSON').toEqual([]);
+	const logged = stdout.toLowerCase();
+	for (const form of [previewToken, encodedToken.toLowerCase()]) {
+		expect(logged.includes(form), 'the preview token appears in the logs of the website').toBe(
+			false,
+		);
+	}
+	const paths = requestPaths(stdout);
+	for (const [, , path] of requests) {
+		expect(paths, 'paths of the request records of the website').toContain(path);
+	}
+});
 
 test('both containers log JSON lines without client addresses, user agents or e-mail addresses', async ({
 	request,

@@ -1,10 +1,17 @@
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { RequestHandler } from 'express';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NON_DOCUMENT_POLICY } from '../app/server/csp.server.ts';
 import { clientErrorStatus, createWebApp } from '../server/app.ts';
-import { PREVIEW_TOKEN, READER, type RecordedLog, testServices } from './fixtures.ts';
+import {
+	DIRECTUS_TOKEN,
+	PREVIEW_TOKEN,
+	READER,
+	REVALIDATE_TOKEN,
+	type RecordedLog,
+	testServices,
+} from './fixtures.ts';
 
 const logs: RecordedLog[] = [];
 
@@ -120,6 +127,10 @@ describe('the web application', () => {
 			`/api/preview/${PREVIEW_TOKEN}/api/preview/${PREVIEW_TOKEN}/skills`,
 			`/api/preview/${PREVIEW_TOKEN}/API/Preview/${PREVIEW_TOKEN}/x`,
 			`/api/preview/${PREVIEW_TOKEN}/./api/preview/${encodedToken}/x`,
+			`/${PREVIEW_TOKEN}/../api/preview/${PREVIEW_TOKEN}/skills`,
+			`/api/${PREVIEW_TOKEN}/../preview/${PREVIEW_TOKEN}/skills`,
+			`/api/preview/${PREVIEW_TOKEN}/${PREVIEW_TOKEN}`,
+			`/api/preview/${PREVIEW_TOKEN}/x/${encodedToken}`,
 		];
 		for (const path of paths) {
 			logs.length = 0;
@@ -130,9 +141,7 @@ describe('the web application', () => {
 			expect(logs, path).toContainEqual(
 				expect.objectContaining({
 					message: 'Request',
-					fields: expect.objectContaining({
-						path: expect.stringMatching(/^\/api\/preview\/\[token\]/),
-					}),
+					fields: expect.objectContaining({ path: expect.stringMatching(/\/\[token\]$/) }),
 				}),
 			);
 			expect(logs, path).toContainEqual(
@@ -186,5 +195,56 @@ describe('the web application', () => {
 			expect(await response.text()).toBe('Not Found\n');
 		}
 		expect(errorLogs()).toEqual([]);
+	});
+
+	describe('with requests that carry a secret or a path that does not decode', () => {
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		it('logs one request record each, without any secret, and warns nothing on the console', async () => {
+			const written: string[] = [];
+			for (const method of ['debug', 'info', 'log', 'warn', 'error'] as const) {
+				vi.spyOn(console, method).mockImplementation((...data: unknown[]) => {
+					written.push(`${method}: ${data.map(String).join(' ')}`);
+				});
+			}
+			const answers: ReadonlyArray<readonly [string, number]> = [
+				[`/_data/api/preview/${PREVIEW_TOKEN}/x`, 404],
+				[`/api/preview/${PREVIEW_TOKEN}/../../x`, 404],
+				[`/api/preview/${PREVIEW_TOKEN}/%2e%2e/%2e%2e//evil`, 404],
+				[`/api/preview/${PREVIEW_TOKEN}/%`, 404],
+				[`/api/preview/${PREVIEW_TOKEN}%`, 404],
+				['/%', 404],
+				['/skills%zz', 404],
+				['/_data/%E0%A4%A', 404],
+				['/media/%/x', 404],
+				[`/${PREVIEW_TOKEN}`, 404],
+				[`/api/previews/${PREVIEW_TOKEN}`, 404],
+				[`/_data/x/${PREVIEW_TOKEN.toUpperCase()}`, 404],
+				[`/${REVALIDATE_TOKEN}/../skills`, 200],
+				[`/projects/${DIRECTUS_TOKEN}`, 404],
+			];
+			for (const [path, status] of answers) {
+				logs.length = 0;
+				expect(await getRawPath(path), path).toBe(status);
+				for (const secret of [PREVIEW_TOKEN, REVALIDATE_TOKEN, DIRECTUS_TOKEN]) {
+					expect(JSON.stringify(logs).toLowerCase(), path).not.toContain(secret);
+				}
+				expect(
+					logs.filter((entry) => entry.message === 'Request'),
+					path,
+				).toEqual([
+					{
+						level: 'info',
+						message: 'Request',
+						fields: expect.objectContaining({ method: 'GET', status }),
+					},
+				]);
+			}
+			expect(written.filter((line) => line.startsWith('warn:'))).toEqual([]);
+			expect(written.filter((line) => /URL path|could not be decoded/u.test(line))).toEqual([]);
+			expect(written.filter((line) => line.includes(PREVIEW_TOKEN))).toEqual([]);
+		});
 	});
 });

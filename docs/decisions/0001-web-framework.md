@@ -112,8 +112,9 @@ nonce.
 
 The website implements what framework mode provided, in small modules of its own:
 
-- **Routes.** One route table of the pages (`app/routes.ts`), matched with `matchRoutes` on the
-  server and rendered with `<Routes>` on the client.
+- **Routes.** One route table of the pages (`app/routes.ts`), matched with `matchRoutes`
+  (`app/lib/route-match.ts`) to load the data of a location on the server and to render its page on
+  the server and in the client (`app/pages.tsx`).
 - **Data loading.** Server-only loaders (`app/server/loaders.server.ts`) of the layout and of each
   page run before rendering, with the request's scope passed explicitly
   (`app/server/scope.server.ts`), so the status and the headers are known when the response starts;

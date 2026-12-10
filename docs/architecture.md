@@ -520,13 +520,17 @@ status bar replaces.
 4. The site router dispatches each request once, on the path of its URL with the dot segments
    resolved; a request target that is not a path gets 400. The resource endpoints
    (`/api/revalidate`, `/api/preview/…`, `/media/…`, `/sitemap.xml`, `/robots.txt`) have a route
-   table of their own, matched like the pages with React Router's `matchRoutes`: case-insensitive, a
-   trailing slash allowed, parameters decoded, and a path that cannot be decoded matched as it is
-   (an unknown media file or preview token, then: 404). Their handlers take a Web `Request` and
-   return a `Response` (`app/server/resources.server.ts`, through
-   `app/server/web-adapter.server.ts`). A response body is streamed to the client; when the client
-   goes away first, the rest of the body is cancelled and nothing is logged, while a body that fails
-   is logged as `Request failed`.
+   table of their own, matched like the pages with `matchFirstRoute` (`app/lib/route-match.ts`,
+   around React Router's `matchRoutes`): case-insensitive, a trailing slash allowed, parameters
+   decoded. A path with a segment that does not percent-decode never reaches `matchRoutes`, which
+   would write it on standard error. When it has the shape of an endpoint with parameters, its
+   segments that do not decode taken as parameter values (`/media/%/1`, `/api/preview/<token>/%`,
+   `matchRouteShape`), it gets that endpoint's plain-text 404, the answer to an unknown file or a
+   wrong token; any other (`/%`, `/skills%zz`) matches no page and gets the 404 "command not found"
+   result of an unknown path. The handlers take a Web `Request` and return a `Response`
+   (`app/server/resources.server.ts`, through `app/server/web-adapter.server.ts`). A response body
+   is streamed to the client; when the client goes away first, the rest of the body is cancelled and
+   nothing is logged, while a body that fails is logged as `Request failed`.
 5. Other methods than `GET` and `HEAD` get 405 with `Allow: GET, HEAD`. `GET /_data/<path>?<search>`
    (the prefix in any letter case) answers the data of a location (see "Data" below); any other
    request gets the document of its location.
@@ -553,7 +557,8 @@ edits apply without a restart.
 ### Rendering
 
 React Router (declarative mode) routes the pages: one route table (`app/routes.ts`) is matched with
-`matchRoutes` on the server and rendered with `<Routes>` on the client (`app/pages.tsx`).
+`matchFirstRoute` (`app/lib/route-match.ts`) to load the data of a location on the server, and again
+by `PageRoutes` (`app/pages.tsx`) to render the page of that match, on the server and in the client.
 
 1. The data of the location is loaded first (see "Data" below), so the status of the document (200,
    404, 503 or 500) and its headers are known when the stream starts.
@@ -703,13 +708,14 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   completion, screens (their address, and a screen that overflows once laid out), the focus rule,
   page change, intro content, intro host with a fake engine and a fake frame scheduler (idle
   prefetch, deferred start, skip and unmount before it), gate, route data and its JSON data block,
-  the client data store, history entry keys, the site router with its data endpoint (told from
-  documents after dot segments resolve), documents (including pages that fail to render) and
-  resource endpoints (malformed parameters, cookies, `HEAD`, bodies abandoned by the client or
-  failing), the document renderer (render errors before and after the response starts, crawlers,
-  the timeout, clients that go away), the error handler of the web application, precompressed
-  static files, the server-only import guard) and the component tests of the page outputs and the
-  terminal (Vitest, happy-dom).
+  the client data store, history entry keys, route matching (paths that do not percent-decode), the
+  site router with its data endpoint (told from documents after dot segments resolve), documents
+  (including pages that fail to render) and resource endpoints (paths that do not decode, cookies,
+  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
+  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
+  the web application, the logged paths (no secret wherever a path puts it, nothing after the
+  preview prefix, nothing written on the console), precompressed static files, the server-only
+  import guard) and the component tests of the page outputs and the terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
