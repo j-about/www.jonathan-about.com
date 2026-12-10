@@ -29,7 +29,7 @@
 		"@types/node": "26.6.11",
 		"@types/three": "0.187.0",
 		"typescript": "catalog:",
-		"vite": "8.4.1",
+		"vite": "8.4.2",
 		"vitest": "5.1.2"
 	}
 }

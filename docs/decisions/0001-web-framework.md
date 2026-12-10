@@ -101,7 +101,7 @@ option. All three stream with `renderToPipeableStream` and navigate without relo
 
 React Router 8.5.3 in declarative mode, with the website's own streaming SSR server on Express 5.3.0
 (`apps/web/server/app.ts`, `app/server/site.server.ts`, `app/entry.server.tsx`), built with Vite
-8.4.1 and `@vitejs/plugin-react`.
+8.4.2 and `@vitejs/plugin-react`.
 
 It is the only option that meets every requirement with room to spare: it renders with the catalog's
 React and its streaming renderer, navigates on the client, runs on Node in the existing image, is a
