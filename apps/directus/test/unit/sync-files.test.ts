@@ -43,6 +43,28 @@ async function dataFile(root: string, prefix: string): Promise<string> {
 
 type JsonRecord = Record<string, unknown>;
 
+function isJsonRecord(value: unknown): value is JsonRecord {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The records of a data file's content; throws when the file holds no record list. */
+function recordsOf(content: JsonRecord): JsonRecord[] {
+	const records = content.records;
+	if (!Array.isArray(records) || !records.every(isJsonRecord)) {
+		throw new Error(`The data file of ${String(content.collection)} has no record list`);
+	}
+	return records;
+}
+
+/** The data files a manifest lists; throws when it lists none. */
+function filesOf(manifest: JsonRecord): string[] {
+	const files = manifest.files;
+	if (!Array.isArray(files) || !files.every((file) => typeof file === 'string')) {
+		throw new Error('The data manifest lists no files');
+	}
+	return files;
+}
+
 /** Collections whose integer keys the database assigns, in the order a push sends the records. */
 const DATABASE_KEYED = new Set(['directus_permissions', 'directus_presets']);
 
@@ -67,9 +89,8 @@ const PUBLIC_POLICY = 'abf8a154-5b1c-4a46-ac9c-7300570f4f17';
 async function pullFromFreshDatabase(root: string): Promise<string[]> {
 	const directory = dataDirectory(root);
 	const manifest = await readJson(join(directory, 'metadata.json'));
-	const files = manifest.files as string[];
 	const contents = new Map<string, JsonRecord>();
-	for (const file of files) {
+	for (const file of filesOf(manifest)) {
 		contents.set(file, await readJson(join(directory, file)));
 	}
 	const keyMaps = new Map<string, Map<string, unknown>>();
@@ -78,7 +99,6 @@ async function pullFromFreshDatabase(root: string): Promise<string[]> {
 		map.set(String(from), to);
 		keyMaps.set(collection, map);
 	};
-	const recordsOf = (content: JsonRecord): JsonRecord[] => content.records as JsonRecord[];
 	const byCollection = (collection: string): JsonRecord[] =>
 		[...contents.values()]
 			.filter((content) => content.collection === collection)
