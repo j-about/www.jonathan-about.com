@@ -125,8 +125,8 @@ tests check, and the manual checks with screen readers that the automated tests 
   least 24 px wide and high with a mouse at 320x568 and 1280x800, and 44 px on the touch screens of
   the phone projects.
 - **Focus and state** (`e2e/accessibility.spec.ts`): a link of the output and a button of the log,
-  focused with Tab, are black on `#79fdad` with the outline; a disabled status bar button is struck
-  through and an enabled one is not.
+  focused with Tab, match `:focus-visible` and are black on `#79fdad` with the 2 px solid `#b2f7d9`
+  outline; a disabled status bar button is struck through and an enabled one is not.
 - **Contrast on the CRT texture** (`e2e/accessibility.spec.ts`): with the page made transparent, the
   lightest pixel of a screenshot at 1280x800, 390x844 and 320x568, in Chromium, Firefox and WebKit
   on desktop and phone, leaves the three text colours, read from the stylesheet, at 7:1 or more.

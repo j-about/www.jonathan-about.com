@@ -21,6 +21,9 @@ const TEXTURE_VIEWPORTS = [
 	{ width: 320, height: 568 },
 ] as const;
 
+/** The focus outline: 2 px, solid, in the cursor colour `#b2f7d9`. */
+const FOCUS_OUTLINE = ['solid', '2px', 'rgb(178, 247, 217)'];
+
 /** Presses Tab until `target` has focus. */
 async function tabTo(page: Page, target: Locator): Promise<void> {
 	for (let step = 0; step < 60; step += 1) {
@@ -36,6 +39,17 @@ async function colours(control: Locator): Promise<readonly string[]> {
 	return control.evaluate((element) => {
 		const style = getComputedStyle(element);
 		return [style.color, style.backgroundColor];
+	});
+}
+
+/** Style, width and colour of the outline of `control`, which has visible focus. */
+async function focusOutline(control: Locator): Promise<readonly string[]> {
+	return control.evaluate((element) => {
+		if (!element.matches(':focus-visible')) {
+			throw new Error('the control does not have visible focus');
+		}
+		const style = getComputedStyle(element);
+		return [style.outlineStyle, style.outlineWidth, style.outlineColor];
 	});
 }
 
@@ -65,17 +79,15 @@ test.describe('accessibility', () => {
 		await waitForTerminal(page);
 		const project = page.locator('.entries a').first();
 		await tabTo(page, project);
-		expect(await project.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
 		expect(await colours(project)).toEqual([BLACK, TEXT]);
-		expect(await project.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe(
-			'solid',
-		);
+		expect(await focusOutline(project)).toEqual(FOCUS_OUTLINE);
 
 		await runCommand(page, 'hepl');
 		const help = page.getByRole('log').getByRole('button', { name: 'help', exact: true });
 		await page.locator('.skip-link').focus();
 		await tabTo(page, help);
 		expect(await colours(help)).toEqual([BLACK, TEXT]);
+		expect(await focusOutline(help)).toEqual(FOCUS_OUTLINE);
 	});
 
 	test('disabled buttons are struck through, not only dimmed', async ({ page }) => {
