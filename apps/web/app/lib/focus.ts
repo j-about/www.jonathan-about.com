@@ -41,6 +41,13 @@
 
 import { HIDDEN_ATTRIBUTE, outputBlocks, START_ATTRIBUTE } from './screens.ts';
 
+/**
+ * Id of the main area of every page (`TerminalFrame`): the target of the skip
+ * link, and what takes focus when the gate or the intro ends and when a page
+ * opens.
+ */
+export const CONTENT_ID = 'content';
+
 /** Moves focus to `element` without scrolling. */
 export function handFocus(element: HTMLElement | null): void {
 	element?.focus({ preventScroll: true });

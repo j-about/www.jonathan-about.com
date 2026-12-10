@@ -43,7 +43,7 @@ import {
 } from '../lib/commands.ts';
 import type { CommandHelpEntry, InterfaceLabels, PageEntry, TrackingIds } from '../lib/content.ts';
 import { useExperience } from '../lib/experience.tsx';
-import { handFocusFrom } from '../lib/focus.ts';
+import { CONTENT_ID, handFocusFrom } from '../lib/focus.ts';
 import { useFragmentLinks } from '../lib/fragment-links.ts';
 import { screenAnnouncement } from '../lib/screens.ts';
 import { prefersReducedMotion } from '../lib/sound.ts';
@@ -304,7 +304,7 @@ export function TerminalFrame({
 		if (previousPath === null || overlay !== 'none') {
 			return;
 		}
-		const main = document.getElementById('content');
+		const main = document.getElementById(CONTENT_ID);
 		const typing = document.activeElement?.closest('[data-command-input]') != null;
 		if (!typing && main !== null && !main.contains(document.activeElement)) {
 			main.focus({ preventScroll: true });
@@ -442,10 +442,10 @@ export function TerminalFrame({
 	return (
 		<TerminalSessionContext value={session}>
 			<div className="terminal" ref={terminalRef} inert={overlay === 'intro'}>
-				<a className="skip-link" href="#content">
+				<a className="skip-link" href={`#${CONTENT_ID}`}>
 					{labels.skipLink === '' ? STATIC_LABELS.skipLink : labels.skipLink}
 				</a>
-				<main id="content" className="screen" tabIndex={-1}>
+				<main id={CONTENT_ID} className="screen" tabIndex={-1}>
 					{children}
 					{chrome === null ? null : <Menu pages={chrome.pages} currentPath={location.pathname} />}
 				</main>

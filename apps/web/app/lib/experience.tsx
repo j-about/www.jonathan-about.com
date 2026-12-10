@@ -23,6 +23,7 @@ import {
 } from 'react';
 import { Gate } from '../components/Gate.tsx';
 import type { InterfaceLabels } from './content.ts';
+import { CONTENT_ID } from './focus.ts';
 import {
 	GATE_ATTRIBUTE,
 	gateKeyResponse,
@@ -86,7 +87,7 @@ function showFps(): boolean {
 
 /** Moves focus to the page's main content after the gate or the intro. */
 function focusContent(): void {
-	document.getElementById('content')?.focus({ preventScroll: true });
+	document.getElementById(CONTENT_ID)?.focus({ preventScroll: true });
 }
 
 /** Shows the terminal under the intro's layer during its last phase. */
