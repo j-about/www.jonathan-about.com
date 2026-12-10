@@ -167,12 +167,38 @@ The configuration is changed in a local Studio, then exported:
 pnpm --filter @jonathan-about/directus sync:pull
 ```
 
-`sync:pull` runs `d6s sync pull` against the local Directus (profile `local` of
-`apps/directus/sync/directus.config.json`, token in `DIRECTUS_LOCAL_TOKEN`) and then normalises the
-files: the media folders file is dropped, because folders are content that Jonathan organises in
-the Studio and a mirror push would delete them, and the Preview Base URL and Visual Editor URLs are
-removed from the settings, because they are injected at startup. After a schema change,
-`pnpm types:generate` regenerates `packages/shared/src/generated/content.ts`.
+`sync:pull` (`apps/directus/src/tools/sync-pull.ts`) runs `d6s sync pull` against the local
+Directus (profile `local` of `apps/directus/sync/directus.config.json`, `http://127.0.0.1:8055`,
+token in `DIRECTUS_LOCAL_TOKEN`). `d6s` records that URL as the source of the files
+(`data/metadata.json`) and refuses to pull from another URL into them, so the local stack must
+publish Directus on port 8055. Before pulling, `sync:pull` stops with a message saying so when
+`DIRECTUS_PORT` in the stack's environment file (`.env`, or the file `STACK_ENV_FILE` names) is
+another port, or when no Directus answers `/server/ping` at the profile URL
+(`apps/directus/src/tools/pull-preflight.ts`).
+
+It then normalises the files (`normalisePulledFiles` in `apps/directus/src/runtime/sync-files.ts`):
+
+- the media folders file is dropped, because folders are content that Jonathan organises in the
+  Studio and a mirror push would delete them;
+- the Preview Base URL and Visual Editor URLs are removed from the settings, because they are
+  injected at startup;
+- the records that stand for committed records get back their committed keys
+  (`apps/directus/src/runtime/sync-identity.ts`). A pull writes each record with its key in the
+  database it reads. Records a push creates keep the key of the files, but the Administrator role
+  and policy and the access rows of the Administrator role and the Public policy, which Directus
+  creates at installation, have a key of their own in each database, and the database assigns the
+  integer keys of permissions and presets in the order the push sends them. A pulled record stands
+  for a committed record when both have the same key (except for integer keys), or else the same
+  identifying fields, the fields a push matches records by: `name` for roles and policies, `role`,
+  `user` and `policy` for access rows, `policy`, `collection` and `action` for permissions, `name`
+  and `folder` for flows, `flow` and `key` for operations, `collection`, `bookmark`, `role` and
+  `user` for presets, `language` and `key` for translations. The references to the restored keys
+  are rewritten, a new integer key that a restored key took gets the next free one, and the
+  records are sorted by key as `d6s` sorts them. A pull from a freshly reset stack therefore
+  changes no file.
+
+After a schema change, `pnpm types:generate` regenerates
+`packages/shared/src/generated/content.ts`.
 
 ## Content types
 

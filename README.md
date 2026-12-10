@@ -68,7 +68,8 @@ cache.
 
 `.env` is never overwritten: delete it to generate new secrets, together with `scripts/stack.sh
 reset`, because the database keeps the first password. Change `DIRECTUS_PORT` or `WEB_PORT` in
-`.env` to publish the services on other ports.
+`.env` to publish the services on other ports; `sync:pull` needs Directus on port 8055 (see
+[Changing the Directus configuration](#changing-the-directus-configuration)).
 
 ## Development
 
@@ -123,6 +124,13 @@ regenerate the content types:
 DIRECTUS_LOCAL_TOKEN=<token> pnpm --filter @jonathan-about/directus sync:pull
 pnpm types:generate
 ```
+
+`sync:pull` reads the Directus at `http://127.0.0.1:8055`, the URL the committed files were pulled
+from: Environment Sync refuses to pull from another URL into the same files. It stops with a message
+when `DIRECTUS_PORT` in `.env` is not `8055` or when no Directus answers there. The files it writes
+differ from the committed ones only by the changes made in the Studio, whatever database it reads:
+records that stand for committed records keep their committed keys
+([details](./docs/architecture.md#versioned-configuration)).
 
 Every Directus container applies the versioned configuration when it starts, and refuses changes
 that would destroy data unless `DIRECTUS_ALLOW_DESTRUCTIVE_SCHEMA=true`; see

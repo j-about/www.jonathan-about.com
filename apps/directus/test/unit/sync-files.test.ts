@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -10,6 +11,7 @@ import {
 	normalisePulledFiles,
 	prepareWorkingCopy,
 	RUNTIME_PROFILE,
+	readDataCollections,
 	readSchemaSnapshot,
 	schemaDirectory,
 } from '../../src/runtime/sync-files.ts';
@@ -37,6 +39,94 @@ async function dataFile(root: string, prefix: string): Promise<string> {
 		throw new Error(`No ${prefix} file`);
 	}
 	return join(dataDirectory(root), file);
+}
+
+type JsonRecord = Record<string, unknown>;
+
+/** Collections whose integer keys the database assigns, in the order a push sends the records. */
+const DATABASE_KEYED = new Set(['directus_permissions', 'directus_presets']);
+
+/** Reference fields rewritten by `pullFromFreshDatabase`: field to referenced collection. */
+const FRESH_REFERENCES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	directus_access: { role: 'directus_roles', policy: 'directus_policies' },
+	directus_permissions: { policy: 'directus_policies' },
+	directus_presets: { role: 'directus_roles' },
+};
+
+/** Public policy key, the same in every Directus database. */
+const PUBLIC_POLICY = 'abf8a154-5b1c-4a46-ac9c-7300570f4f17';
+
+/**
+ * Rewrites the data files of `root` as `d6s sync pull` writes them from a
+ * database where the committed configuration was pushed after installation:
+ * the Administrator role and policy and the access rows of the Administrator
+ * role and the Public policy carry the keys the installation gave them, and
+ * permissions and presets the integer keys the database assigned in the order
+ * of the files. Returns the names of the files it changed.
+ */
+async function pullFromFreshDatabase(root: string): Promise<string[]> {
+	const directory = dataDirectory(root);
+	const manifest = await readJson(join(directory, 'metadata.json'));
+	const files = manifest.files as string[];
+	const contents = new Map<string, JsonRecord>();
+	for (const file of files) {
+		contents.set(file, await readJson(join(directory, file)));
+	}
+	const keyMaps = new Map<string, Map<string, unknown>>();
+	const fresh = (collection: string, from: unknown, to: unknown): void => {
+		const map = keyMaps.get(collection) ?? new Map<string, unknown>();
+		map.set(String(from), to);
+		keyMaps.set(collection, map);
+	};
+	const recordsOf = (content: JsonRecord): JsonRecord[] => content.records as JsonRecord[];
+	const byCollection = (collection: string): JsonRecord[] =>
+		[...contents.values()]
+			.filter((content) => content.collection === collection)
+			.flatMap(recordsOf);
+	const administrator = (record: JsonRecord): boolean => record.name === 'Administrator';
+	for (const record of byCollection('directus_roles').filter(administrator)) {
+		fresh('directus_roles', record.id, randomUUID());
+	}
+	for (const record of byCollection('directus_policies').filter(administrator)) {
+		fresh('directus_policies', record.id, randomUUID());
+	}
+	const adminPolicies = keyMaps.get('directus_policies') ?? new Map<string, unknown>();
+	for (const record of byCollection('directus_access')) {
+		if (record.policy === PUBLIC_POLICY || adminPolicies.has(String(record.policy))) {
+			fresh('directus_access', record.id, randomUUID());
+		}
+	}
+	for (const collection of DATABASE_KEYED) {
+		const keys = byCollection(collection)
+			.map((record) => String(record.id))
+			.sort();
+		for (const [index, key] of keys.entries()) {
+			fresh(collection, key, index + 1);
+		}
+	}
+	const changed: string[] = [];
+	for (const [file, content] of contents) {
+		const collection = String(content.collection);
+		const references = FRESH_REFERENCES[collection] ?? {};
+		const translate = (target: string, value: unknown): unknown =>
+			keyMaps.get(target)?.get(String(value)) ?? value;
+		const records = recordsOf(content)
+			.map((record) =>
+				Object.fromEntries(
+					Object.entries(record).map(([field, value]) => {
+						const target = field === 'id' ? collection : references[field];
+						return [field, target === undefined ? value : translate(target, value)];
+					}),
+				),
+			)
+			.sort((a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
+		const text = `${JSON.stringify({ ...content, records }, null, 2)}\n`;
+		if (text !== (await readFile(join(directory, file), 'utf8'))) {
+			await writeFile(join(directory, file), text);
+			changed.push(file);
+		}
+	}
+	return changed;
 }
 
 afterEach(async () => {
@@ -147,7 +237,8 @@ describe('normalisePulledFiles', () => {
 			}),
 		);
 
-		expect(await normalisePulledFiles(root)).toEqual({
+		const committed = await readDataCollections(syncRoot);
+		expect(await normalisePulledFiles(root, committed)).toEqual({
 			removedFiles: ['directus-folders_0000.json'],
 		});
 		expect(await readdir(directory)).not.toContain('directus-folders_0000.json');
@@ -155,14 +246,36 @@ describe('normalisePulledFiles', () => {
 		const normalised = await readFile(settingsPath, 'utf8');
 		expect(normalised).toBe(await readFile(await dataFile(syncRoot, 'directus-settings_'), 'utf8'));
 
-		expect(await normalisePulledFiles(root)).toEqual({ removedFiles: [] });
+		expect(await normalisePulledFiles(root, committed)).toEqual({ removedFiles: [] });
 		expect(await readFile(settingsPath, 'utf8')).toBe(normalised);
 	});
 
 	it('rejects a data file that does not name its collection', async () => {
 		const root = await temporaryCopy();
 		await writeFile(await dataFile(root, 'directus-roles_'), JSON.stringify({ records: [] }));
-		await expect(normalisePulledFiles(root)).rejects.toBeInstanceOf(InvalidSyncFilesError);
+		await expect(normalisePulledFiles(root, [])).rejects.toBeInstanceOf(InvalidSyncFilesError);
+	});
+
+	it('writes the committed files back after a pull from a freshly installed database', async () => {
+		const root = await temporaryCopy();
+		const committed = await readDataCollections(syncRoot);
+		const changed = await pullFromFreshDatabase(root);
+		expect(changed).toEqual(
+			expect.arrayContaining([
+				expect.stringMatching(/^directus-access_/u),
+				expect.stringMatching(/^directus-permissions_/u),
+				expect.stringMatching(/^directus-policies_/u),
+				expect.stringMatching(/^directus-roles_/u),
+			]),
+		);
+
+		expect(await normalisePulledFiles(root, committed)).toEqual({ removedFiles: [] });
+
+		for (const file of await readdir(dataDirectory(syncRoot))) {
+			expect(await readFile(join(dataDirectory(root), file), 'utf8'), file).toBe(
+				await readFile(join(dataDirectory(syncRoot), file), 'utf8'),
+			);
+		}
 	});
 });
 

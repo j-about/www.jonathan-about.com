@@ -15,6 +15,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { InvalidSyncFilesError } from './errors.ts';
+import { byCodeUnit, type DataCollection, restoreCommittedIdentities } from './sync-identity.ts';
 
 export const SYNC_PROJECT = 'default';
 
@@ -168,6 +169,82 @@ export const ENVIRONMENT_SETTINGS = ['preview_base_url', 'visual_editor_urls'] a
 /** Data files that are left out of the versioned configuration. */
 const EXCLUDED_DATA_COLLECTIONS = new Set(['directus_folders']);
 
+interface DataFile {
+	readonly file: string;
+	readonly data: DataCollection;
+}
+
+async function readDataFiles(syncRoot: string): Promise<{
+	readonly manifest: Manifest;
+	readonly files: readonly DataFile[];
+}> {
+	const directory = dataDirectory(syncRoot);
+	const manifest = await readManifest(directory);
+	const files: DataFile[] = [];
+	for (const file of manifest.files) {
+		const path = join(directory, file);
+		const content = await readJson(path);
+		if (
+			!isRecord(content) ||
+			typeof content.collection !== 'string' ||
+			typeof content.primaryKey !== 'string'
+		) {
+			throw new InvalidSyncFilesError(`${path} must name its collection and primary key`);
+		}
+		if (files.some(({ data }) => data.collection === content.collection)) {
+			throw new InvalidSyncFilesError(`${path}: ${content.collection} has more than one data file`);
+		}
+		files.push({
+			file,
+			data: {
+				collection: content.collection,
+				primaryKey: content.primaryKey,
+				records: recordList(content.records, path, 'records'),
+			},
+		});
+	}
+	return { manifest, files };
+}
+
+/** The records of every data file, as the configuration files hold them now. */
+export async function readDataCollections(syncRoot: string): Promise<DataCollection[]> {
+	const { files } = await readDataFiles(syncRoot);
+	return files.map(({ data }) => data);
+}
+
+function canonical(value: unknown): unknown {
+	if (Array.isArray(value)) {
+		return value.map(canonical);
+	}
+	if (isRecord(value)) {
+		return Object.fromEntries(
+			Object.keys(value)
+				.sort(byCodeUnit)
+				.map((key) => [key, canonical(value[key])]),
+		);
+	}
+	return value;
+}
+
+/** Writes JSON the way `d6s` writes its files: sorted keys, two-space indent, final newline. */
+function serialise(value: unknown): string {
+	return `${JSON.stringify(canonical(value), null, 2)}\n`;
+}
+
+function withoutEnvironmentSettings(data: DataCollection): DataCollection {
+	if (data.collection !== 'directus_settings') {
+		return data;
+	}
+	const records = data.records.map((record) =>
+		Object.fromEntries(
+			Object.entries(record).filter(
+				([key]) => !(ENVIRONMENT_SETTINGS as readonly string[]).includes(key),
+			),
+		),
+	);
+	return { ...data, records };
+}
+
 export interface NormalisationResult {
 	readonly removedFiles: readonly string[];
 }
@@ -177,37 +254,40 @@ export interface NormalisationResult {
  * - the media-library folders file is dropped, because folders are content
  *   that Jonathan organises in the Studio and a mirror push would delete them;
  * - the settings that depend on the environment are removed from the settings
- *   record, so that a push never overwrites the values injected at startup.
+ *   record, so that a push never overwrites the values injected at startup;
+ * - the records that stand for records of `committed`, the data files as they
+ *   were before the pull, get back their committed keys
+ *   (`restoreCommittedIdentities`), so that a pull from another database of
+ *   the same configuration changes no file.
  */
-export async function normalisePulledFiles(syncRoot: string): Promise<NormalisationResult> {
+export async function normalisePulledFiles(
+	syncRoot: string,
+	committed: readonly DataCollection[],
+): Promise<NormalisationResult> {
 	const directory = dataDirectory(syncRoot);
-	const manifest = await readManifest(directory);
-	const kept: string[] = [];
-	const removed: string[] = [];
-	for (const file of manifest.files) {
+	const { manifest, files } = await readDataFiles(syncRoot);
+	const kept = files.filter(({ data }) => !EXCLUDED_DATA_COLLECTIONS.has(data.collection));
+	const removed = files.filter(({ data }) => EXCLUDED_DATA_COLLECTIONS.has(data.collection));
+	for (const { file } of removed) {
+		await rm(join(directory, file));
+	}
+	const restored = restoreCommittedIdentities(
+		kept.map(({ data }) => withoutEnvironmentSettings(data)),
+		committed,
+	);
+	const fileOf = new Map(kept.map(({ file, data }) => [data.collection, file]));
+	for (const data of restored) {
+		const file = fileOf.get(data.collection);
+		if (file === undefined) {
+			throw new InvalidSyncFilesError(`No data file holds ${data.collection}`);
+		}
 		const path = join(directory, file);
-		const content = await readJson(path);
-		if (!isRecord(content) || typeof content.collection !== 'string') {
-			throw new InvalidSyncFilesError(`${path} must name its collection`);
-		}
-		const collection = content.collection;
-		if (EXCLUDED_DATA_COLLECTIONS.has(collection)) {
-			await rm(path);
-			removed.push(file);
-			continue;
-		}
-		kept.push(file);
-		if (collection === 'directus_settings') {
-			const records = recordList(content.records, path, 'records');
-			for (const record of records) {
-				for (const key of ENVIRONMENT_SETTINGS) {
-					delete record[key];
-				}
-			}
-			await writeFile(path, `${JSON.stringify(content, null, 2)}\n`);
+		const text = serialise(data);
+		if (text !== (await readFile(path, 'utf8'))) {
+			await writeFile(path, text);
 		}
 	}
-	const metadata = { ...manifest.raw, files: kept };
+	const metadata = { ...manifest.raw, files: kept.map(({ file }) => file) };
 	await writeFile(join(directory, 'metadata.json'), `${JSON.stringify(metadata, null, 2)}\n`);
-	return { removedFiles: removed };
+	return { removedFiles: removed.map(({ file }) => file) };
 }
