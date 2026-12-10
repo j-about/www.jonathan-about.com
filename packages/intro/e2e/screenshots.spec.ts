@@ -1,8 +1,9 @@
 /**
  * Reference screenshots at moments derived from the timeline: the whole set
- * with WebGL at 1280 × 720, smaller sets with Canvas 2D, the still version
- * and a phone. The files are committed and reviewed by eye; the tests check
- * the renderer in use and the phase reported at each moment.
+ * with WebGL at 1280 × 720, smaller sets with Canvas 2D, the still version,
+ * a phone and the smallest supported screen. The files are committed and
+ * reviewed by eye; the tests check the renderer in use and the phase
+ * reported at each moment.
  */
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
@@ -92,5 +93,18 @@ test.describe('phone', () => {
 			'p10-start+300',
 		]);
 		await shoot(page, 'webgl-390x844', 'webgl', shots);
+	});
+});
+
+test.describe('smallest supported screen', () => {
+	test.use({
+		viewport: { width: 320, height: 568 },
+		deviceScaleFactor: 2,
+		isMobile: true,
+		hasTouch: true,
+	});
+
+	test('WebGL at 320 × 568', async ({ page }) => {
+		await shoot(page, 'webgl-320x568', 'webgl', pickShots(['p3-letters-in-end+200']));
 	});
 });

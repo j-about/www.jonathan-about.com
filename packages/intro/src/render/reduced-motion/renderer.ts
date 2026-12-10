@@ -4,21 +4,35 @@
  * position, one line each. Nothing moves, blinks or fades; the content only
  * changes at the times of the still schedule.
  */
-import { terminalFont } from '@jonathan-about/fonts';
+import { advanceEm, terminalFont } from '@jonathan-about/fonts';
 import { cssRgb, paletteRgb } from '../../colors.ts';
 import {
 	type ResolvedContent,
 	TITLE_LETTER_GAP_CELLS,
 	TITLE_WORD_GAP_CELLS,
+	titleCells,
 } from '../../content.ts';
-import { CURSOR_LEFT, CURSOR_TOP } from '../../layout.ts';
+import { CURSOR_LEFT, CURSOR_TOP, TITLE_MAX_WIDTH } from '../../layout.ts';
 import type { ReducedMotionState } from '../../sequencer/reduced-motion.ts';
+
+/** Font size of the name when it fits: 3.4 % of the screen width, from 16 to 40 CSS px. */
+const STILL_TITLE_FONT_SIZE = 'clamp(16px, 3.4vw, 40px)';
 
 /** The name with one empty cell between letters and three between words, in a monospace face. */
 export function spacedTitle(words: readonly string[]): string {
 	const letterGap = ' '.repeat(TITLE_LETTER_GAP_CELLS);
 	const wordGap = ' '.repeat(TITLE_WORD_GAP_CELLS);
 	return words.map((word) => Array.from(word).join(letterGap)).join(wordGap);
+}
+
+/**
+ * Font size of the name on its single line: the usual size, or smaller when
+ * the line would take more than `TITLE_MAX_WIDTH` of the screen width.
+ */
+export function stillTitleFontSize(words: readonly string[]): string {
+	const cellCount = Math.max(1, titleCells(words).cellCount);
+	const fittingVw = (TITLE_MAX_WIDTH * 100) / (cellCount * advanceEm(terminalFont.metrics));
+	return `min(${STILL_TITLE_FONT_SIZE}, ${Math.floor(fittingVw * 10_000) / 10_000}vw)`;
 }
 
 export class ReducedMotionRenderer {
@@ -53,8 +67,8 @@ export class ReducedMotionRenderer {
 			top: '50%',
 			transform: 'translateY(-50%)',
 			textAlign: 'center',
-			whiteSpace: 'pre-wrap',
-			fontSize: 'clamp(16px, 3.4vw, 40px)',
+			whiteSpace: 'pre',
+			fontSize: stillTitleFontSize(resolved.titleWords),
 			lineHeight: '1.6',
 		});
 
