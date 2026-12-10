@@ -90,7 +90,7 @@ so that setting the IDs needs no release.
 | Cookiebot                | `img-src`     | `https://imgsct.cookiebot.com`, `https://imgsct.cookiebot.eu`                                                                                                                                                                   |
 | Google tag (GTM, GA4)    | `connect-src` | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.<TLD>` for each domain of `app/server/google-domains.server.ts`, `https://*.g.doubleclick.net`, `https://pagead2.googlesyndication.com` |
 | Google tag (GTM, GA4)    | `img-src`     | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.<TLD>` for each domain of `app/server/google-domains.server.ts`, `https://*.g.doubleclick.net`                                          |
-| Google Tag Manager       | `frame-src`   | `https://www.googletagmanager.com` (the `noscript` frame)                                                                                                                                                                       |
+| Google tag (GTM, GA4)    | `frame-src`   | `https://www.googletagmanager.com`                                                                                                                                                                                              |
 | Tag Manager preview mode | `style-src`   | `https://www.googletagmanager.com`, `https://tagmanager.google.com`, `https://fonts.googleapis.com`                                                                                                                             |
 | Tag Manager preview mode | `img-src`     | `https://ssl.gstatic.com`, `https://www.gstatic.com`                                                                                                                                                                            |
 | Tag Manager preview mode | `font-src`    | `https://fonts.gstatic.com`, `data:`                                                                                                                                                                                            |
@@ -102,16 +102,20 @@ Sources:
   nonce and the scripts it loads are trusted through `'strict-dynamic'`, so they need no
   `script-src` entry.
 - Google Tag Platform, "Use Tag Manager with a Content Security Policy" (security guides): the
-  nonce-aware Tag Manager snippet, the Google Analytics 4 `img-src` and `connect-src` hosts, the
-  Google Ads and Google signals hosts (`*.g.doubleclick.net`, `pagead2.googlesyndication.com`),
-  and the preview mode hosts. Google lists `https://*.google.<TLD>` with a note that each top-level
-  domain of Google is a source of its own, since a host source takes `*` only as its leftmost
-  label, and points to its list of these domains, https://www.google.com/supported_domains.
-  `app/server/google-domains.server.ts` is a copy of that list (`google.com` first) with its address
-  and the day it was downloaded, written by `pnpm --filter @jonathan-about/web google-domains`
-  (`scripts/google-domains.ts`), which checks that every line is a domain `.google.<TLD>`. A unit
-  test checks that the module is what the script writes, and an end-to-end test that the policy of
-  a served document allows every Google tag origin of the table.
+  nonce-aware Tag Manager snippet, the Google Analytics 4 `img-src`, `connect-src` and `frame-src`
+  sources of the guide's table for Google Analytics with its Ads features, among them the Google
+  Ads and Google signals hosts (`*.g.doubleclick.net`, `pagead2.googlesyndication.com`), and the
+  preview mode hosts. Google lists `frame-src https://www.googletagmanager.com` in that table and
+  in its tables for Google Ads, the Google Ads user data beacons and Floodlight, for the frames
+  these tags load from that origin; the website's own markup holds no frame. Google lists
+  `https://*.google.<TLD>` with a note that each top-level domain of Google is a source of its own,
+  since a host source takes `*` only as its leftmost label, and points to its list of these
+  domains, https://www.google.com/supported_domains. `app/server/google-domains.server.ts` is a
+  copy of that list (`google.com` first) with its address and the day it was downloaded, written
+  by `pnpm --filter @jonathan-about/web google-domains` (`scripts/google-domains.ts`), which checks
+  that every line is a domain `.google.<TLD>`. A unit test checks that the module is what the
+  script writes, and an end-to-end test that the policy of a served document allows every Google
+  tag origin of the table.
 
 ### Extra origins
 
