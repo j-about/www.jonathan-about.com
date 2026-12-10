@@ -79,9 +79,9 @@ build, outside every page's static imports: only the gate, once interactive and 
 
 | Chunk             | Holds                                                    |      Raw |   Brotli |     gzip |
 | ----------------- | -------------------------------------------------------- | -------: | -------: | -------: |
-| `intro-<hash>.js` | `@jonathan-about/intro`: sequence, renderers, glyph prep |  60.0 kB |  19.9 kB |  22.1 kB |
+| `intro-<hash>.js` | `@jonathan-about/intro`: sequence, renderers, glyph prep |  61.2 kB |  20.3 kB |  22.5 kB |
 | `three-<hash>.js` | three.js 0.187.0: `WebGLRenderer` and what it needs      | 524.9 kB | 105.5 kB | 128.2 kB |
-| Both              |                                                          | 584.9 kB | 125.3 kB | 150.4 kB |
+| Both              |                                                          | 586.1 kB | 125.7 kB | 150.7 kB |
 
 The engine's three faces are the WOFF2 files the website already serves for
 `@jonathan-about/fonts/fonts.css`; the engine loads them with `document.fonts.load`, so no font is
@@ -135,8 +135,8 @@ total blocking time of a content page comes from tasks of the client entry betwe
 the simulation, 51 to 92 ms long; the highest of the 21 runs is 42 ms, on `/projects/suretbon`.
 
 The gate fetches the intro chunks once it is interactive, the page has loaded and the browser is
-idle: Lighthouse counts three scripts of 216,994 bytes transferred (the client entry,
-`intro-<hash>.js` with 20,794 bytes and `three-<hash>.js` with 106,415 bytes). Lighthouse lists the
+idle: Lighthouse counts three scripts of 217,375 bytes transferred (the client entry,
+`intro-<hash>.js` with 21,194 bytes and `three-<hash>.js` with 106,415 bytes). Lighthouse lists the
 two at a low network priority, like the client entry, requested 124 to 161 ms into the load, once
 every request of the page (document, client entry, stylesheet, terminal font, icon) has completed.
 The rain and trace faces start loading in the same idle callback (125 to 162 ms; 5,575 and 2,490

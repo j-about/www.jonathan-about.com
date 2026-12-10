@@ -176,7 +176,7 @@ test('intro-preview replays the unsaved intro settings', async ({ page }) => {
 	const timingError = page.getByTestId('intro-preview-timing-error');
 	await expect(timingError).toContainText('These timings do not form a valid intro');
 	await expect(timingError).toContainText(
-		'Phase 3 letters-in start must not be after letters-in end.',
+		'First letter appears at (3,000 ms) comes after Last letter appears at (1,600 ms): lower the first value or raise the second.',
 	);
 	await expect(play).toBeDisabled();
 	await page.getByTestId('intro-preview-screen').scrollIntoViewIfNeeded();
@@ -194,6 +194,30 @@ test('intro-preview replays the unsaved intro settings', async ({ page }) => {
 		consoleErrors: errors,
 	});
 	expect(errors.filter((error) => /Content Security Policy|extension/i.test(error))).toEqual([]);
+});
+
+test('intro-preview explains a timing error in French in the French Studio', async ({ page }) => {
+	await signInWithLanguage(page, 'fr-FR');
+	await openItem(page, '/admin/content/intro_settings');
+	await expect(page.getByTestId('intro-preview-status')).toHaveText('Prêt à lire.');
+
+	await page.getByRole('button', { name: /Phase 3 : nom/ }).click();
+	await page.locator('[data-field="phase3_letters_in_start_ms"] input').fill('3000');
+	const timingError = page.getByTestId('intro-preview-timing-error');
+	await expect(timingError).toContainText('Ces durées ne forment pas une intro valide');
+	await expect(timingError).toContainText(
+		/Première lettre à \(3\s000\sms\) vient après Dernière lettre à \(1\s600\sms\)\s: diminuez la première valeur ou augmentez la seconde\./u,
+	);
+	await expect(timingError.locator('[lang]')).toHaveCount(0);
+	await expect(page.getByTestId('intro-preview-play').locator('button')).toBeDisabled();
+	await page.getByTestId('intro-preview-screen').scrollIntoViewIfNeeded();
+	await screenshot(page, 'intro-preview-timing-error-fr');
+
+	const stored = recordOf(
+		await apiData(page, '/items/intro_settings?fields=phase3_letters_in_start_ms'),
+		'The intro settings',
+	);
+	expect(stored).toEqual({ phase3_letters_in_start_ms: 400 });
 });
 
 test.describe('with reduced motion', () => {

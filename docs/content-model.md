@@ -137,9 +137,10 @@ offsets in increasing order; it refuses the save and names the field and the fau
 Each offset must also lie within its phase, the phase 3 cues must be in the order of the table and
 the first lock must not follow the last one. These rules across fields are not checked on save:
 `computeIntroTimeline` checks them, and the `intro-preview` interface runs it on the form values,
-names the broken rule and disables Play. The website runs it on the stored values; when they break a
-rule, it logs `Intro settings unusable, the intro is skipped` and serves every page without the
-intro (the gate leads straight to the page) until the settings are corrected.
+says in the Studio language which rule is broken and how to fix the values, and disables Play. The
+website runs it on the stored values; when they break a rule, it logs `Intro settings unusable, the
+intro is skipped` and serves every page without the intro (the gate leads straight to the page)
+until the settings are corrected.
 
 Seeded boot messages (character interval measured on the reference, about 20 ms):
 

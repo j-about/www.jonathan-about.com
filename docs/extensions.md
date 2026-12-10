@@ -10,7 +10,7 @@ French, English otherwise.
 | Extension       | Interface id    | Field                          | Field type                   | Bundle  |
 | --------------- | --------------- | ------------------------------ | ---------------------------- | ------- |
 | `ascii-art`     | `ascii-art`     | `projects.ascii_logo`          | `text`                       | 30.5 kB |
-| `intro-preview` | `intro-preview` | `intro_settings.intro_preview` | alias, no data, presentation | 48.7 kB |
+| `intro-preview` | `intro-preview` | `intro_settings.intro_preview` | alias, no data, presentation | 52.4 kB |
 
 The fields are assigned in the versioned configuration (`apps/directus/sync/`). The hooks run on
 saves: `intro-validation` (2.6 kB bundle) checks the repeaters of `intro_settings`, and
@@ -52,10 +52,14 @@ of the form, before they are saved (`inject('values')`):
 
 The timeline comes from `introTimingFromContent` and `computeIntroTimeline` of
 `@jonathan-about/shared/intro`, the code the website runs; the extension only maps the timeline to
-what the screen shows. Empty or invalid fields are listed in a notice, and the message of an
-`IntroTimingError` is shown as a validation notice, with Play disabled. An empty Title field stands
-for the profile `full_name` in capitals, read with the Studio's API client (`useApi`); when it
-cannot be read, a warning says so.
+what the screen shows. Empty or invalid fields are listed in a notice, and an `IntroTimingError` is
+shown as a validation notice, with Play disabled. The notice words the error's `problem` (a value
+that is not a whole number of milliseconds, an offset after the end of its phase, or two values in
+the wrong order) in the Studio language, with the labels of the form fields, and says how to fix
+the values, for example "Première lettre à (3 000 ms) vient après Dernière lettre à (1 600 ms) :
+diminuez la première valeur ou augmentez la seconde." An empty Title field stands for the profile
+`full_name` in capitals, read with the Studio's API client (`useApi`); when it cannot be read, a
+warning says so.
 
 Play, Pause, Resume, Stop and Replay are Studio buttons. A status line announces the phase being
 played (`role="status"`), and the screen itself is hidden from assistive technologies. Below the

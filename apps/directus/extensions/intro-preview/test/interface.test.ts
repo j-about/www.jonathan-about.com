@@ -37,6 +37,11 @@ vi.mock('@directus/extensions-sdk', () => ({
 	defineInterface: <Config>(config: Config): Config => config,
 }));
 
+/** No-break space, before French colons. */
+const NBSP = '\u00a0';
+/** Narrow no-break space, in French numbers and units. */
+const NNBSP = '\u202f';
+
 let fontLoading: FakeFontLoading;
 let mediaQueries: FakeMediaQueries | undefined;
 let wrapper: VueWrapper | undefined;
@@ -108,6 +113,42 @@ afterEach(() => {
 	mediaQueries = undefined;
 	fontLoading.restore();
 });
+
+/** Edits that make the timings invalid, with the notice text in each language. */
+const TIMING_PROBLEMS: readonly {
+	readonly edit: Record<string, unknown>;
+	readonly english: string;
+	readonly french: string;
+}[] = [
+	{
+		edit: { phase3_letters_in_start_ms: 3000 },
+		english:
+			'First letter appears at (3,000 ms) comes after Last letter appears at (1,600 ms): lower the first value or raise the second.',
+		french: `Première lettre à (3${NNBSP}000${NNBSP}ms) vient après Dernière lettre à (1${NNBSP}600${NNBSP}ms)${NBSP}: diminuez la première valeur ou augmentez la seconde.`,
+	},
+	{
+		edit: { phase8_peak_ms: 9000 },
+		english:
+			'Tunnel peak at (9,000 ms) comes after the end of phase 8, which lasts 6,700 ms: enter at most 6,700 ms, or lengthen phase 8.',
+		french: `Pic du tunnel à (9${NNBSP}000${NNBSP}ms) dépasse la fin de la phase 8, qui dure 6${NNBSP}700${NNBSP}ms${NBSP}: saisissez au plus 6${NNBSP}700${NNBSP}ms, ou allongez la phase 8.`,
+	},
+	{
+		edit: { cursor_blink_half_period_ms: 0 },
+		english: 'Cursor blink half period: enter a whole number of milliseconds, 1 or more.',
+		french: `Demi-période du clignotement${NBSP}: saisissez un nombre entier de millisecondes, 1 ou plus.`,
+	},
+	{
+		edit: { phase6_cuts: [{ offset_ms: 5400 }, { offset_ms: 7900 }, { offset_ms: 6000 }] },
+		english:
+			'Phase 6 cut 2 (7,900 ms) comes after Phase 6 cut 3 (6,000 ms): lower the first value or raise the second.',
+		french: `Coupe 2 de la phase 6 (7${NNBSP}900${NNBSP}ms) vient après Coupe 3 de la phase 6 (6${NNBSP}000${NNBSP}ms)${NBSP}: diminuez la première valeur ou augmentez la seconde.`,
+	},
+	{
+		edit: { boot_messages: [{ text: 'Wake up', char_interval_ms: 20, hold_ms: -5 }] },
+		english: 'Boot message 1, Hold (ms): enter a whole number of milliseconds, 0 or more.',
+		french: `Message de démarrage 1, Maintien (ms)${NBSP}: saisissez un nombre entier de millisecondes, 0 ou plus.`,
+	},
+];
 
 describe('intro-preview interface', () => {
 	it('titles the preview with the profile name in capitals when the Title field is empty', async () => {
@@ -229,7 +270,9 @@ describe('intro-preview interface', () => {
 		const { view } = await mountPreview({ values });
 		const notice = view.get('[data-testid="intro-preview-timing-error"]');
 		expect(notice.text()).toContain('These timings do not form a valid intro');
-		expect(notice.text()).toContain('Phase 3 letters-in start must not be after letters-in end.');
+		expect(notice.text()).toContain(
+			'First letter appears at (2,000 ms) comes after Last letter appears at (1,600 ms): lower the first value or raise the second.',
+		);
 		expect(notice.element.parentElement?.getAttribute('role')).toBe('status');
 		expect(button(view, 'intro-preview-play').disabled).toBe(true);
 		expect(button(view, 'intro-preview-replay').disabled).toBe(true);
@@ -296,6 +339,28 @@ describe('intro-preview interface', () => {
 		expect(text(view, 'intro-preview-status')).toBe('Prêt à lire.');
 		expect(text(view, 'intro-preview-progress')).toBe('0 ms sur 18 130 ms');
 	});
+
+	it.each(TIMING_PROBLEMS)(
+		'words the timing problem of $edit in English',
+		async ({ edit, english }) => {
+			const { view } = await mountPreview({ values: { ...seededIntroValues(), ...edit } });
+			expect(text(view, 'intro-preview-timing-error')).toContain(english);
+		},
+	);
+
+	it.each(TIMING_PROBLEMS)(
+		'words the timing problem of $edit in French',
+		async ({ edit, french }) => {
+			const { view } = await mountPreview({
+				values: { ...seededIntroValues(), ...edit },
+				locale: 'fr-FR',
+			});
+			const notice = text(view, 'intro-preview-timing-error');
+			expect(notice).toContain('Ces durées ne forment pas une intro valide');
+			expect(notice).toContain(french);
+			expect(view.find('[data-testid="intro-preview-timing-error"] [lang]').exists()).toBe(false);
+		},
+	);
 
 	it('registers the terminal face for the screen', async () => {
 		await mountPreview();

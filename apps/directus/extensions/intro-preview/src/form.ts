@@ -4,7 +4,11 @@
  * the Studio, outside the types of the extension, and an edited field can be
  * empty, so every field the timeline needs is checked before use.
  */
-import type { IntroTimingContent } from '@jonathan-about/shared/intro';
+import type {
+	IntroOffsetSetting,
+	IntroPhaseId,
+	IntroTimingContent,
+} from '@jonathan-about/shared/intro';
 
 /** Number fields of the intro timing, in the order of the form. */
 export const TIMING_NUMBER_FIELDS = [
@@ -32,6 +36,34 @@ export type TimingNumberField = (typeof TIMING_NUMBER_FIELDS)[number];
 
 /** Fields of a boot message in the `boot_messages` repeater. */
 export type BootMessageKey = 'text' | 'char_interval_ms' | 'hold_ms';
+
+/** Form field of each cue offset of the timing settings. */
+export const OFFSET_FIELDS: Readonly<Record<IntroOffsetSetting, TimingNumberField>> = {
+	phase3TrailFadeEndMs: 'phase3_trail_fade_end_ms',
+	phase3LettersInStartMs: 'phase3_letters_in_start_ms',
+	phase3LettersInEndMs: 'phase3_letters_in_end_ms',
+	phase3LettersOutStartMs: 'phase3_letters_out_start_ms',
+	phase6FirstLockMs: 'phase6_first_lock_ms',
+	phase6LastLockMs: 'phase6_last_lock_ms',
+	phase8PeakMs: 'phase8_peak_ms',
+	phase10TerminalFadeStartMs: 'phase10_terminal_fade_start_ms',
+};
+
+/** Form field that sets the duration of each phase: the boot messages for phase 5. */
+export const PHASE_DURATION_FIELDS: Readonly<
+	Record<IntroPhaseId, TimingNumberField | 'boot_messages'>
+> = {
+	1: 'phase1_duration_ms',
+	2: 'phase2_duration_ms',
+	3: 'phase3_duration_ms',
+	4: 'phase4_duration_ms',
+	5: 'boot_messages',
+	6: 'phase6_duration_ms',
+	7: 'phase7_duration_ms',
+	8: 'phase8_duration_ms',
+	9: 'phase9_duration_ms',
+	10: 'phase10_duration_ms',
+};
 
 /** A value of the form that keeps the timeline from being computed. */
 export type FormIssue =

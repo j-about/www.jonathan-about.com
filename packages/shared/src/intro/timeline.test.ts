@@ -3,11 +3,11 @@ import {
 	computeIntroTimeline,
 	countCharacters,
 	cursorVisibleAt,
-	IntroTimingError,
 	type IntroTimingSettings,
 	phase5DurationMs,
 	positionAt,
 } from './timeline.ts';
+import { IntroTimingError, type IntroTimingProblem } from './timing-problem.ts';
 
 const REFERENCE: IntroTimingSettings = {
 	phase1DurationMs: 2000,
@@ -89,6 +89,102 @@ describe('computeIntroTimeline', () => {
 		);
 		expect(() => computeIntroTimeline({ ...REFERENCE, phase2DurationMs: -1 })).toThrow(
 			IntroTimingError,
+		);
+	});
+});
+
+function problemOf(settings: IntroTimingSettings): IntroTimingProblem {
+	try {
+		computeIntroTimeline(settings);
+	} catch (error) {
+		if (error instanceof IntroTimingError) {
+			return error.problem;
+		}
+		throw error;
+	}
+	throw new Error('The settings make a valid timeline.');
+}
+
+describe('IntroTimingError', () => {
+	it('names the value that is not a whole number of milliseconds', () => {
+		expect(problemOf({ ...REFERENCE, phase2DurationMs: -1 })).toEqual({
+			kind: 'not-whole-milliseconds',
+			value: { kind: 'phase-duration', phase: 2 },
+			received: -1,
+			minimumMs: 0,
+		});
+		expect(
+			problemOf({
+				...REFERENCE,
+				bootMessages: [
+					{ text: 'a', charIntervalMs: 20, holdMs: 10 },
+					{ text: 'b', charIntervalMs: 20, holdMs: 2.5 },
+				],
+			}),
+		).toEqual({
+			kind: 'not-whole-milliseconds',
+			value: { kind: 'boot-message', index: 1, property: 'holdMs' },
+			received: 2.5,
+			minimumMs: 0,
+		});
+		expect(problemOf({ ...REFERENCE, cursorBlinkHalfPeriodMs: 0 })).toEqual({
+			kind: 'not-whole-milliseconds',
+			value: { kind: 'cursor-blink-half-period' },
+			received: 0,
+			minimumMs: 1,
+		});
+	});
+
+	it('names the offset that passes the end of its phase', () => {
+		expect(problemOf({ ...REFERENCE, phase8PeakMs: 9000 })).toEqual({
+			kind: 'after-phase-end',
+			value: { kind: 'offset', setting: 'phase8PeakMs' },
+			offsetMs: 9000,
+			phase: 8,
+			phaseDurationMs: 6700,
+		});
+		expect(problemOf({ ...REFERENCE, phase6CutOffsetsMs: [5400, 30000] })).toEqual({
+			kind: 'after-phase-end',
+			value: { kind: 'phase6-cut', index: 1 },
+			offsetMs: 30000,
+			phase: 6,
+			phaseDurationMs: 24400,
+		});
+	});
+
+	it('names the two values in the wrong order', () => {
+		expect(problemOf({ ...REFERENCE, phase3LettersInStartMs: 3000 })).toEqual({
+			kind: 'out-of-order',
+			earlier: { kind: 'offset', setting: 'phase3LettersInStartMs' },
+			earlierMs: 3000,
+			later: { kind: 'offset', setting: 'phase3LettersInEndMs' },
+			laterMs: 1600,
+		});
+		expect(problemOf({ ...REFERENCE, phase6CutOffsetsMs: [5400, 7900, 6000] })).toEqual({
+			kind: 'out-of-order',
+			earlier: { kind: 'phase6-cut', index: 1 },
+			earlierMs: 7900,
+			later: { kind: 'phase6-cut', index: 2 },
+			laterMs: 6000,
+		});
+		expect(problemOf({ ...REFERENCE, phase6FirstLockMs: 23000 })).toEqual({
+			kind: 'out-of-order',
+			earlier: { kind: 'offset', setting: 'phase6FirstLockMs' },
+			earlierMs: 23000,
+			later: { kind: 'offset', setting: 'phase6LastLockMs' },
+			laterMs: 22400,
+		});
+	});
+
+	it('describes the problem in English in its message', () => {
+		expect(() => computeIntroTimeline({ ...REFERENCE, phase3LettersInStartMs: 3000 })).toThrow(
+			'Phase 3 letters-in start (3000 ms) must not be after Phase 3 letters-in end (1600 ms).',
+		);
+		expect(() => computeIntroTimeline({ ...REFERENCE, phase8PeakMs: 9000 })).toThrow(
+			'Phase 8 peak (9000 ms) exceeds its phase duration (6700 ms).',
+		);
+		expect(() => computeIntroTimeline({ ...REFERENCE, cursorBlinkHalfPeriodMs: 0 })).toThrow(
+			'Cursor blink half period must be a positive integer, received 0.',
 		);
 	});
 });

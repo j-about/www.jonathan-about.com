@@ -460,8 +460,8 @@ memory (nothing is written) and prints the size of the chunk:
 
 | Chunk `intro.js`                    | Raw     | gzip    | brotli  |
 | ----------------------------------- | ------- | ------- | ------- |
-| As built (three font files inlined) | 720 512 | 183 176 | 150 983 |
-| Without the inlined fonts           | 694 489 | 161 938 | 131 202 |
+| As built (three font files inlined) | 722 087 | 183 625 | 151 247 |
+| Without the inlined fonts           | 696 064 | 162 338 | 131 654 |
 
 Bytes. Library mode inlines the three WOFF2 files as data URLs; the website's build emits them as
 separate files, so the second line is the code the website loads. Most of it is three.js

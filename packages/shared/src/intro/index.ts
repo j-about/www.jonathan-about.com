@@ -14,9 +14,7 @@ export {
 	countCharacters,
 	cursorVisibleAt,
 	type IntroCues,
-	type IntroPhaseId,
 	type IntroTimeline,
-	IntroTimingError,
 	type IntroTimingSettings,
 	type MessageSpan,
 	messageDurationMs,
@@ -25,3 +23,12 @@ export {
 	positionAt,
 	type TimelinePosition,
 } from './timeline.ts';
+export {
+	describeIntroTimingProblem,
+	type IntroOffsetSetting,
+	type IntroPhaseId,
+	IntroTimingError,
+	type IntroTimingProblem,
+	type IntroTimingValue,
+	introTimingValueName,
+} from './timing-problem.ts';

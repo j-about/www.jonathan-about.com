@@ -7,6 +7,13 @@
  * them into absolute times measured from the visitor's click on "connect".
  */
 
+import {
+	type IntroOffsetSetting,
+	type IntroPhaseId,
+	IntroTimingError,
+	type IntroTimingValue,
+} from './timing-problem.ts';
+
 /** One boot message of phase 5. */
 export interface BootMessage {
 	readonly text: string;
@@ -50,8 +57,6 @@ export interface IntroTimingSettings {
 	readonly bootMessages: readonly BootMessage[];
 }
 
-export type IntroPhaseId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
-
 export interface PhaseSpan {
 	readonly id: IntroPhaseId;
 	readonly startMs: number;
@@ -90,26 +95,49 @@ export interface IntroTimeline {
 	readonly totalMs: number;
 }
 
-/** Error raised when stored settings cannot produce a coherent timeline. */
-export class IntroTimingError extends Error {
-	override readonly name = 'IntroTimingError';
-}
-
 const PHASE_IDS: readonly IntroPhaseId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-function assertNonNegativeInteger(value: number, label: string): void {
-	if (!Number.isInteger(value) || value < 0) {
-		throw new IntroTimingError(`${label} must be a non-negative integer, received ${value}.`);
+function assertWholeMilliseconds(
+	received: number,
+	value: IntroTimingValue,
+	minimumMs: 0 | 1,
+): void {
+	if (!Number.isInteger(received) || received < minimumMs) {
+		throw new IntroTimingError({ kind: 'not-whole-milliseconds', value, received, minimumMs });
 	}
 }
 
-function assertOffsetWithin(offset: number, duration: number, label: string): void {
-	assertNonNegativeInteger(offset, label);
-	if (offset > duration) {
-		throw new IntroTimingError(
-			`${label} (${offset} ms) exceeds its phase duration (${duration} ms).`,
-		);
+function assertWithinPhase(
+	offsetMs: number,
+	value: IntroTimingValue,
+	phase: IntroPhaseId,
+	phaseDurationMs: number,
+): void {
+	assertWholeMilliseconds(offsetMs, value, 0);
+	if (offsetMs > phaseDurationMs) {
+		throw new IntroTimingError({
+			kind: 'after-phase-end',
+			value,
+			offsetMs,
+			phase,
+			phaseDurationMs,
+		});
 	}
+}
+
+function assertOrdered(
+	earlier: IntroTimingValue,
+	earlierMs: number,
+	later: IntroTimingValue,
+	laterMs: number,
+): void {
+	if (earlierMs > laterMs) {
+		throw new IntroTimingError({ kind: 'out-of-order', earlier, earlierMs, later, laterMs });
+	}
+}
+
+function offset(setting: IntroOffsetSetting): IntroTimingValue {
+	return { kind: 'offset', setting };
 }
 
 /** Number of user-perceived characters, so that typing time matches what is drawn. */
@@ -133,10 +161,14 @@ export function phase5DurationMs(messages: readonly BootMessage[]): number {
  * @throws {IntroTimingError} when a duration or an offset is invalid.
  */
 export function computeIntroTimeline(settings: IntroTimingSettings): IntroTimeline {
-	for (const message of settings.bootMessages) {
-		assertNonNegativeInteger(message.charIntervalMs, 'Boot message character interval');
-		assertNonNegativeInteger(message.holdMs, 'Boot message hold time');
-	}
+	settings.bootMessages.forEach((message, index) => {
+		assertWholeMilliseconds(
+			message.charIntervalMs,
+			{ kind: 'boot-message', index, property: 'charIntervalMs' },
+			0,
+		);
+		assertWholeMilliseconds(message.holdMs, { kind: 'boot-message', index, property: 'holdMs' }, 0);
+	});
 
 	const durations: Readonly<Record<IntroPhaseId, number>> = {
 		1: settings.phase1DurationMs,
@@ -155,7 +187,7 @@ export function computeIntroTimeline(settings: IntroTimingSettings): IntroTimeli
 	let cursor = 0;
 	for (const id of PHASE_IDS) {
 		const duration = durations[id];
-		assertNonNegativeInteger(duration, `Phase ${id} duration`);
+		assertWholeMilliseconds(duration, { kind: 'phase-duration', phase: id }, 0);
 		phases.push({ id, startMs: cursor, endMs: cursor + duration });
 		cursor += duration;
 	}
@@ -163,45 +195,63 @@ export function computeIntroTimeline(settings: IntroTimingSettings): IntroTimeli
 	const start = (id: IntroPhaseId): number => {
 		const span = phases[id - 1];
 		if (span === undefined) {
-			throw new IntroTimingError(`Phase ${id} is missing.`);
+			throw new RangeError(`The timeline has no phase ${id}.`);
 		}
 		return span.startMs;
 	};
 
-	assertOffsetWithin(settings.phase3TrailFadeEndMs, durations[3], 'Phase 3 trail fade end');
-	assertOffsetWithin(settings.phase3LettersInStartMs, durations[3], 'Phase 3 letters-in start');
-	assertOffsetWithin(settings.phase3LettersInEndMs, durations[3], 'Phase 3 letters-in end');
-	assertOffsetWithin(settings.phase3LettersOutStartMs, durations[3], 'Phase 3 letters-out start');
-	if (settings.phase3LettersInStartMs > settings.phase3LettersInEndMs) {
-		throw new IntroTimingError('Phase 3 letters-in start must not be after letters-in end.');
+	const phase3Offsets = [
+		'phase3TrailFadeEndMs',
+		'phase3LettersInStartMs',
+		'phase3LettersInEndMs',
+		'phase3LettersOutStartMs',
+	] as const;
+	for (const setting of phase3Offsets) {
+		assertWithinPhase(settings[setting], offset(setting), 3, durations[3]);
 	}
-	if (settings.phase3LettersInEndMs > settings.phase3LettersOutStartMs) {
-		throw new IntroTimingError('Phase 3 letters-in end must not be after letters-out start.');
-	}
-	if (
-		!Number.isInteger(settings.cursorBlinkHalfPeriodMs) ||
-		settings.cursorBlinkHalfPeriodMs <= 0
-	) {
-		throw new IntroTimingError('Cursor blink half period must be a positive integer.');
-	}
-	let previousCut = 0;
-	for (const cut of settings.phase6CutOffsetsMs) {
-		assertOffsetWithin(cut, durations[6], 'Phase 6 cut offset');
-		if (cut < previousCut) {
-			throw new IntroTimingError('Phase 6 cut offsets must be in increasing order.');
+	assertOrdered(
+		offset('phase3LettersInStartMs'),
+		settings.phase3LettersInStartMs,
+		offset('phase3LettersInEndMs'),
+		settings.phase3LettersInEndMs,
+	);
+	assertOrdered(
+		offset('phase3LettersInEndMs'),
+		settings.phase3LettersInEndMs,
+		offset('phase3LettersOutStartMs'),
+		settings.phase3LettersOutStartMs,
+	);
+	assertWholeMilliseconds(
+		settings.cursorBlinkHalfPeriodMs,
+		{ kind: 'cursor-blink-half-period' },
+		1,
+	);
+	settings.phase6CutOffsetsMs.forEach((cut, index) => {
+		assertWithinPhase(cut, { kind: 'phase6-cut', index }, 6, durations[6]);
+		const previous = settings.phase6CutOffsetsMs[index - 1];
+		if (previous !== undefined) {
+			assertOrdered(
+				{ kind: 'phase6-cut', index: index - 1 },
+				previous,
+				{ kind: 'phase6-cut', index },
+				cut,
+			);
 		}
-		previousCut = cut;
-	}
-	assertOffsetWithin(settings.phase6FirstLockMs, durations[6], 'Phase 6 first lock');
-	assertOffsetWithin(settings.phase6LastLockMs, durations[6], 'Phase 6 last lock');
-	if (settings.phase6FirstLockMs > settings.phase6LastLockMs) {
-		throw new IntroTimingError('Phase 6 first lock must not be after the last lock.');
-	}
-	assertOffsetWithin(settings.phase8PeakMs, durations[8], 'Phase 8 peak');
-	assertOffsetWithin(
+	});
+	assertWithinPhase(settings.phase6FirstLockMs, offset('phase6FirstLockMs'), 6, durations[6]);
+	assertWithinPhase(settings.phase6LastLockMs, offset('phase6LastLockMs'), 6, durations[6]);
+	assertOrdered(
+		offset('phase6FirstLockMs'),
+		settings.phase6FirstLockMs,
+		offset('phase6LastLockMs'),
+		settings.phase6LastLockMs,
+	);
+	assertWithinPhase(settings.phase8PeakMs, offset('phase8PeakMs'), 8, durations[8]);
+	assertWithinPhase(
 		settings.phase10TerminalFadeStartMs,
+		offset('phase10TerminalFadeStartMs'),
+		10,
 		durations[10],
-		'Phase 10 terminal fade start',
 	);
 
 	const messages: MessageSpan[] = [];
@@ -257,7 +307,7 @@ export function positionAt(timeline: IntroTimeline, timeMs: number): TimelinePos
 	}
 	const last = timeline.phases.at(-1);
 	if (last === undefined) {
-		throw new IntroTimingError('The timeline has no phase.');
+		throw new RangeError('The timeline has no phase.');
 	}
 	return { phase: last.id, localMs: last.endMs - last.startMs, done: true };
 }

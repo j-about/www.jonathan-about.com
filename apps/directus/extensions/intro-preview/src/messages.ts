@@ -1,6 +1,13 @@
 /** Strings of the intro-preview interface, in the languages of the Studio. */
+import type { IntroTimingProblem, IntroTimingValue } from '@jonathan-about/shared/intro';
 import type { Catalogue } from '@jonathan-about/studio';
-import type { BootMessageKey, FormIssue, TimingNumberField } from './form.ts';
+import {
+	type BootMessageKey,
+	type FormIssue,
+	OFFSET_FIELDS,
+	PHASE_DURATION_FIELDS,
+	type TimingNumberField,
+} from './form.ts';
 
 type IssueField = Extract<FormIssue, { kind: 'missing' }>['field'];
 
@@ -26,6 +33,8 @@ export interface IntroPreviewMessages {
 	readonly invalidTitle: string;
 	readonly issue: (issue: FormIssue) => string;
 	readonly timingErrorTitle: string;
+	/** Why the timings cannot make an intro and how to fix them, with `ms` formatting durations. */
+	readonly timingProblem: (problem: IntroTimingProblem, ms: (value: number) => string) => string;
 	readonly profileLoading: string;
 	readonly profileFailedTitle: string;
 	readonly profileFailedBody: string;
@@ -102,6 +111,42 @@ const frenchBootKeys: Readonly<Record<BootMessageKey, string>> = {
 	hold_ms: 'Maintien (ms)',
 };
 
+/** Form field of a boot message number of the timing settings. */
+const BOOT_MESSAGE_KEYS: Readonly<Record<'charIntervalMs' | 'holdMs', BootMessageKey>> = {
+	charIntervalMs: 'char_interval_ms',
+	holdMs: 'hold_ms',
+};
+
+const englishValue = (value: IntroTimingValue): string => {
+	switch (value.kind) {
+		case 'phase-duration':
+			return englishFields[PHASE_DURATION_FIELDS[value.phase]];
+		case 'offset':
+			return englishFields[OFFSET_FIELDS[value.setting]];
+		case 'phase6-cut':
+			return `Phase 6 cut ${value.index + 1}`;
+		case 'cursor-blink-half-period':
+			return englishFields.cursor_blink_half_period_ms;
+		case 'boot-message':
+			return `Boot message ${value.index + 1}, ${englishBootKeys[BOOT_MESSAGE_KEYS[value.property]]}`;
+	}
+};
+
+const frenchValue = (value: IntroTimingValue): string => {
+	switch (value.kind) {
+		case 'phase-duration':
+			return frenchFields[PHASE_DURATION_FIELDS[value.phase]];
+		case 'offset':
+			return frenchFields[OFFSET_FIELDS[value.setting]];
+		case 'phase6-cut':
+			return `Coupe ${value.index + 1} de la phase 6`;
+		case 'cursor-blink-half-period':
+			return frenchFields.cursor_blink_half_period_ms;
+		case 'boot-message':
+			return `Message de démarrage ${value.index + 1}, ${frenchBootKeys[BOOT_MESSAGE_KEYS[value.property]]}`;
+	}
+};
+
 const english: IntroPreviewMessages = {
 	caption: 'Phases 3 to 5 of the intro, with the values of this form before saving.',
 	play: 'Play',
@@ -135,6 +180,16 @@ const english: IntroPreviewMessages = {
 		}
 	},
 	timingErrorTitle: 'These timings do not form a valid intro',
+	timingProblem: (problem, ms) => {
+		switch (problem.kind) {
+			case 'not-whole-milliseconds':
+				return `${englishValue(problem.value)}: enter a whole number of milliseconds, ${problem.minimumMs} or more.`;
+			case 'after-phase-end':
+				return `${englishValue(problem.value)} (${ms(problem.offsetMs)}) comes after the end of phase ${problem.phase}, which lasts ${ms(problem.phaseDurationMs)}: enter at most ${ms(problem.phaseDurationMs)}, or lengthen phase ${problem.phase}.`;
+			case 'out-of-order':
+				return `${englishValue(problem.earlier)} (${ms(problem.earlierMs)}) comes after ${englishValue(problem.later)} (${ms(problem.laterMs)}): lower the first value or raise the second.`;
+		}
+	},
 	profileLoading: 'Reading the profile name…',
 	profileFailedTitle: 'The profile name could not be read',
 	profileFailedBody: 'Enter a title in the Title field to preview it.',
@@ -184,6 +239,16 @@ const french: IntroPreviewMessages = {
 		}
 	},
 	timingErrorTitle: 'Ces durées ne forment pas une intro valide',
+	timingProblem: (problem, ms) => {
+		switch (problem.kind) {
+			case 'not-whole-milliseconds':
+				return `${frenchValue(problem.value)}${NBSP}: saisissez un nombre entier de millisecondes, ${problem.minimumMs} ou plus.`;
+			case 'after-phase-end':
+				return `${frenchValue(problem.value)} (${ms(problem.offsetMs)}) dépasse la fin de la phase ${problem.phase}, qui dure ${ms(problem.phaseDurationMs)}${NBSP}: saisissez au plus ${ms(problem.phaseDurationMs)}, ou allongez la phase ${problem.phase}.`;
+			case 'out-of-order':
+				return `${frenchValue(problem.earlier)} (${ms(problem.earlierMs)}) vient après ${frenchValue(problem.later)} (${ms(problem.laterMs)})${NBSP}: diminuez la première valeur ou augmentez la seconde.`;
+		}
+	},
 	profileLoading: 'Lecture du nom du profil…',
 	profileFailedTitle: 'Le nom du profil n’a pas pu être lu',
 	profileFailedBody: 'Saisissez un titre dans le champ Titre pour le prévisualiser.',

@@ -4,10 +4,11 @@
  * messages) in the website's terminal face and colours, computed from the
  * values of the intro settings form, saved or not.
  *
- * The timeline comes from `computeIntroTimeline`; the values it refuses are
- * listed in a notice instead of the preview. An empty Title field stands for
- * the profile name in capitals, read with the Studio's API client. With
- * reduced motion, the screen shows the title and every boot message at once.
+ * The timeline comes from `computeIntroTimeline`; when it refuses the values,
+ * a notice words the problem of its error in the Studio language instead of
+ * the preview. An empty Title field stands for the profile name in capitals,
+ * read with the Studio's API client. With reduced motion, the screen shows the
+ * title and every boot message at once.
  */
 import { useApi } from '@directus/extensions-sdk';
 import { advanceEm, terminalFont } from '@jonathan-about/fonts';
@@ -15,6 +16,7 @@ import {
 	computeIntroTimeline,
 	type IntroTimeline,
 	IntroTimingError,
+	type IntroTimingProblem,
 	introTimingFromContent,
 } from '@jonathan-about/shared/intro';
 import {
@@ -75,12 +77,12 @@ const title = computed(() => {
 
 type TimelineResult =
 	| { readonly ok: true; readonly timeline: IntroTimeline; readonly blinkHalfPeriodMs: number }
-	| { readonly ok: false; readonly error: string | null };
+	| { readonly ok: false; readonly problem: IntroTimingProblem | null };
 
 const timelineResult = computed((): TimelineResult => {
 	const current = reading.value;
 	if (!current.ok) {
-		return { ok: false, error: null };
+		return { ok: false, problem: null };
 	}
 	try {
 		return {
@@ -90,7 +92,7 @@ const timelineResult = computed((): TimelineResult => {
 		};
 	} catch (error) {
 		if (error instanceof IntroTimingError) {
-			return { ok: false, error: error.message };
+			return { ok: false, problem: error.problem };
 		}
 		throw error;
 	}
@@ -195,9 +197,12 @@ const sceneStatus = computed(() => {
 const issues = computed(() =>
 	reading.value.ok ? [] : reading.value.issues.map((issue) => messages.value.issue(issue)),
 );
-const timingError = computed(() =>
-	timelineResult.value.ok ? null : timelineResult.value.error,
-);
+const timingError = computed(() => {
+	const result = timelineResult.value;
+	return result.ok || result.problem === null
+		? null
+		: messages.value.timingProblem(result.problem, formatMs);
+});
 const profileFailed = computed(
 	() => titleText.value === null && profile.value.status === 'failed',
 );
@@ -257,7 +262,7 @@ const summaryRows = computed(() => {
 				data-testid="intro-preview-timing-error"
 			>
 				<template #title>{{ messages.timingErrorTitle }}</template>
-				<span lang="en">{{ timingError }}</span>
+				{{ timingError }}
 			</v-notice>
 			<v-notice
 				v-if="profileFailed"
