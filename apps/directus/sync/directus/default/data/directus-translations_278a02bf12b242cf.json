@@ -684,7 +684,7 @@
       "id": "7f12918b-7c60-411f-b5cc-e4c46b058a77",
       "key": "ja_note_site_settings_gtm_container_id",
       "language": "en-US",
-      "value": "Leave empty to load neither Google Tag Manager nor Cookiebot."
+      "value": "Leave empty to load neither Google Tag Manager nor Cookiebot. The site loads Tag Manager before the visitor decides, with the four Consent Mode v2 types denied by default, and Tag Manager fires a tag whatever the visitor's choice unless the tag requires additional consent. So set up every tag of the container: in Advanced Settings, Consent Settings, choose Require additional consent for tag to fire, with analytics_storage for a statistics tag (Google tag, Google Analytics 4 events) and ad_storage, ad_user_data and ad_personalization for a marketing tag; then fire the tag on a Custom Event trigger with the event name cookie_consent_update, which Cookiebot sends once the visitor has decided, instead of All Pages. The site changes pages without reloading them: give the Google tag the firing option Once per page, and a tag that must fire on every page the firing option Once per event and a History Change trigger as well. Do not add a Cookiebot template to the container: the site already loads Cookiebot. Details and checks: DEPLOYMENT.md, steps 4 and 7."
     },
     {
       "id": "805525c1-14f9-47f7-82cd-504d3c501902",
@@ -942,7 +942,7 @@
       "id": "b5ef0fec-3060-4327-a0e7-c5a2e10e069d",
       "key": "ja_note_site_settings_gtm_container_id",
       "language": "fr-FR",
-      "value": "Laissez vide pour ne charger ni Google Tag Manager ni Cookiebot."
+      "value": "Laissez vide pour ne charger ni Google Tag Manager ni Cookiebot. Le site charge Tag Manager avant le choix du visiteur, avec les quatre types de consentement de Consent Mode v2 refusés par défaut, et Tag Manager déclenche une balise quel que soit ce choix, sauf si la balise exige un consentement supplémentaire. Réglez donc chaque balise du conteneur (libellés de l’interface anglaise) : dans Advanced Settings, Consent Settings, choisissez Require additional consent for tag to fire, avec analytics_storage pour une balise de statistiques (balise Google, événements Google Analytics 4) et ad_storage, ad_user_data et ad_personalization pour une balise marketing ; puis déclenchez la balise par un déclencheur Custom Event dont le nom d’événement est cookie_consent_update, que Cookiebot envoie une fois que le visiteur a choisi, au lieu de All Pages. Le site change de page sans la recharger : donnez à la balise Google l’option de déclenchement Once per page, et à une balise qui doit se déclencher à chaque page l’option Once per event ainsi qu’un déclencheur History Change. N’ajoutez pas de modèle Cookiebot au conteneur : le site charge déjà Cookiebot. Détails et vérifications : DEPLOYMENT.md, étapes 4 et 7."
     },
     {
       "id": "b68c4058-09c6-436b-8ce2-fc1b0c940c3d",

@@ -226,6 +226,21 @@ describe('DEPLOYMENT.md', () => {
 		}
 	});
 
+	it('gives a History Change trigger only to tags that fire once per event', () => {
+		const steps = section(deployment, 'Manual steps for Jonathan').replace(/\s+/g, ' ');
+		const tagManager = steps.slice(steps.indexOf(' 4. '), steps.indexOf(' 5. '));
+		const sentences = tagManager
+			.split(/(?<=[.;]) /)
+			.filter((text) => text.includes('History Change'));
+		expect(sentences.length).toBeGreaterThan(0);
+		for (const sentence of sentences) {
+			expect(sentence).toContain('`Once per event`');
+			expect(sentence).not.toMatch(/firing option `Once per page`/);
+		}
+		expect(tagManager).toContain('Give the Google tag the tag firing option `Once per page`');
+		expect(tagManager).toContain('`Page changes based on browser history events`');
+	});
+
 	it('gives the same update and rollback order to both services', () => {
 		const blocks = codeBlocks(section(deployment, '`jonathan-about-directus`'), 'json').map(
 			(block) => JSON.parse(block) as Record<string, unknown>,

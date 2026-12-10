@@ -476,12 +476,31 @@ holds three scripts with the response's nonce (`app/components/TrackingScripts.t
    inserts `gtm.js`.
 
 They are the first scripts of the document that run. Cookiebot updates the consent state when the
-visitor decides; Tag Manager only fires the tags configured in it, and those that need consent wait
-for it. While either ID is empty, none of them is rendered and the status bar has no cookie
-settings button. The button calls `Cookiebot.renew()`, which reopens the banner; if Cookiebot did
-not load, it opens the legal page. The stylesheet restyles Cookiebot's banner as part of the
-terminal (monospace, phosphor green on black, square corners, no shadow) and hides Cookiebot's
-floating widget, which the status bar replaces.
+visitor decides.
+
+The code guarantees that order, the denied defaults and that the website itself loads no other
+third-party script; it does not decide when a tag of the container fires. Tag Manager loads before
+the visitor decides and fires a tag on its triggers whatever the consent state unless the tag
+requires additional consent: with only their built-in consent checks, Google's tags load and send
+cookieless pings while consent is denied (Consent Mode's advanced implementation), and other tags,
+custom HTML included, have no check. A tag waits for consent only when the container makes it
+require additional consent for the types of its category and fire on Cookiebot's
+`cookie_consent_update` event, since Tag Manager checks consent when a trigger fires and not again
+later (Consent Mode's basic implementation): settings of the container that `DEPLOYMENT.md` (manual
+step 4) asks Jonathan to make and manual step 7 checks.
+
+The page does not hold the tags back itself. With Consent Mode v2 as the specification sets it up
+(denied defaults before Tag Manager loads, updates from Cookiebot when the visitor decides), Tag
+Manager loads before the decision, as in Google's Consent Mode setup for Tag Manager without a
+consent template; only the container knows which consent types each tag needs; and loading `gtm.js`
+only after a consent would still fire every tag of the container, statistics and marketing alike,
+on a consent given to one category.
+
+While either ID is empty, none of them is rendered and the status bar has no cookie settings button.
+The button calls `Cookiebot.renew()`, which reopens the banner; if Cookiebot did not load, it opens
+the legal page. The stylesheet restyles Cookiebot's banner as part of the terminal (monospace,
+phosphor green on black, square corners, no shadow) and hides Cookiebot's floating widget, which the
+status bar replaces.
 
 ### Request flow
 

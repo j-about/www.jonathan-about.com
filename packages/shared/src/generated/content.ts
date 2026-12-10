@@ -195,7 +195,7 @@ export interface SiteSettings {
 	default_share_image: string | DirectusFile<ContentSchema> | null;
 	/** X creator handle */
 	x_creator: string;
-	/** Google Tag Manager container ID. Leave empty to load neither Google Tag Manager nor Cookiebot. */
+	/** Google Tag Manager container ID. Leave empty to load neither Google Tag Manager nor Cookiebot. The site loads Tag Manager before the visitor decides, with the four Consent Mode v2 types denied by default, and Tag Manager fires a tag whatever the visitor's choice unless the tag requires additional consent. So set up every tag of the container: in Advanced Settings, Consent Settings, choose Require additional consent for tag to fire, with analytics_storage for a statistics tag (Google tag, Google Analytics 4 events) and ad_storage, ad_user_data and ad_personalization for a marketing tag; then fire the tag on a Custom Event trigger with the event name cookie_consent_update, which Cookiebot sends once the visitor has decided, instead of All Pages. The site changes pages without reloading them: give the Google tag the firing option Once per page, and a tag that must fire on every page the firing option Once per event and a History Change trigger as well. Do not add a Cookiebot template to the container: the site already loads Cookiebot. Details and checks: DEPLOYMENT.md, steps 4 and 7. */
 	gtm_container_id: string | null;
 	/** Cookiebot domain group ID. Leave empty to load neither Cookiebot nor Google Tag Manager. */
 	cookiebot_id: string | null;

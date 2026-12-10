@@ -19,7 +19,11 @@
  *    inserts `gtm.js` with the container ID of its `data-gtm-id` attribute
  *    once Cookiebot has run.
  *
- * Cookiebot updates the consent state when the visitor decides. The
+ * Cookiebot updates the consent state when the visitor decides, then pushes
+ * the `cookie_consent_update` event to the data layer. Tag Manager loads
+ * before that decision; a tag of the container waits for consent only when
+ * the container makes it require additional consent for its consent types
+ * and fire on that event (`DEPLOYMENT.md`, manual step 4). The
  * Content-Security-Policy trusts `uc.js` through its nonce and the scripts
  * that Cookiebot and Tag Manager insert through `'strict-dynamic'`; the Tag
  * Manager snippet also sets the nonce on `gtm.js`, so that Tag Manager passes

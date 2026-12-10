@@ -449,7 +449,47 @@ Choose a long random password, sign in, and clear the terminal.
 3. Sign in to Directus with the bootstrap password stored in Dokploy, change it, then remove
    `ADMIN_PASSWORD` from the Directus environment.
 4. Enter the Google Tag Manager container ID and the Cookiebot ID in the site settings, in the
-   Studio.
+   Studio, and set up the container so that every tag fires only after consent. The page sets the
+   four Consent Mode v2 types (`ad_storage`, `analytics_storage`, `ad_user_data`,
+   `ad_personalization`) to denied before Tag Manager loads, and Cookiebot updates them when the
+   visitor decides; Tag Manager itself loads before that decision. Tag Manager fires a tag on its
+   triggers whatever the consent state unless the tag requires additional consent: with only their
+   built-in consent checks, Google's tags load and send cookieless pings while consent is denied
+   (Consent Mode's advanced implementation), and the other tags, custom HTML included, have no
+   check at all. In Tag Manager, before publishing the container (step 7 checks the result after
+   the first deployment):
+   - In every tag, open Advanced Settings, Consent Settings, choose
+     `Require additional consent for tag to fire` and add the consent types of the tag's Cookiebot
+     category: `analytics_storage` for a statistics tag (the Google tag and the Google Analytics 4
+     event tags), `ad_storage`, `ad_user_data` and `ad_personalization` for a marketing tag (Google
+     Ads, Floodlight, the conversion linker, any other advertising tag). The tag then fires only if
+     every type it lists is granted when its trigger fires, and otherwise neither loads nor sends
+     anything (Consent Mode's basic implementation).
+   - Tag Manager checks that consent when the trigger fires, not again later: a tag triggered by
+     the page load before the visitor decides does not fire on that page, even once the visitor
+     accepts. Create a Custom Event trigger with the event name `cookie_consent_update`, which
+     Cookiebot pushes to the data layer once the consent state is known (when the visitor decides,
+     and on each later page load), and give it to every tag in place of All Pages and the other
+     page-load triggers.
+   - After the first page, the website changes pages without reloading them, so Tag Manager counts
+     the whole visit as one page load. Give the Google tag the tag firing option `Once per page`:
+     it then fires once, when consent is first granted, and not again when the visitor confirms a
+     choice from `Cookie settings`. It records the later pages itself while the enhanced
+     measurement of the Google Analytics 4 web data stream keeps
+     `Page changes based on browser history events` selected (Page views, Show advanced settings),
+     as it is by default. A tag that must fire on every page the visitor sees, such as an
+     advertising page-view tag, keeps the default firing option `Once per event` and gets a
+     History Change trigger as well, with the same consent settings (`Once per page` would stop it
+     after the first page); it also fires again on the same page when the visitor confirms a choice
+     from `Cookie settings`.
+   - Use only these four types. Tag Manager counts a type that has no state as granted, and the
+     page's defaults set no other (`functionality_storage`, `personalization_storage`,
+     `security_storage`): until the visitor decides, such a type would not hold the tag back.
+   - In Admin, Container Settings, select `Enable consent overview`. The consent overview of the
+     Tags page then lists every tag with its consent settings: none may be left without additional
+     consent.
+   - Add no consent template, Cookiebot's included: the page already sets the defaults and loads
+     Cookiebot, and the template would load Cookiebot a second time.
 5. Check that the hosting provider named in the legal notice is the one that actually hosts the
    Dokploy server.
 6. When the Open Innovation Grant key arrives, set `LICENSE_KEY` and redeploy Directus.
@@ -462,6 +502,19 @@ Choose a long random password, sign in, and clear the terminal.
      installation guide, and the `Content-Security-Policy` header with Google's guide to Content
      Security Policy for Tag Manager and Google Analytics 4: the session that built the repository
      could not reach those pages.
+   - With the container of step 4 published, in a browser with no Cookiebot consent yet (a private
+     window, or after deleting the `CookieConsent` cookie), network panel open: until a choice is
+     made in the banner, the only requests to other origins go to Cookiebot's hosts and to
+     `https://www.googletagmanager.com/gtm.js`. None goes to `gtag/js`, to `*.google-analytics.com`,
+     `analytics.google.com` or `*.doubleclick.net`, or to the host of any other tag. After declining
+     in the banner, none appears either; after accepting, the tags' requests appear on the same
+     page, and following a link of the site then sends the Google tag's page view of the new page (a
+     request to `/g/collect` with `en=page_view`). Then start a Tag Assistant session
+     (`https://tagassistant.google.com`) on the site, again with no Cookiebot consent: the earliest
+     Consent event shows the four types denied (Consent tab, On-page Default column), no event
+     before the visitor's choice lists a tag under Tags Fired, and after accepting in the banner the
+     latest Consent event shows the four types granted (On-page Update column) and the
+     `cookie_consent_update` event that follows lists the tags under Tags Fired.
    - On an iPhone over a slow network: the gate shows at once, `Click to connect` starts the intro,
      and `Skip intro` ends it.
    - The manual checklist of [`docs/accessibility.md`](docs/accessibility.md#manual-checklist),

@@ -28,11 +28,17 @@ const LANGUAGES = ['en-US', 'fr-FR'] as const;
 const PROJECT_KEY = /\$t:(ja_[a-z0-9_]+)/g;
 
 /**
- * Characters that make the Studio's Markdown renderer change a note: HTML tags
- * and entities, code spans, emphasis, links, escapes, and block syntax at the
- * start of a line (headings, quotes, lists).
+ * Characters that make the Studio's Markdown renderer (marked) change a note:
+ * HTML tags and entities, code spans, emphasis, links, escapes, and block
+ * syntax at the start of a line (headings, quotes, lists). An underscore
+ * between two letters or digits, as in a consent type such as
+ * `analytics_storage`, cannot open or close emphasis and renders as it is.
  */
-const MARKDOWN_SYNTAX = /[<>`*_[\]\\&]|^\s*(?:#|[-+] |\d+[.)] )/m;
+const MARKDOWN_SYNTAX =
+	/[<>`*[\]\\&]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|^\s*(?:#|[-+] |\d+[.)] )/mu;
+
+/** Consent Mode v2 types the website sets to denied before Google Tag Manager loads. */
+const CONSENT_TYPES = ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization'];
 
 function isRecord(value: unknown): value is Row {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -161,6 +167,33 @@ describe('Studio texts of the versioned configuration', () => {
 			.filter((row) => String(row.key).startsWith('ja_') && MARKDOWN_SYNTAX.test(String(row.value)))
 			.map((row) => `${String(row.key)} (${String(row.language)}): ${String(row.value)}`);
 		expect(formatted).toEqual([]);
+	});
+
+	it('tell in the Tag Manager note how to make every tag wait for consent and fire after it', () => {
+		const notes = translations.filter(
+			(row) => row.key === 'ja_note_site_settings_gtm_container_id',
+		);
+		expect(notes.map((row) => row.language).sort()).toEqual([...LANGUAGES]);
+		for (const note of notes) {
+			const value = String(note.value);
+			expect(value).toContain('Require additional consent for tag to fire');
+			for (const type of CONSENT_TYPES) {
+				expect(value).toContain(type);
+			}
+			expect(value).toContain('cookie_consent_update');
+			expect(value).toContain('DEPLOYMENT.md');
+		}
+	});
+
+	it('tell in the Tag Manager note which firing option suits the pages the site changes without reloading', () => {
+		const notes = translations.filter(
+			(row) => row.key === 'ja_note_site_settings_gtm_container_id',
+		);
+		for (const note of notes) {
+			const value = String(note.value);
+			expect(value).toMatch(/Google[^,.;]*Once per page/);
+			expect(value).toMatch(/Once per event[^,.;]*History Change/);
+		}
 	});
 
 	it('take the labels of the repeater buttons from translation keys', () => {
