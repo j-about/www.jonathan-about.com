@@ -38,10 +38,15 @@ overrides:
   #   and glob 7;
   # - js-beautify loads glob, and editorconfig loads minimatch, only in its
   #   command-line interface; both use `globSync`, `Minimatch` and `escape`,
-  #   which the fixed major releases keep.
+  #   which the fixed major releases keep;
+  # - svgo and css-select, under the Directus extensions SDK, import `parse`,
+  #   `isTraversal`, `stringify` and the selector types and enums of css-what,
+  #   which the fixed major release exports unchanged.
   "@lhci/cli>chrome-launcher": 1.2.3
   "js-beautify>glob": 15.0.3
   "editorconfig@3.0.2>minimatch": 11.0.12
+  "svgo@4>css-what": 8.1.0
+  "css-select@6>css-what": 8.1.0
 
 # Releases pnpm installs although they are younger than its minimum release age.
 minimumReleaseAgeExclude:
