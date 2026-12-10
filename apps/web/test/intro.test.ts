@@ -747,7 +747,9 @@ describe('gate', () => {
 	});
 
 	it('replays the last action recorded before hydration', () => {
-		vi.stubGlobal('window', { jaGate: { actions: ['connect', 'skip'], ready: false } });
+		vi.stubGlobal('window', {
+			jaGate: { actions: ['connect', 'skip'], ready: false, failed: false },
+		});
 		expect(takeQueuedGateActions()).toEqual({ action: 'skip', soundEnabled: null });
 		expect(takeQueuedGateActions()).toEqual({ action: null, soundEnabled: null });
 		vi.unstubAllGlobals();

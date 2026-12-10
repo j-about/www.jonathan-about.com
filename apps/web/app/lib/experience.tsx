@@ -245,10 +245,11 @@ export function ExperienceProvider({
 	}, [overlay, connect, skip]);
 
 	// The inline script of <head> has the final say on the gate: it does not
-	// set the attribute when the session cookie says the intro was seen. Once
-	// the gate is decided, the provider handles its keys and clicks, and what
-	// the inline script recorded meanwhile is replayed: the last sound choice,
-	// then the last connect or skip.
+	// set the attribute when the session cookie says the intro was seen, and
+	// removes it when it has shown the page itself, the application having not
+	// taken over in time. Once the gate is decided, the provider handles its
+	// keys and clicks, and what the inline script recorded meanwhile is
+	// replayed: the last sound choice, then the last connect or skip.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the gate is decided once per document, on hydration.
 	useLayoutEffect(() => {
 		if (overlay !== 'gate') {

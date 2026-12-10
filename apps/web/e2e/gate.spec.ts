@@ -1,4 +1,5 @@
-import type { CDPSession, Locator, Page } from '@playwright/test';
+import type { CDPSession, Locator, Page, Request } from '@playwright/test';
+import { GATE_TAKEOVER_TIMEOUT_MS } from '../app/lib/gate.ts';
 import { expect, INTRO_SEEN_COOKIE, test } from './support/fixtures.ts';
 import {
 	connectButton,
@@ -7,6 +8,7 @@ import {
 	gate,
 	gateSoundToggle,
 	introLayer,
+	recordIntroChunkRequests,
 	skipButton,
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
@@ -486,6 +488,210 @@ test.describe('gate', () => {
 			.locator('.gate-cursor')
 			.evaluate((cursor) => getComputedStyle(cursor).animationName);
 		expect(animation).toBe('none');
+	});
+});
+
+/** Fails the requests for the client entry, as a network error or a content blocker does. */
+async function failClientEntry(page: Page, held: Promise<void> = Promise.resolve()): Promise<void> {
+	await page.route(CLIENT_ENTRY, async (route) => {
+		await held;
+		await route.abort();
+	});
+}
+
+/** Serves `code` as the client entry. */
+async function replaceClientEntry(page: Page, code: string): Promise<void> {
+	await page.route(CLIENT_ENTRY, (route) =>
+		route.fulfill({ contentType: 'text/javascript', body: code }),
+	);
+}
+
+/** Whether the inline script has found that the application cannot take the gate over. */
+function gateFailed(page: Page): Promise<boolean> {
+	return page.evaluate(() => window.jaGate?.failed ?? false);
+}
+
+/** Expects the gate shown, its page hidden, the application found unable to take it over. */
+async function expectGateFailed(page: Page): Promise<void> {
+	await expect.poll(() => gateFailed(page)).toBe(true);
+	await expect(page.locator('html')).toHaveAttribute('data-gate', '');
+	await expect(connectButton(page)).toBeVisible();
+	await expect(page.locator('.terminal')).toBeHidden();
+}
+
+/**
+ * Expects the page shown by the inline script as a skip shows it, without the
+ * application: the gate gone, the cookie set, focus on the main area, the
+ * intro never loaded; a reload then shows the page at once.
+ */
+async function expectPageWithoutApplication(
+	page: Page,
+	introChunks: readonly Request[],
+): Promise<void> {
+	await expectTerminalShown(page);
+	await expect(page.getByRole('main')).toBeFocused();
+	expect(await page.evaluate(() => window.jaGate?.ready), 'the inline script stopped').toBe(true);
+	await expect(introLayer(page)).toHaveCount(0);
+	expect(introChunks, 'requests for the intro').toEqual([]);
+	await page.reload();
+	await expect(page.locator('html')).not.toHaveAttribute('data-gate');
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+
+/** Message of the error thrown by the client entry that fails while it evaluates. */
+const ENTRY_ERROR = 'the client entry failed';
+
+/** Event on which the client entry that fails imports the real one (`?late`). */
+const LATE_START_EVENT = 'e2e-late-start';
+
+/**
+ * Expects the page shown by the inline script laid out as without JavaScript:
+ * not split into screens, it scrolls as a document, the output with it.
+ */
+async function expectPageScrollsAsDocument(page: Page): Promise<void> {
+	await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+	expect(
+		await page.locator('[data-output]').evaluate((output) => getComputedStyle(output).overflowY),
+	).toBe('visible');
+}
+
+test.describe('a gate the application cannot take over', () => {
+	const ways: Record<string, (page: Page) => Promise<void>> = {
+		'Skip intro': (page) => skipButton(page).click(),
+		Escape: (page) => page.keyboard.press('Escape'),
+		'the connect button': (page) => connectButton(page).click(),
+		'Enter on the connect button': (page) => connectButton(page).press('Enter'),
+	};
+	for (const [way, leave] of Object.entries(ways)) {
+		test(`${way} shows the page when the client entry fails to load`, async ({ page }) => {
+			const introChunks = recordIntroChunkRequests(page);
+			await failClientEntry(page);
+			await page.goto('/skills');
+			expect(await gateFailed(page), 'found by the load event').toBe(true);
+			await expectGateFailed(page);
+			await leave(page);
+			await expectPageWithoutApplication(page, introChunks);
+		});
+	}
+
+	const earlyWays: Record<string, (page: Page) => Promise<void>> = {
+		'a click on connect': (page) => clickEarly(connectButton(page)),
+		Escape: async (page) => {
+			await expect(skipButton(page)).toBeVisible();
+			await page.keyboard.press('Escape');
+		},
+	};
+	for (const [way, act] of Object.entries(earlyWays)) {
+		test(`${way} before the client entry fails to load shows the page once it has failed`, async ({
+			page,
+		}) => {
+			const introChunks = recordIntroChunkRequests(page);
+			const { promise: held, resolve: fail } = Promise.withResolvers<void>();
+			await failClientEntry(page, held);
+			await page.goto('/skills', { waitUntil: 'commit' });
+			await act(page);
+			expect(await page.evaluate(() => window.jaGate?.actions.length)).toBe(1);
+			await expect(page.locator('html')).toHaveAttribute('data-gate', '');
+			fail();
+			await expectPageWithoutApplication(page, introChunks);
+		});
+	}
+
+	test.describe('with a client entry that throws', () => {
+		// The client entry throws on the page with the gate, then on the same page reloaded.
+		test.use({ pageErrors: [ENTRY_ERROR, ENTRY_ERROR] });
+
+		test('Skip intro shows the page', async ({ page }) => {
+			const introChunks = recordIntroChunkRequests(page);
+			await replaceClientEntry(page, `throw new Error(${JSON.stringify(ENTRY_ERROR)});`);
+			await page.goto('/skills');
+			expect(await gateFailed(page), 'found by the load event').toBe(true);
+			await expectGateFailed(page);
+			await skipButton(page).click();
+			await expectPageWithoutApplication(page, introChunks);
+		});
+	});
+
+	test('the page it shows scrolls as a document, with the keyboard from the main area', async ({
+		page,
+	}) => {
+		await failClientEntry(page);
+		await page.goto('/legal');
+		await expectGateFailed(page);
+		await skipButton(page).click();
+		await expectTerminalShown(page);
+		await expect(page.getByRole('main')).toBeFocused();
+		await expectPageScrollsAsDocument(page);
+		await page.keyboard.press('PageDown');
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+	});
+
+	test('the page it shows opens at the target of its fragment, as a browser does', async ({
+		page,
+	}) => {
+		const section = SEED.legalSections.at(-1);
+		if (section === undefined) {
+			throw new Error('the seed has no legal section');
+		}
+		await failClientEntry(page);
+		await page.goto(`/legal#${section.slug}`);
+		await expectGateFailed(page);
+		await page.keyboard.press('Escape');
+		await expectTerminalShown(page);
+		await expect(page.getByRole('main')).toBeFocused();
+		await expectPageScrollsAsDocument(page);
+		const scrolled = await page.locator(`[id="${section.slug}"]`).evaluate((target) => ({
+			top: target.getBoundingClientRect().top,
+			scrollY: window.scrollY,
+			maxScrollY: document.documentElement.scrollHeight - window.innerHeight,
+		}));
+		expect(scrolled.scrollY, 'the document scrolled').toBeGreaterThan(0);
+		expect(
+			Math.abs(scrolled.top) <= 1 || scrolled.scrollY >= scrolled.maxScrollY - 1,
+			`the target at the top, or the document at its end: ${JSON.stringify(scrolled)}`,
+		).toBe(true);
+	});
+
+	test.describe('with a client entry that starts once the page is shown', () => {
+		// The client entry throws, so the gate lets the visitor through, then imports the real one.
+		test.use({ pageErrors: [ENTRY_ERROR] });
+
+		test('the application takes the page over', async ({ page }) => {
+			const introChunks = recordIntroChunkRequests(page);
+			await replaceClientEntry(
+				page,
+				`addEventListener(${JSON.stringify(LATE_START_EVENT)}, () => import(\`\${import.meta.url}?late\`), { once: true });
+throw new Error(${JSON.stringify(ENTRY_ERROR)});`,
+			);
+			await page.goto('/skills');
+			await expectGateFailed(page);
+			await page.keyboard.press('Escape');
+			await expectTerminalShown(page);
+			await page.evaluate((name) => window.dispatchEvent(new Event(name)), LATE_START_EVENT);
+			await expect(page.locator('.gate'), 'the gate unmounted by the application').toHaveCount(0);
+			await expect(page.locator('html')).not.toHaveAttribute('data-gate');
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+			const sound = statusBar(page).getByRole('button', { name: SEED.labels.sound });
+			await expect(sound).toHaveAttribute('aria-pressed', 'true');
+			await sound.click();
+			await expect(sound, 'the sound toggle handled by the application').toHaveAttribute(
+				'aria-pressed',
+				'false',
+			);
+			expect(introChunks, 'requests for the intro').toEqual([]);
+		});
+	});
+
+	test(`a client entry that does not start is given up ${GATE_TAKEOVER_TIMEOUT_MS} ms after load`, async ({
+		page,
+	}) => {
+		const introChunks = recordIntroChunkRequests(page);
+		await replaceClientEntry(page, 'export {};');
+		await page.goto('/skills');
+		expect(await gateFailed(page), 'at the load event').toBe(false);
+		await expectGateFailed(page);
+		await page.keyboard.press('Escape');
+		await expectPageWithoutApplication(page, introChunks);
 	});
 });
 

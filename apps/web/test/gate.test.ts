@@ -1,20 +1,40 @@
 // @vitest-environment happy-dom
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONTENT_ID } from '../app/lib/focus.ts';
 import {
 	GATE_ACTION_ATTRIBUTE,
 	GATE_ATTRIBUTE,
 	GATE_SCRIPT,
+	GATE_TAKEOVER_TIMEOUT_MS,
 	type GateKeyEvent,
 	type GateKeyResponse,
+	type GateQueue,
 	gateKeyResponse,
 	gateSoundAction,
+	introSeen,
 	takeQueuedGateActions,
 } from '../app/lib/gate.ts';
+import { SCREENS_ATTRIBUTE, TERMINAL_CLASS } from '../app/lib/screens.ts';
 
 /** Runs the inline script of `<head>` as the browser does, in the document's global scope. */
 function runGateScript(): void {
 	new Function(GATE_SCRIPT)();
+}
+
+/**
+ * Leaves the document as before the inline script ran: its listeners stay on
+ * the document and the window, so its queue is marked ready, which makes them
+ * leave every event alone.
+ */
+function retireGateScript(): void {
+	if (window.jaGate !== undefined) {
+		window.jaGate.ready = true;
+	}
+	Reflect.deleteProperty(window, 'jaGate');
+	document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+	// biome-ignore lint/suspicious/noDocumentCookie: the inline script reads and sets `document.cookie`.
+	document.cookie = 'ja_intro=; Path=/; Max-Age=0';
 }
 
 /** The gate as the server renders it, with a link and a field standing for any other control. */
@@ -59,7 +79,7 @@ interface Handling {
 	readonly reachedTarget: boolean;
 }
 
-function queue(): { actions: string[]; ready: boolean } {
+function queue(): GateQueue {
 	const recorded = window.jaGate;
 	if (recorded === undefined) {
 		throw new Error('the inline script set no queue');
@@ -124,9 +144,8 @@ describe('GATE_SCRIPT', () => {
 	});
 
 	afterAll(() => {
-		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+		retireGateScript();
 		document.body.replaceChildren();
-		Reflect.deleteProperty(window, 'jaGate');
 	});
 
 	beforeEach(() => {
@@ -135,7 +154,7 @@ describe('GATE_SCRIPT', () => {
 
 	it('shows the gate before first paint', () => {
 		expect(document.documentElement.hasAttribute(GATE_ATTRIBUTE)).toBe(true);
-		expect(queue()).toEqual({ actions: [], ready: false });
+		expect(queue()).toEqual({ actions: [], ready: false, failed: false });
 	});
 
 	it('applies the gate key rule of the application to every key, until the application takes over', () => {
@@ -212,7 +231,7 @@ describe('GATE_SCRIPT', () => {
 		renderGate();
 		queue().actions.push('sound-off', 'connect', 'sound-on', 'skip', 'sound-off');
 		expect(takeQueuedGateActions()).toEqual({ action: 'skip', soundEnabled: false });
-		expect(queue()).toEqual({ actions: [], ready: true });
+		expect(queue()).toEqual({ actions: [], ready: true, failed: false });
 		expect(takeQueuedGateActions()).toEqual({ action: null, soundEnabled: null });
 		queue().actions.push('sound-on');
 		expect(takeQueuedGateActions()).toEqual({ action: null, soundEnabled: true });
@@ -247,6 +266,271 @@ describe('GATE_SCRIPT after the intro was seen', () => {
 		expect(window.jaGate).toBeUndefined();
 		// biome-ignore lint/suspicious/noDocumentCookie: the inline script reads `document.cookie`.
 		document.cookie = 'ja_intro=; Path=/; Max-Age=0';
+	});
+});
+
+/** Path of the client entry of the page rendered by `renderPage`. */
+const ENTRY = '/assets/entry.client-test.js';
+
+/** Path of a module the client entry imports, which the page preloads. */
+const IMPORTED = '/assets/chunk-test.js';
+
+/** Id of a section of the page rendered by `renderPage`, which a fragment can name. */
+const SECTION_ID = 'section';
+
+/**
+ * The gate over the page, as the server renders them: the terminal and its
+ * main area with a section, the client entry and the preload of a module it
+ * imports, with an image and a classic script standing for the other
+ * resources of the document.
+ */
+function renderPage(): {
+	readonly section: HTMLElement;
+	readonly entry: HTMLScriptElement;
+	readonly preload: HTMLLinkElement;
+	readonly image: HTMLImageElement;
+	readonly classic: HTMLScriptElement;
+} & ReturnType<typeof renderGate> {
+	const gate = renderGate();
+	document.head.insertAdjacentHTML('beforeend', `<link rel="modulepreload" href="${IMPORTED}">`);
+	document.body.insertAdjacentHTML(
+		'beforeend',
+		`<div class="${TERMINAL_CLASS}">
+			<main id="${CONTENT_ID}" tabindex="-1"><p>page</p><section id="${SECTION_ID}"></section></main>
+		</div>
+		<img alt="" src="/media/logo.png">
+		<script src="https://consent.cookiebot.com/uc.js"></script>
+		<script type="module" src="${ENTRY}" async></script>`,
+	);
+	const find = <T extends Element>(selector: string, type: new () => T): T => {
+		const element = document.querySelector(selector);
+		if (!(element instanceof type)) {
+			throw new Error(`the page has no ${selector}`);
+		}
+		return element;
+	};
+	return {
+		...gate,
+		section: find(`#${SECTION_ID}`, HTMLElement),
+		entry: find('script[type="module"]', HTMLScriptElement),
+		preload: find('link[rel="modulepreload"]', HTMLLinkElement),
+		image: find('img', HTMLImageElement),
+		classic: find('script:not([type])', HTMLScriptElement),
+	};
+}
+
+/** What the visitor gets: the gate or the page, how the page is laid out, and where focus is. */
+interface Shown {
+	readonly gate: boolean;
+	readonly layout: string | null;
+	readonly introSeen: boolean;
+	readonly focus: string | null;
+	readonly failed: boolean;
+	readonly ready: boolean;
+}
+
+function shown(): Shown {
+	return {
+		gate: document.documentElement.hasAttribute(GATE_ATTRIBUTE),
+		layout: document.querySelector(`.${TERMINAL_CLASS}`)?.getAttribute(SCREENS_ATTRIBUTE) ?? null,
+		introSeen: introSeen(document.cookie),
+		focus: document.activeElement?.id || null,
+		failed: queue().failed,
+		ready: queue().ready,
+	};
+}
+
+/** The gate, the application expected. */
+const WAITING: Shown = {
+	gate: true,
+	layout: null,
+	introSeen: false,
+	focus: null,
+	failed: false,
+	ready: false,
+};
+
+/** The gate, the application found unable to take it over. */
+const STRANDED: Shown = { ...WAITING, failed: true };
+
+/**
+ * The page shown by the inline script, as a skip shows it, laid out as a
+ * document that scrolls, as without scripting.
+ */
+const PAGE: Shown = {
+	gate: false,
+	layout: 'scroll',
+	introSeen: true,
+	focus: CONTENT_ID,
+	failed: true,
+	ready: true,
+};
+
+/** Reports an uncaught error thrown by the code of `filename`, as a browser does. */
+function throwFrom(filename: string): void {
+	window.dispatchEvent(new ErrorEvent('error', { message: 'Uncaught Error', filename }));
+}
+
+/** Fires an `error` event at `element`, as a browser does when the resource fails to load. */
+function failToLoad(element: HTMLElement): void {
+	element.dispatchEvent(new Event('error'));
+}
+
+describe('GATE_SCRIPT when the application cannot take the gate over', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		runGateScript();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		retireGateScript();
+		document.head.querySelectorAll('link[rel="modulepreload"]').forEach((link) => {
+			link.remove();
+		});
+		document.body.replaceChildren();
+	});
+
+	it('finds it when the client entry, or a module it imports, fails to load', () => {
+		const { entry } = renderPage();
+		expect(shown()).toEqual(WAITING);
+		failToLoad(entry);
+		expect(shown()).toEqual(STRANDED);
+	});
+
+	it('finds it when the code of the client entry or of a module it imports throws', () => {
+		const { entry, preload } = renderPage();
+		throwFrom(preload.href);
+		expect(shown()).toEqual(STRANDED);
+		retireGateScript();
+		runGateScript();
+		throwFrom(entry.src);
+		expect(shown()).toEqual(STRANDED);
+	});
+
+	it('leaves the errors of other resources and of other scripts to the page', () => {
+		const { image, classic } = renderPage();
+		failToLoad(image);
+		failToLoad(classic);
+		throwFrom('https://consent.cookiebot.com/uc.js');
+		throwFrom(window.location.href);
+		throwFrom('');
+		expect(shown()).toEqual(WAITING);
+	});
+
+	it(`finds it when the application has not taken over ${GATE_TAKEOVER_TIMEOUT_MS} ms after load`, () => {
+		renderPage();
+		vi.advanceTimersByTime(GATE_TAKEOVER_TIMEOUT_MS);
+		expect(shown(), 'the delay starts at the load event').toEqual(WAITING);
+		window.dispatchEvent(new Event('load'));
+		vi.advanceTimersByTime(GATE_TAKEOVER_TIMEOUT_MS - 1);
+		expect(shown()).toEqual(WAITING);
+		vi.advanceTimersByTime(1);
+		expect(shown()).toEqual(STRANDED);
+	});
+
+	it('leaves the gate to the application once it has taken over', () => {
+		const { entry } = renderPage();
+		window.dispatchEvent(new Event('load'));
+		takeQueuedGateActions();
+		vi.advanceTimersByTime(GATE_TAKEOVER_TIMEOUT_MS);
+		failToLoad(entry);
+		throwFrom(entry.src);
+		expect(shown()).toEqual({ ...WAITING, ready: true });
+	});
+
+	it('shows the page for a connect or a skip recorded before', () => {
+		for (const action of ['connect', 'skip'] as const) {
+			const targets = renderPage();
+			expect(click(targets[action]).recorded).toEqual([action]);
+			failToLoad(targets.entry);
+			expect(shown(), action).toEqual(PAGE);
+			retireGateScript();
+			runGateScript();
+		}
+	});
+
+	it('keeps the gate for a sound choice recorded before, which plays nothing', () => {
+		const { sound, entry } = renderPage();
+		expect(click(sound).recorded).toEqual(['sound-off']);
+		failToLoad(entry);
+		expect(shown()).toEqual(STRANDED);
+	});
+
+	it('shows the page for each connect and skip, on a button and with Enter and Escape', () => {
+		const plain = { repeat: false, defaultPrevented: false };
+		const leave: Record<string, (targets: ReturnType<typeof renderPage>) => Handling> = {
+			'a click on connect': ({ connectLabel }) => click(connectLabel),
+			'a click on Skip intro': ({ skip }) => click(skip),
+			'Escape on connect': ({ connect }) => pressKey(connect, { key: 'Escape', ...plain }),
+			'Enter with no control focused': () => pressKey(document.body, { key: 'Enter', ...plain }),
+		};
+		for (const [way, act] of Object.entries(leave)) {
+			const targets = renderPage();
+			failToLoad(targets.entry);
+			expect(shown(), way).toEqual(STRANDED);
+			expect(act(targets), way).toMatchObject({ recorded: [], reachedTarget: false });
+			expect(shown(), way).toEqual(PAGE);
+			retireGateScript();
+			runGateScript();
+		}
+	});
+
+	it('shows the page at the target of its fragment, once laid out as a document', () => {
+		for (const hash of ['', `#${SECTION_ID}`]) {
+			window.location.hash = hash;
+			const { section, skip, entry } = renderPage();
+			const scrolls: Pick<Shown, 'gate' | 'layout'>[] = [];
+			vi.spyOn(section, 'scrollIntoView').mockImplementation(() => {
+				const { gate, layout } = shown();
+				scrolls.push({ gate, layout });
+			});
+			failToLoad(entry);
+			click(skip);
+			expect(shown(), hash).toEqual(PAGE);
+			expect(scrolls, hash).toEqual(hash === '' ? [] : [{ gate: false, layout: 'scroll' }]);
+			retireGateScript();
+			runGateScript();
+		}
+		window.location.hash = '';
+	});
+
+	it('leaves Enter on a control to the control, whose click then shows the page', () => {
+		const { connect, entry } = renderPage();
+		failToLoad(entry);
+		expect(pressKey(connect, { key: 'Enter', repeat: false, defaultPrevented: false })).toEqual({
+			recorded: [],
+			cancelled: false,
+			reachedTarget: true,
+		});
+		expect(shown()).toEqual(STRANDED);
+		click(connect);
+		expect(shown()).toEqual(PAGE);
+	});
+
+	it('leaves the sound toggle as it is, and every event to the page once it is shown', () => {
+		const { connect, sound, link, entry } = renderPage();
+		failToLoad(entry);
+		expect(click(sound)).toEqual({
+			recorded: ['sound-off'],
+			cancelled: false,
+			reachedTarget: false,
+		});
+		expect(shown()).toEqual(STRANDED);
+		click(connect);
+		expect(shown()).toEqual(PAGE);
+		const untouched: Handling = { recorded: [], cancelled: false, reachedTarget: true };
+		for (const key of ['Enter', 'Escape']) {
+			expect(pressKey(document.body, { key, repeat: false, defaultPrevented: false })).toEqual(
+				untouched,
+			);
+		}
+		expect(pressKey(link, { key: 'Enter', repeat: true, defaultPrevented: false })).toEqual(
+			untouched,
+		);
+		for (const target of [connect, sound, link]) {
+			expect(click(target)).toEqual(untouched);
+		}
 	});
 });
 

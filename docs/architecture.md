@@ -385,6 +385,25 @@ is the server-rendered document underneath:
   choice, then the last connect or skip; its own key handler is in place in the same commit. So one
   Enter connects once and never also presses `Skip intro`, which has focus once the intro starts,
   whether the application starts before the key, while it is down or after it.
+- When the application cannot take the gate over, the script lets the visitor through itself. A
+  listener on the window, in the capture phase, sees the two failures that Chromium, Firefox and
+  WebKit report alike: an `error` event at a module script, fired when the client entry or one of
+  its static imports fails to load (network error, blocked request, error status, wrong type), and
+  an uncaught error thrown by the code of a module script or of a module the document preloads
+  (`ErrorEvent.filename`) before the takeover, while it evaluates or while the application starts.
+  Errors of other elements and other scripts (Cookiebot, Tag Manager and its tags) are not the
+  application's. The script also gives up when the application has not taken over 3 s
+  (`GATE_TAKEOVER_TIMEOUT_MS`) after the window's `load` event, which comes once the client entry
+  has run or failed. From then on (`window.jaGate.failed`), the connect or skip recorded before, or
+  the next one (the connect button, `Skip intro`, Enter, Escape), shows the page as it is without
+  JavaScript: the script marks the window `data-screens="scroll"`, so the page is not split into
+  screens and scrolls as a document, removes `data-gate`, scrolls to the fragment's target
+  (`:target`) as a browser does on load, sets the session cookie and moves focus to the main area,
+  as a skip does, then leaves every event alone. No intro and no sound play, and the sound toggle
+  does nothing, as on a page without JavaScript. Until the visitor acts, the gate looks as it did.
+  If the application takes over after the 3 s after all, it handles the gate as usual; if it starts
+  after the script has shown the page, it finds the page shown, as for a visitor who has seen the
+  intro.
 - Connecting or skipping sets the session cookie (no expiry, `SameSite=Lax`, `Secure` over HTTPS),
   so the gate shows once per browser session.
 
@@ -737,15 +756,16 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   sitemap, content validation, commands and completion, screens (their address, and a screen that
   overflows once laid out), the focus rule, links to a fragment of the output, page change, intro
   content, intro host with a fake engine and a fake frame scheduler (idle prefetch, deferred start,
-  skip and unmount before it), gate, route data and its JSON data block, the client data store,
-  history entry keys, route matching (paths that do not percent-decode), the site router with its
-  data endpoint (told from documents after dot segments resolve), documents (including pages that
-  fail to render) and resource endpoints (paths that do not decode, cookies, `HEAD`, bodies
-  abandoned by the client or failing), the document renderer (render errors before and after the
-  response starts, crawlers, the timeout, clients that go away), the error handler of the web
-  application, the logged paths (no secret wherever a path puts it, nothing after the preview
-  prefix, nothing written on the console), precompressed static files, the server-only import guard)
-  and the component tests of the page outputs and the terminal (Vitest, happy-dom).
+  skip and unmount before it), the gate's inline script (its key rule and queue, and the page it
+  shows when the application cannot take the gate over), route data and its JSON data block, the
+  client data store, history entry keys, route matching (paths that do not percent-decode), the site
+  router with its data endpoint (told from documents after dot segments resolve), documents
+  (including pages that fail to render) and resource endpoints (paths that do not decode, cookies,
+  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
+  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
+  the web application, the logged paths (no secret wherever a path puts it, nothing after the
+  preview prefix, nothing written on the console), precompressed static files, the server-only
+  import guard) and the component tests of the page outputs and the terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -769,25 +789,29 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   session, Enter, Escape, clicks on each of its buttons and keys before the application runs, Enter
   and Space on connect with the client entry held and released before the key, while it is down or
   after it, and, in Chromium, between its `keydown` and its `keypress`, crawlers and no JavaScript,
-  the intro's faces loaded at idle, rendering while they are on their way), the intro
-  (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any moment, even before the
-  engine has arrived or while its fonts load; the still version with reduced motion; Canvas 2D
-  without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at
-  idle on the gate and only by `replay` elsewhere; no CSP violation), `replay` (status bar and
-  command line, after client-side navigation, without a document request, each play's WebGL context
-  released), the page change (at most 400 ms, completed by a click or a key, none with reduced
-  motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at
-  200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys; focus moving to
-  another screen; fragments, also when the page scrolls; resizing; text spacing applied after load
-  at the same six sizes; the style sheet applied after the script; the output of commands; the ASCII
-  logo at 320x568, without layout shift in Chromium, which reports it), focus kept on the screen
-  shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing, Page Down; the main
-  area after the log's `clear`; the focused link on the display when zooming up to 400 %, and the
-  place of a page scrolled away from it; the target of a link of the contents of `/legal` at
-  1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
-  link after another, focus on the display after Back and Forward, and focus left to the browser on
-  a page loaded at a fragment), the command line (the log in the page before the first command,
-  focus back in the field after a completion candidate), sound (no audio context before an
+  the intro's faces loaded at idle, rendering while they are on their way; without the application:
+  the page shown by `Skip intro`, Escape, the connect button and Enter on it when the client entry
+  fails to load, by a click or Escape taken before it fails, when it throws and when it does not
+  start, with the cookie set, focus on the main area and no intro; that page scrolling as a document
+  with Page Down and opening at its fragment's target; the application taking it over when it starts
+  after all), the intro (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any
+  moment, even before the engine has arrived or while its fonts load; the still version with reduced
+  motion; Canvas 2D without WebGL; nothing drawn and audio suspended while the tab is hidden; the
+  chunks loaded at idle on the gate and only by `replay` elsewhere; no CSP violation), `replay`
+  (status bar and command line, after client-side navigation, without a document request, each
+  play's WebGL context released), the page change (at most 400 ms, completed by a click or a key,
+  none with reduced motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
+  and 1280x800 at 200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys;
+  focus moving to another screen; fragments, also when the page scrolls; resizing; text spacing
+  applied after load at the same six sizes; the style sheet applied after the script; the output of
+  commands; the ASCII logo at 320x568, without layout shift in Chromium, which reports it), focus
+  kept on the screen shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing,
+  Page Down; the main area after the log's `clear`; the focused link on the display when zooming up
+  to 400 %, and the place of a page scrolled away from it; the target of a link of the contents of
+  `/legal` at 1280x800, at 320x568 and when the page scrolls, also for the link the address names
+  and for one link after another, focus on the display after Back and Forward, and focus left to the
+  browser on a page loaded at a fragment), the command line (the log in the page before the first
+  command, focus back in the field after a completion candidate), sound (no audio context before an
   interaction, one context across pages, suspended while hidden, the stored preference), consent
   with fake IDs set through the Directus API and both services stubbed with Playwright routing,
   keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of

@@ -61,10 +61,15 @@ tests check, and the manual checks with screen readers that the automated tests 
   the gate shows, so focus cannot reach it. Before the website's script has started, the gate
   already answers: its buttons, Enter and Escape act as soon as it shows, the last action taken
   meanwhile (and the last choice of the sound toggle) applying once the script runs, and an Enter
-  that connects never also presses `Skip intro`. Connecting moves focus to `Skip intro`, which stays
-  focused, visible and above the intro until its end. The stage and what the intro draws in it are
-  `aria-hidden`, and its phases are not announced; the page is `inert` while the intro plays,
-  including the last phase, when it shows through the fading light. When the intro ends or is
+  that connects never also presses `Skip intro`. When the website's script cannot start (it fails to
+  load or to run, or has not started 3 s after the page has loaded), the connect button,
+  `Skip intro`, Enter and Escape, and an action taken before, show the page as it is without
+  JavaScript (not split into screens, it scrolls as a document, from the target of the address's
+  fragment), with no intro and no sound, and move focus to the main area, as a skip does; the title
+  is not announced then, and the sound toggle does nothing. Connecting moves focus to `Skip intro`,
+  which stays focused, visible and above the intro until its end. The stage and what the intro draws
+  in it are `aria-hidden`, and its phases are not announced; the page is `inert` while the intro
+  plays, including the last phase, when it shows through the fading light. When the intro ends or is
   skipped, focus moves to the main area and the page title is announced, once; a page opened
   meanwhile (browser Back during a replay) is announced then, not before. A key held down acts once:
   the repeats of a held Enter or Space activate nothing while the gate or the intro shows, so
@@ -106,8 +111,10 @@ tests check, and the manual checks with screen readers that the automated tests 
   display when zooming up to 400 %, the command line (Tab completion and its candidates, history,
   the log present before the first command), the sound toggle, the gate (Tab, Enter, Escape, Space,
   and its buttons and keys before the website's script has started, Enter or Space on connect never
-  pressing `Skip intro`), the links of the contents of `/legal` (focus on their section at 1280x800,
-  at 320x568 and when the page scrolls, also for the link the address names and for one link after
+  pressing `Skip intro`; its buttons, Enter and Escape showing the page, focused on its main area,
+  scrolling with Page Down and at the target of the address's fragment, when the website's script
+  cannot start), the links of the contents of `/legal` (focus on their section at 1280x800, at
+  320x568 and when the page scrolls, also for the link the address names and for one link after
   another, nothing announced; focus on the display after Back and Forward), and the intro and
   `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any
   moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
@@ -163,6 +170,10 @@ date, versions and any failure in the pull request.
 - [ ] In a new browser session, holding Enter on connect for a second or more plays the intro; the
       key's repeats do not end it.
 - [ ] Reloading the page or opening another page of the site in the same session shows no gate.
+- [ ] With the request for `/assets/entry.client-<hash>.js` blocked in the browser's developer tools
+      (Network panel), Escape, or Enter on connect or on `Skip intro`, shows the page and the
+      reading position is at the main area; Page Down scrolls the page, an address with a fragment
+      (`/legal#terms-of-use`) shows its section, and reloading the page shows no gate.
 - [ ] iOS: the gate's controls are reachable by swiping and activated by double tap.
 
 ### Replay

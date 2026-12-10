@@ -11,8 +11,11 @@
  *
  * The server renders the gate for a first visit; the stylesheet shows it only
  * while `<html>` carries `data-gate`, which the inline script of `<head>`
- * sets before first paint (`app/lib/gate.ts`). Without JavaScript the gate
- * stays hidden and the page shows as it is.
+ * sets before first paint. When the application cannot take the gate over,
+ * the inline script removes the attribute itself, for the connect or skip
+ * recorded before or for the next one; until then the gate keeps its look
+ * (`app/lib/gate.ts`). Without JavaScript the gate stays hidden and the page
+ * shows as it is.
  */
 
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';

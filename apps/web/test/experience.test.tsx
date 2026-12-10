@@ -241,9 +241,10 @@ describe('ExperienceProvider taking the gate over from the inline script', () =>
 		window.jaGate = {
 			actions: [gateSoundAction(true), 'skip', 'connect', gateSoundAction(false), 'sound-off'],
 			ready: false,
+			failed: false,
 		};
 		renderSite(SEED_CONTENT);
-		expect(window.jaGate).toEqual({ actions: [], ready: true });
+		expect(window.jaGate).toEqual({ actions: [], ready: true, failed: false });
 		expect(soundController().isEnabled()).toBe(false);
 		const skip = within(gate() ?? document.body).getByRole('button', { name: LABELS.skipIntro });
 		expect(document.activeElement).toBe(skip);
@@ -256,9 +257,22 @@ describe('ExperienceProvider taking the gate over from the inline script', () =>
 	});
 
 	it('applies a skip recorded before hydration', async () => {
-		window.jaGate = { actions: ['connect', 'skip'], ready: false };
+		window.jaGate = { actions: ['connect', 'skip'], ready: false, failed: false };
 		renderSite(SEED_CONTENT);
 		await expectPageRevealed();
 		expect(soundController().isEnabled()).toBe(true);
+	});
+
+	it('takes the gate over when it comes after the time the inline script gave it', () => {
+		soundController().setEnabled(true);
+		window.jaGate = { actions: [gateSoundAction(true)], ready: false, failed: true };
+		renderSite(SEED_CONTENT);
+		expect(window.jaGate).toEqual({ actions: [], ready: true, failed: true });
+		expect(soundController().isEnabled()).toBe(false);
+		expect(document.documentElement.hasAttribute(GATE_ATTRIBUTE)).toBe(true);
+		const connect = within(gate() ?? document.body).getByRole('button', {
+			name: LABELS.gateConnect,
+		});
+		expect(document.activeElement).toBe(connect);
 	});
 });

@@ -27,13 +27,33 @@
  * focused control is left to the control, whose click is recorded or, once
  * the application handles the gate, runs: the Enter that connects never also
  * presses `Skip intro`, which has focus once the intro starts.
+ *
+ * When the application cannot take the gate over (its module script fails to
+ * load or to evaluate, or it has not taken over `GATE_TAKEOVER_TIMEOUT_MS`
+ * after the window's `load` event), the inline script lets the visitor
+ * through on its own: the recorded connect or skip, or the next one, shows
+ * the page as it is without JavaScript, with no intro and no sound, sets the
+ * session cookie and moves focus to the main area, as a skip does.
  */
+
+import { CONTENT_ID } from './focus.ts';
+import { SCREENS_ATTRIBUTE, type ScreenPlan, TERMINAL_CLASS } from './screens.ts';
 
 /** Name of the session cookie that marks the intro as seen. */
 export const INTRO_SEEN_COOKIE = 'ja_intro';
 
 /** Value of the session cookie that marks the intro as seen. */
 export const INTRO_SEEN_VALUE = 'seen';
+
+/** Attributes of the session cookie that marks the intro as seen, `Secure` aside. */
+const INTRO_SEEN_ATTRIBUTES = 'Path=/; SameSite=Lax';
+
+/**
+ * Time the application has, after the window's `load` event, to take the
+ * gate over (`takeQueuedGateActions`), in milliseconds. The client entry has
+ * run or failed by that event: the time is for hydration.
+ */
+export const GATE_TAKEOVER_TIMEOUT_MS = 3_000;
 
 /** Attribute of `<html>` that shows the gate and hides the terminal. */
 export const GATE_ATTRIBUTE = 'data-gate';
@@ -114,10 +134,17 @@ export interface GateQueue {
 	/** Values of `data-gate-action`: a `GateAction` or a `GateSoundAction`. */
 	readonly actions: string[];
 	/**
-	 * Set once the application handles the gate's keys and clicks itself; the
-	 * inline script then leaves every event alone.
+	 * Set once the inline script leaves every event alone: the application
+	 * handles the gate's keys and clicks itself, or the inline script has
+	 * shown the page because the application could not.
 	 */
 	ready: boolean;
+	/**
+	 * Set when the inline script finds that the application cannot take the
+	 * gate over; from then on, until the application takes over after all, a
+	 * connect or a skip shows the page.
+	 */
+	failed: boolean;
 }
 
 declare global {
@@ -126,16 +153,48 @@ declare global {
 	}
 }
 
+/** Module scripts of the document: the client entry. */
+const MODULE_SCRIPT_SELECTOR = 'script[type=module]';
+
+/** Module scripts of the document and the static imports it preloads. */
+const MODULE_SELECTOR = `${MODULE_SCRIPT_SELECTOR},link[rel=modulepreload]`;
+
+/**
+ * Layout of the page the inline script shows: not split into screens, it
+ * scrolls as a document, as without scripting.
+ */
+const SHOWN_PAGE_LAYOUT: ScreenPlan['mode'] = 'scroll';
+
 /**
  * Inline script of `<head>`. It is a constant of the application: it reads
- * only the cookie and the attributes the application renders. Its key
+ * only the cookie and the attributes and ids the application renders. Its key
  * listener is `gateKeyResponse` for the gate, written out: it cancels the
  * keys the rule acts on and records their action. Both listeners capture on
  * the document and are added before the application's scripts run, so they
  * run before the application's listeners; `stopImmediatePropagation` keeps
  * what they record or cancel from reaching the application.
+ *
+ * Its `error` listener, on the window in the capture phase, sees the errors
+ * that say the application cannot take the gate over, the same in Chromium,
+ * Firefox and WebKit: an `error` event at a module script, which a browser
+ * fires when the script or one of its static imports fails to load (network
+ * error, blocked request, error status, wrong type), and an uncaught error
+ * thrown by the code of a module script or of a module the document preloads
+ * (`ErrorEvent.filename`) before the application takes over: while a browser
+ * evaluates them, or while the application starts. Errors of other elements
+ * and of other scripts (the consent and analytics scripts, the tags Tag
+ * Manager adds) are not the application's. When the application has still not
+ * taken over `GATE_TAKEOVER_TIMEOUT_MS` after the window's `load` event,
+ * which comes after the module script has run or failed, the script concludes
+ * the same. It then shows the page for the recorded connect or skip, or for
+ * the next one, as it is without JavaScript: it marks the terminal
+ * `data-screens="scroll"`, so the page is laid out as a document that
+ * scrolls, removes `data-gate`, scrolls to the target of the address's
+ * fragment (`:target`) as a browser does on load, sets the session cookie and
+ * focuses the main area (`#content`), and leaves every event alone from then
+ * on. The sound toggle does nothing then, as on a page without JavaScript.
  */
-export const GATE_SCRIPT = `(function(){var d=document;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;d.documentElement.setAttribute("${GATE_ATTRIBUTE}","");var q=window.jaGate={actions:[],ready:false};function r(e,a){e.stopImmediatePropagation();if(a)q.actions.push(a)}d.addEventListener("click",function(e){var t=e.target,b;if(q.ready)return;b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(e,b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("keydown",function(e){var k=e.key,t=e.target,a;if(q.ready||e.defaultPrevented)return;if(e.repeat&&(k==="Enter"||k===" ")){e.preventDefault();r(e,null);return}if(e.altKey||e.ctrlKey||e.metaKey)return;a=k==="Escape"?"skip":k==="Enter"&&!(t&&t.closest&&t.closest("${CONTROL_SELECTOR}"))?"connect":null;if(a){e.preventDefault();r(e,a)}},true)})();`;
+export const GATE_SCRIPT = `(function(){var d=document,w=window,h=d.documentElement;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;h.setAttribute("${GATE_ATTRIBUTE}","");var q=w.jaGate={actions:[],ready:false,failed:false};function g(a){return a==="connect"||a==="skip"}function o(){var c=d.getElementById("${CONTENT_ID}"),p=d.querySelector(".${TERMINAL_CLASS}"),t;q.ready=true;if(p)p.setAttribute("${SCREENS_ATTRIBUTE}","${SHOWN_PAGE_LAYOUT}");h.removeAttribute("${GATE_ATTRIBUTE}");t=d.querySelector(":target");if(t)t.scrollIntoView();d.cookie="${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; ${INTRO_SEEN_ATTRIBUTES}"+(location.protocol==="https:"?"; Secure":"");if(c)c.focus({preventScroll:true})}function f(){if(q.ready||q.failed)return;q.failed=true;if(q.actions.some(g))o()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}function r(e,a){e.stopImmediatePropagation();if(!a)return;if(q.failed&&g(a))o();else q.actions.push(a)}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);w.addEventListener("load",function(){setTimeout(f,${GATE_TAKEOVER_TIMEOUT_MS})});d.addEventListener("click",function(e){var t=e.target,b;if(q.ready)return;b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(e,b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("keydown",function(e){var k=e.key,t=e.target,a;if(q.ready||e.defaultPrevented)return;if(e.repeat&&(k==="Enter"||k===" ")){e.preventDefault();r(e,null);return}if(e.altKey||e.ctrlKey||e.metaKey)return;a=k==="Escape"?"skip":k==="Enter"&&!(t&&t.closest&&t.closest("${CONTROL_SELECTOR}"))?"connect":null;if(a){e.preventDefault();r(e,a)}},true)})();`;
 
 /** Whether a `Cookie` header or `document.cookie` marks the intro as seen. */
 export function introSeen(cookies: string | null): boolean {
@@ -151,7 +210,7 @@ export function introSeen(cookies: string | null): boolean {
 export function markIntroSeen(): void {
 	const secure = window.location.protocol === 'https:' ? '; Secure' : '';
 	// biome-ignore lint/suspicious/noDocumentCookie: a session cookie is the session marker; the Cookie Store API is not available in every supported browser.
-	document.cookie = `${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; Path=/; SameSite=Lax${secure}`;
+	document.cookie = `${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; ${INTRO_SEEN_ATTRIBUTES}${secure}`;
 }
 
 /** What the inline script recorded before the application handled the gate. */
