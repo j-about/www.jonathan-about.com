@@ -32,9 +32,11 @@ an internal hostname (`DB_HOST`, `DIRECTUS_INTERNAL_URL`, `REVALIDATE_URL`), use
 The website also answers `GET /readyz` (Directus reachable) for monitoring. It is never a
 container health check, so a Directus outage never restarts the website.
 
-Create the services in this order: the database, then Directus, then the website. Directus must be
-healthy before the website's first deployment, so that the website starts with content in its
-cache.
+Create the services in this order: the database, then Directus, then the website. The website's
+content cache lives in its process memory and is empty whenever the website starts: its first
+requests fill it from Directus, and while Directus does not answer they get the static 503 page with
+`Retry-After: 30`. Deploy the website once Directus is healthy, so that its first visitors get
+content.
 
 ## `jonathan-about-db`
 
