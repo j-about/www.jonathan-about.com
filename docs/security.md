@@ -229,14 +229,25 @@ Content is untrusted, even though only Jonathan edits it:
   backslash, quote or angle bracket, and no credentials. A site path has no `.` or `..` segment,
   plain or percent-encoded, which the browser would resolve away (`/.//host` is the
   protocol-relative `//host`). `projects.github_url` must be on `github.com`. Anything else
-  (`javascript:`, `data:`, protocol-relative URLs, site paths with dot segments) is dropped; the
-  item is logged by ID.
+  (`javascript:`, `data:`, protocol-relative URLs, site paths with dot segments) is dropped and
+  logged as a warning by collection, item ID and field, never by value
+  (`app/server/content.server.ts`, where content is loaded): a contact link leaves its item out
+  (`Contact link with an invalid URL ignored`, field `url`), a project keeps its other fields
+  (`Project link with an invalid URL ignored`, field `website_url` or `github_url`), and a Markdown
+  link keeps only its text (`Markdown links with an invalid URL ignored`, field `description` or
+  `body`, with the number of links refused in the field as `rejected`).
 - **Markdown** is parsed on the server into a fixed subset (paragraphs, headings, lists, links,
   emphasis, inline code, line breaks) and rendered as React elements. Raw HTML is shown as text,
   images become their alternative text, and no HTML string from content reaches the page.
 - **JSON-LD** is serialised with `<`, `>`, `&`, U+2028 and U+2029 escaped, so content can never
   close its script element.
-- **Slugs, months and tracking IDs** are checked against the patterns of the content model.
+- **Slugs, months, page routes and tracking IDs** are checked against the patterns of the content
+  model, and a page's route must be one the website renders. What fails is dropped and logged as a
+  warning, never by value: a project with an invalid slug, a legal section with an invalid or
+  repeated slug, an education entry with an invalid month and a page with an unknown or repeated
+  route are left out and logged by collection and item ID; a tracking ID that is set but invalid
+  turns tracking off and is logged by collection, item ID and field
+  (`Tracking ID with an invalid format ignored`).
 
 ## Media proxy
 

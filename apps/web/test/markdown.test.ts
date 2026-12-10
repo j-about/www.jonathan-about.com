@@ -3,7 +3,7 @@ import { inlineText, type SafeBlock } from '../app/lib/markdown.ts';
 import { parseSafeMarkdown } from '../app/server/markdown.server.ts';
 
 function blocks(markdown: string): readonly SafeBlock[] {
-	return parseSafeMarkdown(markdown).blocks;
+	return parseSafeMarkdown(markdown).document.blocks;
 }
 
 describe('parseSafeMarkdown', () => {
@@ -59,6 +59,18 @@ describe('parseSafeMarkdown', () => {
 				],
 			},
 		]);
+	});
+
+	it('counts the links whose URL the policy refuses', () => {
+		expect(
+			parseSafeMarkdown(
+				'[a](javascript:alert(1)) [b](//evil.example) [c](https://ok.example) [d][r] [e](#top)\n\n' +
+					'- [f](data:text/html,x)\n\n[r]: /.//evil.example',
+			).refusedLinks,
+		).toBe(4);
+		expect(
+			parseSafeMarkdown('[a](https://ok.example) [b](mailto:a@example.com) text').refusedLinks,
+		).toBe(0);
 	});
 
 	it('keeps allowed links and drops the target of dangerous ones', () => {

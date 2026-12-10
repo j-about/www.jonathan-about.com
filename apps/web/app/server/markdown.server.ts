@@ -10,7 +10,7 @@
  * - block quotes are unwrapped and code blocks become inline code;
  * - thematic breaks and link definitions are dropped;
  * - a link (or reference link) whose URL the Markdown link policy refuses is
- *   rendered as its text only.
+ *   rendered as its text only, and counted in `refusedLinks`.
  *
  * Heading levels are made relative to the document's highest heading, so that
  * the page decides where the document's headings sit in its outline.
@@ -22,6 +22,19 @@ import { LINK_POLICIES, toSafeLink } from '../lib/links.ts';
 import type { SafeBlock, SafeInline, SafeListItem, SafeMarkdown } from '../lib/markdown.ts';
 
 type Definitions = ReadonlyMap<string, Definition>;
+
+/** Link definitions of the document, and the number of links refused so far. */
+interface ParseState {
+	readonly definitions: Definitions;
+	refusedLinks: number;
+}
+
+/** A Markdown field parsed into the safe subset. */
+export interface ParsedMarkdown {
+	readonly document: SafeMarkdown;
+	/** Links rendered as their text only, because the link policy refused their URL. */
+	readonly refusedLinks: number;
+}
 
 function collectDefinitions(nodes: readonly Nodes[], into: Map<string, Definition>): void {
 	for (const node of nodes) {
@@ -35,23 +48,24 @@ function collectDefinitions(nodes: readonly Nodes[], into: Map<string, Definitio
 	}
 }
 
-function linkTarget(url: string): { href: string; external: boolean } | null {
+function linkTarget(url: string, state: ParseState): { href: string; external: boolean } | null {
 	const link = toSafeLink(url, LINK_POLICIES.markdown);
 	if (link === null) {
+		state.refusedLinks += 1;
 		return null;
 	}
 	return { href: link.href, external: link.kind === 'external' };
 }
 
-function inlines(nodes: readonly PhrasingContent[], definitions: Definitions): SafeInline[] {
+function inlines(nodes: readonly PhrasingContent[], state: ParseState): SafeInline[] {
 	const result: SafeInline[] = [];
 	for (const node of nodes) {
-		result.push(...inline(node, definitions));
+		result.push(...inline(node, state));
 	}
 	return result;
 }
 
-function inline(node: PhrasingContent, definitions: Definitions): SafeInline[] {
+function inline(node: PhrasingContent, state: ParseState): SafeInline[] {
 	switch (node.type) {
 		case 'text':
 		case 'html':
@@ -61,18 +75,18 @@ function inline(node: PhrasingContent, definitions: Definitions): SafeInline[] {
 		case 'break':
 			return [{ type: 'break' }];
 		case 'emphasis':
-			return [{ type: 'emphasis', children: inlines(node.children, definitions) }];
+			return [{ type: 'emphasis', children: inlines(node.children, state) }];
 		case 'strong':
-			return [{ type: 'strong', children: inlines(node.children, definitions) }];
+			return [{ type: 'strong', children: inlines(node.children, state) }];
 		case 'link': {
-			const children = inlines(node.children, definitions);
-			const target = linkTarget(node.url);
+			const children = inlines(node.children, state);
+			const target = linkTarget(node.url, state);
 			return target === null ? children : [{ type: 'link', ...target, children }];
 		}
 		case 'linkReference': {
-			const children = inlines(node.children, definitions);
-			const definition = definitions.get(node.identifier);
-			const target = definition === undefined ? null : linkTarget(definition.url);
+			const children = inlines(node.children, state);
+			const definition = state.definitions.get(node.identifier);
+			const target = definition === undefined ? null : linkTarget(definition.url, state);
 			return target === null ? children : [{ type: 'link', ...target, children }];
 		}
 		case 'image':
@@ -81,7 +95,7 @@ function inline(node: PhrasingContent, definitions: Definitions): SafeInline[] {
 				? []
 				: [{ type: 'text', value: node.alt }];
 		default:
-			return 'children' in node ? inlines(node.children, definitions) : [];
+			return 'children' in node ? inlines(node.children, state) : [];
 	}
 }
 
@@ -89,19 +103,19 @@ function hasContent(children: readonly SafeInline[]): boolean {
 	return children.some((child) => child.type !== 'break');
 }
 
-function blocks(nodes: readonly RootContent[], definitions: Definitions): SafeBlock[] {
+function blocks(nodes: readonly RootContent[], state: ParseState): SafeBlock[] {
 	const result: SafeBlock[] = [];
 	for (const node of nodes) {
 		switch (node.type) {
 			case 'paragraph': {
-				const children = inlines(node.children, definitions);
+				const children = inlines(node.children, state);
 				if (hasContent(children)) {
 					result.push({ type: 'paragraph', children });
 				}
 				break;
 			}
 			case 'heading': {
-				const children = inlines(node.children, definitions);
+				const children = inlines(node.children, state);
 				if (hasContent(children)) {
 					result.push({ type: 'heading', depth: node.depth, children });
 				}
@@ -109,7 +123,7 @@ function blocks(nodes: readonly RootContent[], definitions: Definitions): SafeBl
 			}
 			case 'list': {
 				const items: SafeListItem[] = node.children
-					.map((item) => ({ blocks: blocks(item.children, definitions) }))
+					.map((item) => ({ blocks: blocks(item.children, state) }))
 					.filter((item) => item.blocks.length > 0);
 				if (items.length > 0) {
 					result.push({
@@ -122,7 +136,7 @@ function blocks(nodes: readonly RootContent[], definitions: Definitions): SafeBl
 				break;
 			}
 			case 'blockquote':
-				result.push(...blocks(node.children, definitions));
+				result.push(...blocks(node.children, state));
 				break;
 			case 'code':
 				if (node.value !== '') {
@@ -176,11 +190,15 @@ function relativeHeadings(list: readonly SafeBlock[], offset: number): SafeBlock
 }
 
 /** Parses `markdown` into the safe subset; never throws on malformed input. */
-export function parseSafeMarkdown(markdown: string): SafeMarkdown {
+export function parseSafeMarkdown(markdown: string): ParsedMarkdown {
 	const tree = fromMarkdown(markdown);
 	const definitions = new Map<string, Definition>();
 	collectDefinitions(tree.children, definitions);
-	const parsed = blocks(tree.children, definitions);
+	const state: ParseState = { definitions, refusedLinks: 0 };
+	const parsed = blocks(tree.children, state);
 	const minimum = minimumHeadingDepth(parsed);
-	return { blocks: minimum === null ? parsed : relativeHeadings(parsed, minimum - 1) };
+	return {
+		document: { blocks: minimum === null ? parsed : relativeHeadings(parsed, minimum - 1) },
+		refusedLinks: state.refusedLinks,
+	};
 }

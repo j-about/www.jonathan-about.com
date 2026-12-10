@@ -4,9 +4,25 @@
  * Each resource is loaded with one or a few SDK requests, validated and
  * normalised into the types of `app/lib/content.ts`, then cached in a cell of
  * the content cache. Content is untrusted: URLs are validated against the
- * policy of their field, Markdown is parsed into the safe subset, slugs and
- * tracking IDs are checked against the patterns of the content model, and
- * items that fail validation are left out (and logged by ID, never by value).
+ * policy of their field, Markdown is parsed into the safe subset, slugs,
+ * months, page routes and tracking IDs are checked against the patterns of
+ * the content model. What fails validation is dropped and logged as a
+ * warning, never by value:
+ *
+ * - by collection and item ID, an item left out: a project or a legal
+ *   section whose slug is invalid (or, for a legal section, repeated), an
+ *   education entry whose month is invalid, a page whose route is unknown
+ *   or repeated;
+ * - by collection, item ID and field: a contact link whose URL is refused
+ *   (the item is left out), a project's invalid website or GitHub link (the
+ *   project keeps its other fields), an invalid tracking ID (tracking is
+ *   off), and a Markdown field with links whose URL is refused (they keep
+ *   only their text; the record counts them);
+ * - by collection, with their count: the invalid lines of the extra CSP
+ *   origins.
+ *
+ * Invalid intro settings are logged by `toIntroContent`
+ * (`app/server/intro.server.ts`).
  */
 
 import { readItems, readSingleton } from '@directus/sdk';
@@ -35,7 +51,8 @@ import type {
 	SkillGroupContent,
 	TrackingIds,
 } from '../lib/content.ts';
-import { LINK_POLICIES, toGithubLink, toSafeLink } from '../lib/links.ts';
+import { LINK_POLICIES, type SafeLink, toGithubLink, toSafeLink } from '../lib/links.ts';
+import type { SafeMarkdown } from '../lib/markdown.ts';
 import { isPageRoute } from '../lib/routes.ts';
 import { type CacheCell, ContentCache } from './cache.server.ts';
 import { parseExtraOrigins } from './csp.server.ts';
@@ -124,18 +141,29 @@ export function toMediaFile(value: unknown): MediaFile | null {
 	return version === null ? null : { id, version };
 }
 
-function trackingIds(
-	settings: Pick<SiteSettingsRow, 'gtm_container_id' | 'cookiebot_id'>,
+/**
+ * The tracking IDs of the settings; `null`, which turns tracking off, unless
+ * both are set and valid. An ID that is set but fails its pattern is logged.
+ */
+export function trackingIds(
+	settings: Pick<SiteSettingsRow, 'id' | 'gtm_container_id' | 'cookiebot_id'>,
+	logger: Logger,
 ): TrackingIds | null {
-	const gtmContainerId = optionalText(settings.gtm_container_id)?.trim() ?? null;
-	const cookiebotId = optionalText(settings.cookiebot_id)?.trim() ?? null;
-	if (gtmContainerId === null || cookiebotId === null) {
+	const valid = (field: 'gtm_container_id' | 'cookiebot_id', pattern: RegExp): string | null => {
+		const value = optionalText(settings[field])?.trim() ?? null;
+		if (value === null || pattern.test(value)) {
+			return value;
+		}
+		logger.warn('Tracking ID with an invalid format ignored', {
+			collection: 'site_settings',
+			id: settings.id,
+			field,
+		});
 		return null;
-	}
-	if (!GTM_CONTAINER_ID.test(gtmContainerId) || !COOKIEBOT_ID.test(cookiebotId)) {
-		return null;
-	}
-	return { gtmContainerId, cookiebotId };
+	};
+	const gtmContainerId = valid('gtm_container_id', GTM_CONTAINER_ID);
+	const cookiebotId = valid('cookiebot_id', COOKIEBOT_ID);
+	return gtmContainerId === null || cookiebotId === null ? null : { gtmContainerId, cookiebotId };
 }
 
 function interfaceLabels(settings: SiteSettingsRow): InterfaceLabels {
@@ -173,7 +201,7 @@ export function toSiteContent(settings: SiteSettingsRow, logger: Logger): SiteCo
 		defaultDescription: text(settings.default_description),
 		defaultShareImage: toMediaFile(settings.default_share_image),
 		xCreator: text(settings.x_creator),
-		tracking: trackingIds(settings),
+		tracking: trackingIds(settings, logger),
 		cspExtraOrigins: origins,
 		labels: interfaceLabels(settings),
 		commandHelp: Array.isArray(settings.ui_command_help)
@@ -197,12 +225,16 @@ export function toProfileContent(profile: Profile): ProfileContent {
 	};
 }
 
-export function toPageEntries(pages: readonly PageRow[]): PageEntry[] {
+export function toPageEntries(pages: readonly PageRow[], logger: Logger): PageEntry[] {
 	const seen = new Set<string>();
 	return [...pages]
 		.sort(bySortThenId)
 		.filter((page) => {
 			if (!isPageRoute(page.route) || seen.has(page.route)) {
+				logger.warn('Page with an unknown or repeated route ignored', {
+					collection: 'pages',
+					id: page.id,
+				});
 				return false;
 			}
 			seen.add(page.route);
@@ -238,6 +270,42 @@ export function toSkillGroups(
 	}));
 }
 
+/** A field of an item, as validation failures are logged: never its value. */
+interface FieldReference {
+	readonly collection: string;
+	readonly id: number;
+	readonly field: string;
+}
+
+/** Parses a Markdown field; logs how many of its links the link policy refused. */
+function markdownField(value: string, reference: FieldReference, logger: Logger): SafeMarkdown {
+	const { document, refusedLinks } = parseSafeMarkdown(value);
+	if (refusedLinks > 0) {
+		logger.warn('Markdown links with an invalid URL ignored', {
+			...reference,
+			rejected: refusedLinks,
+		});
+	}
+	return document;
+}
+
+/** The link of an optional URL field of a project; `null` when it is empty, or invalid (logged). */
+function projectLink(
+	value: string | null,
+	toLink: (value: string) => SafeLink | null,
+	reference: FieldReference,
+	logger: Logger,
+): SafeLink | null {
+	if (value === null) {
+		return null;
+	}
+	const link = toLink(value);
+	if (link === null) {
+		logger.warn('Project link with an invalid URL ignored', { ...reference });
+	}
+	return link;
+}
+
 export function toProjects(projects: readonly Project[], logger: Logger): ProjectContent[] {
 	return [...projects].sort(bySortThenId).flatMap((project) => {
 		if (!SLUG.test(project.slug)) {
@@ -247,16 +315,29 @@ export function toProjects(projects: readonly Project[], logger: Logger): Projec
 			});
 			return [];
 		}
-		const website = optionalText(project.website_url);
-		const github = optionalText(project.github_url);
+		const field = (name: string): FieldReference => ({
+			collection: 'projects',
+			id: project.id,
+			field: name,
+		});
 		return [
 			{
 				id: project.id,
 				slug: project.slug,
 				title: text(project.title),
-				description: parseSafeMarkdown(text(project.description)),
-				website: website === null ? null : toSafeLink(website, LINK_POLICIES.website),
-				github: github === null ? null : toGithubLink(github),
+				description: markdownField(text(project.description), field('description'), logger),
+				website: projectLink(
+					optionalText(project.website_url),
+					(url) => toSafeLink(url, LINK_POLICIES.website),
+					field('website_url'),
+					logger,
+				),
+				github: projectLink(
+					optionalText(project.github_url),
+					toGithubLink,
+					field('github_url'),
+					logger,
+				),
 				asciiLogo: optionalText(project.ascii_logo),
 				seoTitle: text(project.seo_title),
 				seoDescription: text(project.seo_description),
@@ -299,6 +380,7 @@ export function toContactLinks(
 			logger.warn('Contact link with an invalid URL ignored', {
 				collection: 'contact_links',
 				id: entry.id,
+				field: 'url',
 			});
 			return [];
 		}
@@ -325,7 +407,11 @@ export function toLegalSections(
 				id: section.id,
 				slug: section.slug,
 				title: text(section.title),
-				body: parseSafeMarkdown(text(section.body)),
+				body: markdownField(
+					text(section.body),
+					{ collection: 'legal_sections', id: section.id, field: 'body' },
+					logger,
+				),
 			},
 		];
 	});
@@ -354,7 +440,7 @@ export function createContentLoaders(gateway: DirectusGateway, logger: Logger) {
 			return {
 				site: toSiteContent(settings, logger),
 				profile: profileContent,
-				pages: toPageEntries(pages),
+				pages: toPageEntries(pages, logger),
 				intro: toIntroContent(intro, profileContent, logger),
 			};
 		},

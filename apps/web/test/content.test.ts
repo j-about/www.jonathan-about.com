@@ -9,6 +9,7 @@ import {
 	toPageEntries,
 	toProjects,
 	toSkillGroups,
+	trackingIds,
 } from '../app/server/content.server.ts';
 import { createLogger } from '../app/server/log.server.ts';
 import { LAYOUT, type RecordedLog, recordingLogger } from './fixtures.ts';
@@ -58,30 +59,97 @@ describe('content validation', () => {
 		]);
 	});
 
-	it('drops project links that fail their policy', () => {
-		const [entry] = toProjects(
+	it('drops project links that fail their policy, each logged by field, never by value', () => {
+		const records: RecordedLog[] = [];
+		const [entry, valid] = toProjects(
 			[
 				project(1, 'alpha', {
 					website_url: 'javascript:alert(1)',
 					github_url: 'https://gitlab.com/x',
 				}),
+				project(2, 'beta', {
+					website_url: 'https://beta.example.com',
+					github_url: 'https://github.com/jane/beta',
+				}),
 			],
-			recordingLogger(),
+			recordingLogger(records),
 		);
 		expect(entry?.website).toBeNull();
 		expect(entry?.github).toBeNull();
+		expect(valid?.website?.href).toBe('https://beta.example.com/');
+		expect(valid?.github?.href).toBe('https://github.com/jane/beta');
+		expect(records).toEqual([
+			{
+				level: 'warn',
+				message: 'Project link with an invalid URL ignored',
+				fields: { collection: 'projects', id: 1, field: 'website_url' },
+			},
+			{
+				level: 'warn',
+				message: 'Project link with an invalid URL ignored',
+				fields: { collection: 'projects', id: 1, field: 'github_url' },
+			},
+		]);
 	});
 
-	it('leaves out contact links with an unsafe URL', () => {
+	it('logs the Markdown links it renders as text, by item and field, never by value', () => {
+		const records: RecordedLog[] = [];
+		const [entry] = toProjects(
+			[
+				project(1, 'alpha', {
+					description: '[a](javascript:alert(2)) [b](/.//evil.example) [c](https://ok.example)',
+				}),
+			],
+			recordingLogger(records),
+		);
+		const sections = toLegalSections(
+			[
+				{
+					id: 4,
+					sort: 1,
+					title: 'A',
+					slug: 'privacy',
+					body: '[x][ref]\n\n[ref]: data:text/html,x',
+				},
+				{ id: 5, sort: 2, title: 'B', slug: 'terms', body: '[legal](/legal#privacy)' },
+			],
+			recordingLogger(records),
+		);
+		expect(entry?.description.blocks).toHaveLength(1);
+		expect(sections).toHaveLength(2);
+		expect(records).toEqual([
+			{
+				level: 'warn',
+				message: 'Markdown links with an invalid URL ignored',
+				fields: { collection: 'projects', id: 1, field: 'description', rejected: 2 },
+			},
+			{
+				level: 'warn',
+				message: 'Markdown links with an invalid URL ignored',
+				fields: { collection: 'legal_sections', id: 4, field: 'body', rejected: 1 },
+			},
+		]);
+		expect(JSON.stringify(records)).not.toMatch(/javascript|evil|data:/u);
+	});
+
+	it('leaves out contact links with an unsafe URL, logged by field, never by value', () => {
+		const records: RecordedLog[] = [];
 		const links = toContactLinks(
 			[
 				{ id: 1, sort: 1, label: 'Site', url: 'https://example.com' },
 				{ id: 2, sort: 2, label: 'Bad', url: 'data:text/html,x' },
 				{ id: 3, sort: 3, label: 'Phone', url: 'tel:+33123456789' },
 			],
-			recordingLogger(),
+			recordingLogger(records),
 		);
 		expect(links.map((link) => link.label)).toEqual(['Site', 'Phone']);
+		expect(records).toEqual([
+			{
+				level: 'warn',
+				message: 'Contact link with an invalid URL ignored',
+				fields: { collection: 'contact_links', id: 2, field: 'url' },
+			},
+		]);
 	});
 
 	it('orders education as the Studio list does, by sort then ID, whatever the dates', () => {
@@ -111,48 +179,92 @@ describe('content validation', () => {
 		expect(sections.map((section) => section.id)).toEqual([1]);
 	});
 
-	it('keeps known routes only, once each, in menu order', () => {
-		const pages = toPageEntries([
-			{
-				id: 2,
-				sort: 2,
-				route: '/skills',
-				command_label: 'skills',
-				show_in_menu: true,
-				seo_title: '',
-				seo_description: '',
-				share_image: null,
-			},
-			{
-				id: 1,
-				sort: 1,
-				route: '/',
-				command_label: 'whoami',
-				show_in_menu: true,
-				seo_title: '',
-				seo_description: '',
-				share_image: {
-					id: 'f',
-					modified_on: null,
-					uploaded_on: '2024-01-01T00:00:00Z',
+	it('keeps known routes only, once each, in menu order, the others logged by ID', () => {
+		const records: RecordedLog[] = [];
+		const pages = toPageEntries(
+			[
+				{
+					id: 2,
+					sort: 2,
+					route: '/skills',
+					command_label: 'skills',
+					show_in_menu: true,
+					seo_title: '',
+					seo_description: '',
+					share_image: null,
 				},
-			},
-			{
-				id: 3,
-				sort: 3,
-				route: '/admin',
-				command_label: 'admin',
-				show_in_menu: true,
-				seo_title: '',
-				seo_description: '',
-				share_image: null,
-			},
-		]);
+				{
+					id: 1,
+					sort: 1,
+					route: '/',
+					command_label: 'whoami',
+					show_in_menu: true,
+					seo_title: '',
+					seo_description: '',
+					share_image: {
+						id: 'f',
+						modified_on: null,
+						uploaded_on: '2024-01-01T00:00:00Z',
+					},
+				},
+				{
+					id: 3,
+					sort: 3,
+					route: '/admin',
+					command_label: 'admin',
+					show_in_menu: true,
+					seo_title: '',
+					seo_description: '',
+					share_image: null,
+				},
+				{
+					id: 4,
+					sort: 4,
+					route: '/skills',
+					command_label: 'skills again',
+					show_in_menu: false,
+					seo_title: '',
+					seo_description: '',
+					share_image: null,
+				},
+			],
+			recordingLogger(records),
+		);
 		expect(pages.map((page) => page.route)).toEqual(['/', '/skills']);
+		expect(records).toEqual(
+			[3, 4].map((id) => ({
+				level: 'warn',
+				message: 'Page with an unknown or repeated route ignored',
+				fields: { collection: 'pages', id },
+			})),
+		);
 		expect(pages[0]?.shareImage).toEqual({
 			id: 'f',
 			version: Date.parse('2024-01-01T00:00:00Z').toString(36),
 		});
+	});
+
+	it('turns tracking off unless both IDs are valid, an invalid one logged by field', () => {
+		const records: RecordedLog[] = [];
+		const logger = recordingLogger(records);
+		const gtm = 'GTM-ABC1234';
+		const cookiebot = '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0';
+		const ids = (gtmContainerId: string | null, cookiebotId: string | null) =>
+			trackingIds({ id: 1, gtm_container_id: gtmContainerId, cookiebot_id: cookiebotId }, logger);
+		expect(ids(` ${gtm} `, cookiebot)).toEqual({ gtmContainerId: gtm, cookiebotId: cookiebot });
+		expect(ids(gtm, null)).toBeNull();
+		expect(ids('', cookiebot)).toBeNull();
+		expect(records).toEqual([]);
+		expect(ids('GTM-<script>', cookiebot)).toBeNull();
+		expect(ids(null, 'not-an-id')).toBeNull();
+		expect(records).toEqual(
+			['gtm_container_id', 'cookiebot_id'].map((field) => ({
+				level: 'warn',
+				message: 'Tracking ID with an invalid format ignored',
+				fields: { collection: 'site_settings', id: 1, field },
+			})),
+		);
+		expect(JSON.stringify(records)).not.toMatch(/script|not-an-id/);
 	});
 
 	it('joins skills to their groups in order', () => {

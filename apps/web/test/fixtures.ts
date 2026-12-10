@@ -112,7 +112,7 @@ export const PROJECTS: readonly ProjectContent[] = [
 		id: 1,
 		slug: 'alpha',
 		title: 'Alpha',
-		description: parseSafeMarkdown('First project.\n\nMore about **Alpha**.'),
+		description: parseSafeMarkdown('First project.\n\nMore about **Alpha**.').document,
 		website: { href: 'https://alpha.example.com/', kind: 'external' },
 		github: { href: 'https://github.com/jane/alpha', kind: 'external' },
 		asciiLogo: ' /\\ \n/--\\\n',
@@ -123,7 +123,7 @@ export const PROJECTS: readonly ProjectContent[] = [
 		id: 2,
 		slug: 'beta-tool',
 		title: 'Beta',
-		description: parseSafeMarkdown(''),
+		description: parseSafeMarkdown('').document,
 		website: null,
 		github: null,
 		asciiLogo: null,
@@ -164,19 +164,19 @@ export const LEGAL_SECTIONS: readonly LegalSectionContent[] = [
 		title: 'Legal notice',
 		body: parseSafeMarkdown(
 			'## Owner\n- Name: Jane Doe\n- Email: [jane@example.com](mailto:jane@example.com)',
-		),
+		).document,
 	},
 	{
 		id: 2,
 		slug: 'privacy-policy',
 		title: 'Privacy policy',
-		body: parseSafeMarkdown('No personal data is collected.'),
+		body: parseSafeMarkdown('No personal data is collected.').document,
 	},
 	{
 		id: 3,
 		slug: 'terms-of-use',
 		title: 'Terms of use',
-		body: parseSafeMarkdown('See the [legal notice](#legal-notice).'),
+		body: parseSafeMarkdown('See the [legal notice](#legal-notice).').document,
 	},
 ];
 
