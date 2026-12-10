@@ -439,9 +439,10 @@ code::after {
  * (`app/lib/start.ts`), nothing corrects the size for user styles: the art
  * scrolls, never clips. A page that scrolls as a document lets it scroll
  * too; there the client's size leaves nothing to scroll. The box, the image
- * named after the project, scrolls the art: browsers that let the keyboard
- * scroll a box focus the box, never the art hidden from assistive
- * technologies.
+ * named after the project, scrolls the art, which is hidden from assistive
+ * technologies and never takes focus. The box is a Tab stop where it can
+ * scroll (`app/lib/art-fit.ts`), so that the keyboard scrolls it in every
+ * browser.
  */
 
 @media (scripting: none) {

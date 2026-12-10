@@ -8,6 +8,7 @@ import {
 	keepFocusOnDisplay,
 	keepFocusOnScreen,
 	onDisplay,
+	setTabStop,
 	topOnDisplay,
 } from '../app/lib/focus.ts';
 import { HIDDEN_ATTRIBUTE, START_ATTRIBUTE } from '../app/lib/screens.ts';
@@ -59,6 +60,71 @@ describe('keepFocusOnScreen', () => {
 	});
 });
 
+describe('setTabStop', () => {
+	/** A box between two links, as rendered with `tabindex`. */
+	function boxBetweenLinks(tabIndex: string | null): {
+		box: HTMLElement;
+		before: HTMLElement;
+		after: HTMLElement;
+	} {
+		document.body.innerHTML =
+			'<a href="/a">a</a><div role="img" aria-label="box"></div><a href="/b">b</a>';
+		const [before, after] = document.querySelectorAll('a');
+		const box = document.querySelector<HTMLElement>('div');
+		if (before === undefined || after === undefined || box === null) {
+			throw new Error('the page is incomplete');
+		}
+		if (tabIndex !== null) {
+			box.setAttribute('tabindex', tabIndex);
+		}
+		return { box, before, after };
+	}
+
+	it('puts an element in the Tab order', () => {
+		for (const tabIndex of [null, '-1', '0']) {
+			const { box } = boxBetweenLinks(tabIndex);
+			setTabStop(box, true);
+			expect(box.getAttribute('tabindex'), `from ${tabIndex}`).toBe('0');
+		}
+	});
+
+	it('takes an element out of the Tab order', () => {
+		const { box } = boxBetweenLinks('0');
+		setTabStop(box, false);
+		expect(box.hasAttribute('tabindex')).toBe(false);
+	});
+
+	it('lets a focused element keep focus until it loses it', () => {
+		const { box, after } = boxBetweenLinks('0');
+		box.focus();
+		setTabStop(box, false);
+		expect(document.activeElement).toBe(box);
+		expect(box.getAttribute('tabindex')).toBe('-1');
+		after.focus();
+		expect(box.hasAttribute('tabindex')).toBe(false);
+	});
+
+	it('keeps an element put back in the Tab order before it loses focus there', () => {
+		const { box, after } = boxBetweenLinks('0');
+		box.focus();
+		setTabStop(box, false);
+		setTabStop(box, true);
+		after.focus();
+		expect(box.getAttribute('tabindex')).toBe('0');
+	});
+
+	it('leaves an element out of the Tab order as it is', () => {
+		const { box, before } = boxBetweenLinks(null);
+		setTabStop(box, false);
+		expect(box.hasAttribute('tabindex')).toBe(false);
+		focusUntilBlur(box);
+		setTabStop(box, false);
+		expect(box.getAttribute('tabindex')).toBe('-1');
+		before.focus();
+		expect(box.hasAttribute('tabindex')).toBe(false);
+	});
+});
+
 describe('focusUntilBlur', () => {
 	it('focuses an element that does not take focus until it loses focus', () => {
 		document.body.innerHTML = '<section id="terms"><h2>Terms</h2></section><a href="/a">a</a>';
@@ -72,6 +138,19 @@ describe('focusUntilBlur', () => {
 		expect(section.getAttribute('tabindex')).toBe('-1');
 		link.focus();
 		expect(section.hasAttribute('tabindex')).toBe(false);
+	});
+
+	it('leaves a tabindex given meanwhile when the element loses focus', () => {
+		document.body.innerHTML = '<section id="terms"><h2>Terms</h2></section><a href="/a">a</a>';
+		const section = document.querySelector<HTMLElement>('section');
+		const link = document.querySelector('a');
+		if (section === null || link === null) {
+			throw new Error('the page is incomplete');
+		}
+		focusUntilBlur(section);
+		section.setAttribute('tabindex', '0');
+		link.focus();
+		expect(section.getAttribute('tabindex')).toBe('0');
 	});
 
 	it('keeps the tabindex of an element that has one', () => {

@@ -14,8 +14,15 @@
  * the values it measures instead (`--ascii-column`, `--ascii-row`,
  * `--ascii-reserve`), a few times when spacing in pixels makes them depend on
  * the font size. A logo that fits again goes back to the stylesheet's values.
+ *
+ * Where nothing fits a logo (without scripting, on a page laid out without the
+ * application), its box, the image named after the project, scrolls the art
+ * when it is too wide. The server renders the box as a Tab stop, since WebKit
+ * lets the keyboard scroll only a box that takes focus; once the output is
+ * split, `reachScrollingArt` keeps it one only while it scrolls.
  */
 
+import { setTabStop } from './focus.ts';
 import { type BlockBox, groupExtent, measureBlocks } from './screens.ts';
 
 /** Value of the `data-block` attribute of an ASCII logo. */
@@ -105,4 +112,23 @@ export function fitArt(output: HTMLElement, blocks: readonly HTMLElement[]): voi
 			fitLogo(output, blocks, index);
 		}
 	});
+}
+
+/** Whether the logo box `logo` scrolls its art sideways. */
+function scrollsArt(logo: HTMLElement): boolean {
+	const { overflowX } = getComputedStyle(logo);
+	return (overflowX === 'auto' || overflowX === 'scroll') && logo.scrollWidth > logo.clientWidth;
+}
+
+/**
+ * Makes each logo among `blocks` a Tab stop while its box scrolls the art, and
+ * takes the others out of the Tab order (`setTabStop`); every block must be
+ * shown, in the layout of the split.
+ */
+export function reachScrollingArt(blocks: readonly HTMLElement[]): void {
+	for (const block of blocks) {
+		if (block.getAttribute('data-block') === ASCII_ART_BLOCK) {
+			setTabStop(block, scrollsArt(block));
+		}
+	}
 }

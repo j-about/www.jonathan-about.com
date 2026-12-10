@@ -522,6 +522,10 @@ test.describe('ASCII logo', () => {
 			await expect(page.getByRole('img', { name: project.title })).toBeInViewport();
 			expect(await artOverflow(page), `${path}: the logo is not clipped`).toBeLessThanOrEqual(0);
 			expect(await expectScreens(page, path), `${path}: split into screens`).toBeGreaterThan(0);
+			await expect(
+				page.getByRole('img', { name: project.title }),
+				`${path}: no Tab stop for a logo that does not scroll`,
+			).not.toHaveAttribute('tabindex');
 		}
 	});
 

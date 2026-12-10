@@ -80,13 +80,49 @@ export function focusUntilBlur(element: HTMLElement): void {
 		element.removeAttribute('tabindex');
 		return;
 	}
+	untilBlur(element);
+}
+
+/**
+ * Removes `tabindex="-1"` from `element` once it loses focus, unless its
+ * `tabindex` has changed meanwhile.
+ */
+function untilBlur(element: HTMLElement): void {
 	element.addEventListener(
 		'blur',
 		() => {
-			element.removeAttribute('tabindex');
+			if (element.getAttribute('tabindex') === '-1') {
+				element.removeAttribute('tabindex');
+			}
 		},
 		{ once: true },
 	);
+}
+
+/**
+ * Puts `element` in the Tab order (`tabindex="0"`) or takes it out. Taken out
+ * while it has focus, it keeps focus until it loses it (`tabindex="-1"`), so
+ * that focus does not fall back to the document. An element out of the Tab
+ * order is left as it is: without `tabindex`, or focused until it loses
+ * focus (`focusUntilBlur`).
+ */
+export function setTabStop(element: HTMLElement, stop: boolean): void {
+	const tabIndex = element.getAttribute('tabindex');
+	if (stop) {
+		if (tabIndex !== '0') {
+			element.setAttribute('tabindex', '0');
+		}
+		return;
+	}
+	if (tabIndex !== '0') {
+		return;
+	}
+	if (document.activeElement === element) {
+		element.setAttribute('tabindex', '-1');
+		untilBlur(element);
+	} else {
+		element.removeAttribute('tabindex');
+	}
 }
 
 /**

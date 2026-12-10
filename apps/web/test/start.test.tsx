@@ -3,6 +3,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { type ReactNode, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASCII_ART_BLOCK } from '../app/lib/art-fit.ts';
 import { CONTENT_ID } from '../app/lib/focus.ts';
 import { GATE_ATTRIBUTE, GATE_SCRIPT } from '../app/lib/gate.ts';
 import { SCREENS_ATTRIBUTE, TERMINAL_CLASS } from '../app/lib/screens.ts';
@@ -287,6 +288,20 @@ describe('START_SCRIPT', () => {
 		failToLoad(entry);
 		expect(shown()).toEqual(fallen());
 		expect(scrolls).toEqual([]);
+	});
+
+	it('puts the ASCII logos back in the Tab order, as the server renders them', () => {
+		const { entry, output } = renderPage();
+		output.insertAdjacentHTML(
+			'beforeend',
+			`<div data-block="${ASCII_ART_BLOCK}" role="img" aria-label="one"><pre aria-hidden="true">a</pre></div>
+			<div data-block="${ASCII_ART_BLOCK}" role="img" aria-label="two" tabindex="-1"><pre aria-hidden="true">b</pre></div>`,
+		);
+		failToLoad(entry);
+		expect(shown()).toEqual(fallen());
+		const logos = Array.from(output.querySelectorAll(`[data-block="${ASCII_ART_BLOCK}"]`));
+		expect(logos.map((logo) => logo.getAttribute('tabindex'))).toEqual(['0', '0']);
+		expect(output.querySelectorAll('pre[tabindex]')).toHaveLength(0);
 	});
 });
 
