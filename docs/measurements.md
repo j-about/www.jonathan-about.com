@@ -104,6 +104,15 @@ described in [`decisions/0001-web-framework.md`](./decisions/0001-web-framework.
 | Astro 7.4.14                              |        66.5 kB |        76.5 kB |
 | React 19.3.1 and `react-dom/client` alone |        58.1 kB |        67.4 kB |
 
+### Document headers
+
+Measured on 2026-12-10 with `curl` on the local stack: the response headers of an HTML document
+(`/skills` with the intro seen, as the website sends them, without a reverse proxy) take 9,824
+bytes, of which the Content-Security-Policy takes 9,080. One `https://*.google.<TLD>` source per
+country domain of Google in `img-src` and in `connect-src` makes most of it
+([`security.md`](./security.md#third-party-origins)); the Brotli-compressed body of the same
+document is 3,265 bytes.
+
 ### Lighthouse
 
 `pnpm --filter @jonathan-about/web lighthouse http://localhost:13701` with Chrome for Testing

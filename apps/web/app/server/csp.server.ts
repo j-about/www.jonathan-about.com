@@ -17,6 +17,8 @@
  * images. `font-src` allows `data:` for Tag Manager's preview mode.
  */
 
+import { GOOGLE_DOMAINS } from './google-domains.server.ts';
+
 /** Cookiebot ("Cookiebot and Content Security Policy"), `.com` and EU (`.eu`) CDNs. */
 export const COOKIEBOT_SOURCES = {
 	connect: [
@@ -30,25 +32,28 @@ export const COOKIEBOT_SOURCES = {
 } as const;
 
 /**
+ * `https://*.google.<TLD>` of Google's guide: one source per country domain of
+ * Google, `google.com` first, since a host source takes `*` only as its
+ * leftmost label.
+ */
+const GOOGLE_COUNTRY_SOURCES = GOOGLE_DOMAINS.map((domain) => `https://*.${domain}`);
+
+/**
  * Google Tag Manager and Google Analytics 4 ("Use Tag Manager with a Content
- * Security Policy", Google Tag Platform). Google lists `https://*.google.<TLD>`
- * for every country domain; the policy names `google.com` and `google.fr`
- * (the departures of `DEPLOYMENT.md`).
+ * Security Policy", Google Tag Platform), in the guide's order.
  */
 export const GOOGLE_TAG_SOURCES = {
 	connect: [
 		'https://www.googletagmanager.com',
 		'https://*.google-analytics.com',
-		'https://*.google.com',
-		'https://*.google.fr',
+		...GOOGLE_COUNTRY_SOURCES,
 		'https://*.g.doubleclick.net',
 		'https://pagead2.googlesyndication.com',
 	],
 	img: [
 		'https://www.googletagmanager.com',
 		'https://*.google-analytics.com',
-		'https://*.google.com',
-		'https://*.google.fr',
+		...GOOGLE_COUNTRY_SOURCES,
 		'https://*.g.doubleclick.net',
 	],
 	frame: ['https://www.googletagmanager.com'],

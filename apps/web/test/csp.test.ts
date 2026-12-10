@@ -5,6 +5,7 @@ import {
 	NON_DOCUMENT_POLICY,
 	parseExtraOrigins,
 } from '../app/server/csp.server.ts';
+import { GOOGLE_DOMAINS } from '../app/server/google-domains.server.ts';
 
 const OPTIONS: ContentSecurityPolicyOptions = {
 	nonce: 'bm9uY2Utbm9uY2Utbm9uY2U=',
@@ -57,6 +58,34 @@ describe('buildDocumentPolicy', () => {
 		expect(policy.get('frame-src')).toEqual(
 			expect.arrayContaining(['https://consentcdn.cookiebot.com']),
 		);
+	});
+
+	it("allows every origin of Google's guide for Google Analytics 4, each country domain on its own", () => {
+		const policy = directives(buildDocumentPolicy(OPTIONS));
+		const countries = GOOGLE_DOMAINS.map((domain) => `https://*.${domain}`);
+		expect(countries).toEqual(
+			expect.arrayContaining([
+				'https://*.google.com',
+				'https://*.google.fr',
+				'https://*.google.co.uk',
+			]),
+		);
+		const analytics = ['https://www.googletagmanager.com', 'https://*.google-analytics.com'];
+		expect(policy.get('img-src')).toEqual(
+			expect.arrayContaining([...analytics, ...countries, 'https://*.g.doubleclick.net']),
+		);
+		expect(policy.get('connect-src')).toEqual(
+			expect.arrayContaining([
+				...analytics,
+				...countries,
+				'https://*.g.doubleclick.net',
+				'https://pagead2.googlesyndication.com',
+			]),
+		);
+		expect(policy.get('frame-src')).toEqual(
+			expect.arrayContaining(['https://www.googletagmanager.com']),
+		);
+		expect(policy.get('frame-src')).not.toContain('https://*.google.com');
 	});
 
 	it('adds the extra origins to connect-src, img-src and frame-src', () => {

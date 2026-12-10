@@ -1,4 +1,5 @@
 import type { APIRequestContext, APIResponse } from '@playwright/test';
+import { GOOGLE_DOMAINS } from '../app/server/google-domains.server.ts';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
 import { stackEnvironment } from './support/stack.ts';
@@ -81,6 +82,23 @@ test.describe('security headers', () => {
 		});
 		await page.goto('/', { waitUntil: 'networkidle' });
 		expect(violations).toEqual([]);
+	});
+
+	test('documents allow the origins Google documents for Tag Manager and Google Analytics 4', async ({
+		request,
+	}) => {
+		const policy = directives(header(await request.get('/'), 'content-security-policy'));
+		const analytics = [
+			'https://www.googletagmanager.com',
+			'https://*.google-analytics.com',
+			...GOOGLE_DOMAINS.map((domain) => `https://*.${domain}`),
+			'https://*.g.doubleclick.net',
+		];
+		expect(policy.get('img-src')).toEqual(expect.arrayContaining(analytics));
+		expect(policy.get('connect-src')).toEqual(
+			expect.arrayContaining([...analytics, 'https://pagead2.googlesyndication.com']),
+		);
+		expect(policy.get('frame-src')).toContain('https://www.googletagmanager.com');
 	});
 
 	test('other responses get the restrictive policy', async ({ request }) => {

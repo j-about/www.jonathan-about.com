@@ -105,6 +105,7 @@ and Gitleaks on the staged changes.
 | `pnpm --filter @jonathan-about/web test:e2e:container`       | Runs them in Firefox and WebKit in the Playwright image.                                                             |
 | `pnpm --filter @jonathan-about/web bundle-size`              | Measures the compressed JavaScript each page loads, after a build; fails over 100 kB.                                |
 | `pnpm --filter @jonathan-about/web lighthouse`               | Audits the pages and the gate of a running website with Lighthouse CI.                                               |
+| `pnpm --filter @jonathan-about/web google-domains`           | Downloads Google's list of its country domains, which the Content-Security-Policy allows.                            |
 
 The website's browser tests run in Chromium, Firefox and WebKit, each on a desktop and on a phone.
 On a host with only Chromium, limit them to the Chromium projects, as CI does; `test:e2e:container`

@@ -26,7 +26,7 @@ volume mounted at `/directus/uploads`.
 | `apps/web/`                  | Website: React application, streaming SSR server on Express, Vite build, Dockerfile.                                             |
 | `apps/web/app/server/`       | Server-only modules: site router, loaders, Directus, cache, CSP, preview, media, SEO.                                            |
 | `apps/web/test/`             | Unit and component tests (Vitest); `apps/web/e2e/`: browser tests (Playwright).                                                  |
-| `apps/web/scripts/`          | Bundle size per page and Lighthouse CI audits; `apps/web/lighthouse/`: their settings.                                           |
+| `apps/web/scripts/`          | Bundle size per page, Lighthouse CI audits, Google's country domains; `apps/web/lighthouse/`: audit settings.                    |
 | `packages/shared/`           | Generated content types and the intro timeline, shared by the website and the extensions.                                        |
 | `packages/studio/`           | Shared by the Studio extensions: language, terminal face, Rollup plugins, `vue-tsc6`.                                            |
 | `compose.yaml`               | Local stack.                                                                                                                     |
@@ -733,19 +733,19 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 ### Tests
 
 - `pnpm --filter @jonathan-about/web test` runs the unit tests (cache, environment, Markdown, links,
-  CSP, media versions, tokens and preview cookie, SEO, sitemap, content validation, commands and
-  completion, screens (their address, and a screen that overflows once laid out), the focus rule,
-  links to a fragment of the output, page change, intro content, intro host with a fake engine and a
-  fake frame scheduler (idle prefetch, deferred start, skip and unmount before it), gate, route data
-  and its JSON data block, the client data store, history entry keys, route matching (paths that do
-  not percent-decode), the site router with its data endpoint (told from documents after dot
-  segments resolve), documents (including pages that fail to render) and resource endpoints (paths
-  that do not decode, cookies, `HEAD`, bodies abandoned by the client or failing), the document
-  renderer (render errors before and after the response starts, crawlers, the timeout, clients that
-  go away), the error handler of the web application, the logged paths (no secret wherever a path
-  puts it, nothing after the preview prefix, nothing written on the console), precompressed static
-  files, the server-only import guard) and the component tests of the page outputs and the terminal
-  (Vitest, happy-dom).
+  CSP and the copy of Google's country domains, media versions, tokens and preview cookie, SEO,
+  sitemap, content validation, commands and completion, screens (their address, and a screen that
+  overflows once laid out), the focus rule, links to a fragment of the output, page change, intro
+  content, intro host with a fake engine and a fake frame scheduler (idle prefetch, deferred start,
+  skip and unmount before it), gate, route data and its JSON data block, the client data store,
+  history entry keys, route matching (paths that do not percent-decode), the site router with its
+  data endpoint (told from documents after dot segments resolve), documents (including pages that
+  fail to render) and resource endpoints (paths that do not decode, cookies, `HEAD`, bodies
+  abandoned by the client or failing), the document renderer (render errors before and after the
+  response starts, crawlers, the timeout, clients that go away), the error handler of the web
+  application, the logged paths (no secret wherever a path puts it, nothing after the preview
+  prefix, nothing written on the console), precompressed static files, the server-only import guard)
+  and the component tests of the page outputs and the terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -764,11 +764,12 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   host's network against the same stack, with PulseAudio on a null sink so that Firefox can start
   an audio context, and as the user of the host (`scripts/playwright-audio.sh`), who keeps owning
   the test results.
-- The functional tests cover the pages and HTTP answers, preview and revalidation, the gate (once
-  per session, Enter, Escape, clicks on each of its buttons and keys before the application runs,
-  Enter and Space on connect with the client entry held and released before the key, while it is
-  down or after it, and, in Chromium, between its `keydown` and its `keypress`, crawlers and no
-  JavaScript, the intro's faces loaded at idle, rendering while they are on their way), the intro
+- The functional tests cover the pages and HTTP answers (with the security headers, and every origin
+  of Google's guide in the policy of a document), preview and revalidation, the gate (once per
+  session, Enter, Escape, clicks on each of its buttons and keys before the application runs, Enter
+  and Space on connect with the client entry held and released before the key, while it is down or
+  after it, and, in Chromium, between its `keydown` and its `keypress`, crawlers and no JavaScript,
+  the intro's faces loaded at idle, rendering while they are on their way), the intro
   (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any moment, even before the
   engine has arrived or while its fonts load; the still version with reduced motion; Canvas 2D
   without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at

@@ -17,6 +17,7 @@
 		"test:e2e": "playwright test",
 		"test:e2e:container": "e2e/container.sh",
 		"bundle-size": "node scripts/bundle-size.ts",
+		"google-domains": "node scripts/google-domains.ts",
 		"lighthouse": "scripts/lighthouse.sh"
 	},
 	"dependencies": {

@@ -82,17 +82,17 @@ Tracking (Cookiebot, and Google Tag Manager with Google Analytics 4) is enabled 
 pages then show the cookie settings button. The vendors' origins are in the policy at all times,
 so that setting the IDs needs no release.
 
-| Vendor                   | Directive     | Origins                                                                                                                                                                                     |
-| ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cookiebot                | `connect-src` | `https://consent.cookiebot.com`, `https://consentcdn.cookiebot.com`, `https://consent.cookiebot.eu`, `https://consentcdn.cookiebot.eu`                                                      |
-| Cookiebot                | `frame-src`   | `https://consentcdn.cookiebot.com`, `https://consentcdn.cookiebot.eu`                                                                                                                       |
-| Cookiebot                | `img-src`     | `https://imgsct.cookiebot.com`, `https://imgsct.cookiebot.eu`                                                                                                                               |
-| Google tag (GTM, GA4)    | `connect-src` | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.com`, `https://*.google.fr`, `https://*.g.doubleclick.net`, `https://pagead2.googlesyndication.com` |
-| Google tag (GTM, GA4)    | `img-src`     | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.com`, `https://*.google.fr`, `https://*.g.doubleclick.net`                                          |
-| Google Tag Manager       | `frame-src`   | `https://www.googletagmanager.com` (the `noscript` frame)                                                                                                                                   |
-| Tag Manager preview mode | `style-src`   | `https://www.googletagmanager.com`, `https://tagmanager.google.com`, `https://fonts.googleapis.com`                                                                                         |
-| Tag Manager preview mode | `img-src`     | `https://ssl.gstatic.com`, `https://www.gstatic.com`                                                                                                                                        |
-| Tag Manager preview mode | `font-src`    | `https://fonts.gstatic.com`, `data:`                                                                                                                                                        |
+| Vendor                   | Directive     | Origins                                                                                                                                                                                                                         |
+| ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cookiebot                | `connect-src` | `https://consent.cookiebot.com`, `https://consentcdn.cookiebot.com`, `https://consent.cookiebot.eu`, `https://consentcdn.cookiebot.eu`                                                                                          |
+| Cookiebot                | `frame-src`   | `https://consentcdn.cookiebot.com`, `https://consentcdn.cookiebot.eu`                                                                                                                                                           |
+| Cookiebot                | `img-src`     | `https://imgsct.cookiebot.com`, `https://imgsct.cookiebot.eu`                                                                                                                                                                   |
+| Google tag (GTM, GA4)    | `connect-src` | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.<TLD>` for each domain of `app/server/google-domains.server.ts`, `https://*.g.doubleclick.net`, `https://pagead2.googlesyndication.com` |
+| Google tag (GTM, GA4)    | `img-src`     | `https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.<TLD>` for each domain of `app/server/google-domains.server.ts`, `https://*.g.doubleclick.net`                                          |
+| Google Tag Manager       | `frame-src`   | `https://www.googletagmanager.com` (the `noscript` frame)                                                                                                                                                                       |
+| Tag Manager preview mode | `style-src`   | `https://www.googletagmanager.com`, `https://tagmanager.google.com`, `https://fonts.googleapis.com`                                                                                                                             |
+| Tag Manager preview mode | `img-src`     | `https://ssl.gstatic.com`, `https://www.gstatic.com`                                                                                                                                                                            |
+| Tag Manager preview mode | `font-src`    | `https://fonts.gstatic.com`, `data:`                                                                                                                                                                                            |
 
 Sources:
 
@@ -103,10 +103,14 @@ Sources:
 - Google Tag Platform, "Use Tag Manager with a Content Security Policy" (security guides): the
   nonce-aware Tag Manager snippet, the Google Analytics 4 `img-src` and `connect-src` hosts, the
   Google Ads and Google signals hosts (`*.g.doubleclick.net`, `pagead2.googlesyndication.com`),
-  and the preview mode hosts. Google lists `https://*.google.<TLD>` for every country domain; the
-  policy names `google.com` and `google.fr`, the domains of the site's visitors. A visitor reaching
-  Google through another country domain loses the signals beacon, never page content. This is a
-  departure from the deployment contract, listed with its evidence at the top of `DEPLOYMENT.md`.
+  and the preview mode hosts. Google lists `https://*.google.<TLD>` with a note that each top-level
+  domain of Google is a source of its own, since a host source takes `*` only as its leftmost
+  label, and points to its list of these domains, https://www.google.com/supported_domains.
+  `app/server/google-domains.server.ts` is a copy of that list (`google.com` first) with its address
+  and the day it was downloaded, written by `pnpm --filter @jonathan-about/web google-domains`
+  (`scripts/google-domains.ts`), which checks that every line is a domain `.google.<TLD>`. A unit
+  test checks that the module is what the script writes, and an end-to-end test that the policy of
+  a served document allows every Google tag origin of the table.
 
 ### Extra origins
 
