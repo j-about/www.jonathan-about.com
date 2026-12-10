@@ -4,7 +4,7 @@
  * hidden screen and never on the document.
  */
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
 import {
@@ -311,19 +311,38 @@ test.describe('focus after a link to a fragment of the page', () => {
 		await page.goto('/legal');
 		await waitForTerminal(page);
 		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'fit');
-		await output(page).locator(`.toc a[href="#${section.slug}"]`).focus();
-		await page.keyboard.press('Enter');
-		await expect(output(page).locator(`section#${section.slug}`)).toBeFocused();
-		const screen = (await pagerPosition(page).textContent()) ?? '';
+		const target = (slug: string): Locator => output(page).locator(`section#${slug}`);
+		const follow = async (slug: string): Promise<string> => {
+			await output(page).locator(`.toc a[href="#${slug}"]`).focus();
+			await page.keyboard.press('Enter');
+			await expect(target(slug)).toBeFocused();
+			return (await pagerPosition(page).textContent()) ?? '';
+		};
+		const screen = await follow(section.slug);
 		expect(screen, 'the section is on a later screen').not.toMatch(/^1\//);
+		const firstScreen = await follow(first.slug);
+		expect(firstScreen, 'the first section is on another screen').not.toBe(screen);
+		const firstBlock = output(page).locator('[data-block][data-screen-start]');
+
+		await page.goBack();
+		await expect(pagerPosition(page)).toHaveText(screen);
+		await expectFocusOnDisplay(page, 'after Back to a fragment');
+		await expect(target(section.slug), 'after Back to a fragment, its target').toBeFocused();
 
 		await page.goBack();
 		await expect(pagerPosition(page)).toHaveText(/^1\//);
-		await expectFocusOnDisplay(page, 'after Back');
+		await expectFocusOnDisplay(page, 'after Back to no fragment');
+		await expect(firstBlock, 'after Back to no fragment, the first block shown').toBeFocused();
 
 		await page.goForward();
 		await expect(pagerPosition(page)).toHaveText(screen);
-		await expectFocusOnDisplay(page, 'after Forward');
+		await expectFocusOnDisplay(page, 'after Forward to a fragment');
+		await expect(target(section.slug), 'after Forward to a fragment, its target').toBeFocused();
+
+		await page.goForward();
+		await expect(pagerPosition(page)).toHaveText(firstScreen);
+		await expectFocusOnDisplay(page, 'after Forward to another fragment');
+		await expect(target(first.slug), 'after Forward to another fragment, its target').toBeFocused();
 	});
 
 	test('a page loaded at a fragment shows its section and leaves focus to the browser', async ({
