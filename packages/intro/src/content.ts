@@ -15,21 +15,19 @@ import type { IntroContent } from './types.ts';
 export const TITLE_LETTER_GAP_CELLS = 1;
 export const TITLE_WORD_GAP_CELLS = 3;
 
-/** One letter of the title on its grid of cells. */
+/** One letter of the title on its line of cells. */
 export interface TitleCell {
 	readonly char: string;
 	/** Index of the letter among the letters of the title (spaces excluded). */
 	readonly letterIndex: number;
-	/** Line of the title (one line, or one line per word on narrow screens). */
-	readonly line: number;
-	/** Cell of the letter on its line, counting empty cells. */
+	/** Cell of the letter on the line, counting empty cells. */
 	readonly cell: number;
 }
 
 export interface TitleLayoutCells {
 	readonly cells: readonly TitleCell[];
-	/** Number of cells of each line, empty cells included. */
-	readonly lineCells: readonly number[];
+	/** Number of cells of the line, from the first letter to the last, empty cells included. */
+	readonly cellCount: number;
 }
 
 export interface ResolvedContent {
@@ -133,32 +131,20 @@ export function resolveContent(content: IntroContent): ResolvedContent {
 	};
 }
 
-/**
- * Cells of the title: one empty cell between letters, three between words.
- * With `oneWordPerLine`, each word starts a line of its own.
- */
-export function titleCells(words: readonly string[], oneWordPerLine: boolean): TitleLayoutCells {
+/** Cells of the title, on one line: one empty cell between letters, three between words. */
+export function titleCells(words: readonly string[]): TitleLayoutCells {
 	const cells: TitleCell[] = [];
-	const lineCells: number[] = [];
-	let line = 0;
 	let cell = 0;
 	let letterIndex = 0;
 	words.forEach((word, wordIndex) => {
 		if (wordIndex > 0) {
-			if (oneWordPerLine) {
-				lineCells.push(cell - TITLE_LETTER_GAP_CELLS);
-				line += 1;
-				cell = 0;
-			} else {
-				cell += TITLE_WORD_GAP_CELLS - TITLE_LETTER_GAP_CELLS;
-			}
+			cell += TITLE_WORD_GAP_CELLS - TITLE_LETTER_GAP_CELLS;
 		}
 		for (const char of word) {
-			cells.push({ char, letterIndex, line, cell });
+			cells.push({ char, letterIndex, cell });
 			letterIndex += 1;
 			cell += 1 + TITLE_LETTER_GAP_CELLS;
 		}
 	});
-	lineCells.push(cell - TITLE_LETTER_GAP_CELLS);
-	return { cells, lineCells };
+	return { cells, cellCount: cell - TITLE_LETTER_GAP_CELLS };
 }

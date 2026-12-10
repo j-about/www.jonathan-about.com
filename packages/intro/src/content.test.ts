@@ -51,14 +51,13 @@ describe('content validation', () => {
 	});
 
 	it('lays the title out with one empty cell between letters and three between words', () => {
-		const single = titleCells(['JONATHAN', 'ABOUT'], false);
-		expect(single.lineCells).toEqual([27]);
-		expect(single.cells.map((cell) => cell.cell)).toEqual([
+		const line = titleCells(['JONATHAN', 'ABOUT']);
+		expect(line.cellCount).toBe(27);
+		expect(line.cells.map((cell) => cell.cell)).toEqual([
 			0, 2, 4, 6, 8, 10, 12, 14, 18, 20, 22, 24, 26,
 		]);
-		const stacked = titleCells(['JONATHAN', 'ABOUT'], true);
-		expect(stacked.lineCells).toEqual([15, 9]);
-		expect(stacked.cells[8]).toEqual({ char: 'A', letterIndex: 8, line: 1, cell: 0 });
+		expect(line.cells[8]).toEqual({ char: 'A', letterIndex: 8, cell: 18 });
+		expect(titleCells(['NEO']).cellCount).toBe(5);
 	});
 });
 

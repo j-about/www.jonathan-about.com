@@ -222,6 +222,16 @@ Columns follow the CSS width, and the device pixel ratio sets only the resolutio
 their size on high-density screens while the rendering stays within the cap. On portrait screens
 the digit sizes of phase 6 refer to a 4:3 frame, so the last framings still show several digits.
 
+The name keeps the composition of the shot list at every size: one line, centred, one empty cell
+between letters and three between words (`titleCells` in `src/content.ts`, `layoutTitle` in
+`src/layout.ts`). Its cell pitch is the rain column pitch when the line fits in 90 % of the width
+at that pitch, and the letters then sit on rain cells (20.5 CSS px on the 1280 × 720 window).
+Otherwise the pitch shrinks until the line takes 90 % of the width, and the em size of the letters
+follows: with the seed name, 27 cells, the pitch is 13 px on the 390 × 844 phone and 10.7 px at
+320 × 568, where the letters are 17.8 px, above the 14 px of the smallest boot messages. The still
+version sets the name at 3.4 % of the width (16 to 40 px), or smaller when its line would take more
+than 90 % of the width.
+
 ## Hidden tab
 
 While the tab is hidden the engine cancels its animation frame and draws nothing. The timeline
@@ -368,6 +378,12 @@ the renderer and the reported phase, not the pixels.
 | `18-p8-peak.png`               | 52 830    | Tunnel at its peak; the finer stripes show a slight moiré. Acceptable.            |
 | `21-p10-start+300.png`         | 58 930    | Bloom with its horizontal streak. Matches.                                        |
 
+### Smallest supported screen, 320 × 568 (`webgl-320x568/`, device pixel ratio 2, rendered at 1)
+
+| File                           | Time (ms) | Comparison with the description                                                               |
+| ------------------------------ | --------- | --------------------------------------------------------------------------------------------- |
+| `03-p3-letters-in-end+200.png` | 8 600     | `JONATHAN ABOUT` on one line across 90 % of the width, centred, letters about 18 px. Matches. |
+
 ## Frame times
 
 `e2e/frame-times.spec.ts` plays the whole WebGL sequence at 1280 × 720, device pixel ratio 1, on
@@ -478,8 +494,8 @@ three.js (`WebGLRenderer` and its dependencies).
 ## Harness and tests
 
 ```sh
-# Unit tests (sequencer, content, distance field, glyph atlas, time slices, flash analysis,
-# report layout): Vitest
+# Unit tests (sequencer, content, title layout, still title size, distance field, glyph atlas,
+# time slices, flash analysis, report layout): Vitest
 pnpm --filter @jonathan-about/intro test
 pnpm --filter @jonathan-about/intro typecheck
 
@@ -501,7 +517,7 @@ capture.
 
 | Spec                  | Checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screenshots.spec.ts` | The four screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `screenshots.spec.ts` | The five screenshot sets above, with the renderer and the phase at each moment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `flash.spec.ts`       | Frame capture of the whole sequence at 1024 × 768; at most 3 flashes per second in every area.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `preparation.spec.ts` | Long tasks, gaps between animation frames and keydown durations while the glyphs are prepared, with 4× CPU slowdown; in the median start without input, frames under 100 ms apart from the first yield of the preparation.                                                                                                                                                                                                                                                                                                                                                                           |

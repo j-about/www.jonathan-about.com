@@ -17,10 +17,8 @@ const RAIN_PITCH_FACTOR = 0.74;
 /** Em size of the rain glyphs as a fraction of the cell height. */
 const RAIN_GLYPH_EM = 0.92;
 
-/** Largest width, as a fraction of the screen, the title may occupy. */
-const TITLE_MAX_WIDTH = 0.9;
-/** Below this cell pitch, a title of several words is set one word per line. */
-const TITLE_MIN_PITCH_PX = 13;
+/** Largest width, as a fraction of the screen, the title line may occupy. */
+export const TITLE_MAX_WIDTH = 0.9;
 /** Largest em size of the title letters, as a multiple of the rain cell height. */
 const TITLE_MAX_EM = 1.3;
 
@@ -31,7 +29,8 @@ export const CURSOR_TOP = 0.2;
 const TERMINAL_RIGHT_MARGIN = 0.05;
 /** Preferred font size of the boot messages, as a fraction of the screen height. */
 const TERMINAL_FONT_HEIGHT = 0.042;
-const TERMINAL_FONT_MIN_PX = 14;
+/** Smallest font size of the boot messages. */
+export const TERMINAL_FONT_MIN_PX = 14;
 const TERMINAL_FONT_MAX_PX = 34;
 /** Line height of the boot messages, in em. */
 const TERMINAL_LINE_HEIGHT_EM = 1.3;
@@ -148,35 +147,35 @@ export function layoutRain(viewport: Viewport, profile: DeviceProfile): RainLayo
 	};
 }
 
+/**
+ * The title on one line, centred: the cell pitch is the rain column pitch
+ * when the line fits in `TITLE_MAX_WIDTH` of the screen at that pitch, and
+ * the letters then sit on rain cells; otherwise the pitch shrinks until the
+ * line fits, and the em size of the letters follows it.
+ */
 export function layoutTitle(
 	viewport: Viewport,
 	rain: RainLayout,
 	words: readonly string[],
 ): TitleLayout {
-	const maxWidth = viewport.width * TITLE_MAX_WIDTH;
-	let cells = titleCells(words, false);
-	let pitch = Math.min(rain.columnPitch, maxWidth / Math.max(...cells.lineCells));
-	if (pitch < TITLE_MIN_PITCH_PX && words.length > 1) {
-		cells = titleCells(words, true);
-		pitch = Math.min(rain.columnPitch, maxWidth / Math.max(...cells.lineCells));
-	}
+	const { cells, cellCount } = titleCells(words);
+	const pitch = Math.min(
+		rain.columnPitch,
+		(viewport.width * TITLE_MAX_WIDTH) / Math.max(1, cellCount),
+	);
 	const terminalAdvance = advanceEm(terminalFont.metrics);
 	const em = Math.min(pitch / terminalAdvance, rain.cellHeight * TITLE_MAX_EM);
-	const lineCount = cells.lineCells.length;
-	const lineSpacing = rain.cellHeight * 2;
-	const firstLineY = viewport.height / 2 - ((lineCount - 1) * lineSpacing) / 2;
-	const alignedRows = Math.round(firstLineY / rain.cellHeight - 0.5);
+	const lineStart = viewport.width / 2 - ((cellCount - 1) * pitch) / 2;
+	const lineY = viewport.height / 2;
+	const onRainGrid = pitch === rain.columnPitch;
+	const shift = Math.round((lineStart - rain.firstColumnX) / pitch);
+	const rainRowY = (Math.round(lineY / rain.cellHeight - 0.5) + 0.5) * rain.cellHeight;
 
-	const letters = cells.cells.map((cell): TitleLetterLayout => {
-		const lineWidth = cells.lineCells[cell.line] ?? 1;
-		const lineStart = viewport.width / 2 - ((lineWidth - 1) * pitch) / 2;
-		let x = lineStart + cell.cell * pitch;
-		let y = firstLineY + cell.line * lineSpacing;
-		if (pitch === rain.columnPitch) {
-			const shift = Math.round((lineStart - rain.firstColumnX) / pitch);
-			x = rain.firstColumnX + (shift + cell.cell) * pitch;
-			y = (alignedRows + cell.line * 2 + 0.5) * rain.cellHeight;
-		}
+	const letters = cells.map((cell): TitleLetterLayout => {
+		const x = onRainGrid
+			? rain.firstColumnX + (shift + cell.cell) * pitch
+			: lineStart + cell.cell * pitch;
+		const y = onRainGrid ? rainRowY : lineY;
 		return {
 			char: cell.char,
 			letterIndex: cell.letterIndex,
