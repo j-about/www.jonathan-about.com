@@ -467,9 +467,13 @@ memory (nothing is written) and prints the size of the chunk, here on 2026-12-10
 | As built (three font files inlined) | 722 087 | 183 625 | 151 247 |
 | Without the inlined fonts           | 696 064 | 162 338 | 131 654 |
 
-Bytes. Library mode inlines the three WOFF2 files as data URLs; the website's build emits them as
-separate files, so the second line is the code the website loads. Most of it is three.js
-(`WebGLRenderer` and its dependencies).
+Bytes. Library mode inlines the three WOFF2 files as data URLs; the second line replaces each of
+them with a short file name. Neither line is the code the website loads: in library mode with the ES
+format, Vite minifies without removing line breaks and indentation and keeps the `/* @__PURE__ */`
+annotations, while the website's client build (`apps/web/vite.config.ts`) minifies fully, emits the
+fonts as separate files and splits the engine into `intro-<hash>.js` and `three-<hash>.js`. The
+sizes of these two chunks are in [Intro chunks](./measurements.md#intro-chunks). Most of the code is
+three.js (`WebGLRenderer` and its dependencies).
 
 ## Harness and tests
 
