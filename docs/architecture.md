@@ -390,16 +390,17 @@ it is already there (a menu link) or in the command line.
 **Command line.** The text field of the console (`app/components/CommandLine.tsx`) runs `help`,
 `ls`, `cd`, `cat`, `whoami`, `contact`, `legal`, `clear`, `replay` and `sound [on|off]`
 (`app/lib/commands.ts`). Tab completes command names and the arguments of `cd`, `cat` and `sound`
-and lists the candidates as buttons; Up and Down browse the commands typed so far, kept for the life
-of the document. Commands that open a page navigate like the menu; the others print below the page's
-output, after an echo of the prompt, in a log (`role="log"`) that is in the page, empty, from the
-first render, and the terminal shows its last screen. `help`, which the button after the field
-(labelled `ui_help`) also runs, prints `site_settings.ui_command_help` with each command as a link
-to the page it opens typed alone (`cd`, `whoami`, `contact`, `legal`) or as a button that runs it,
-and an unknown command prints `<command>: <ui_not_found>`, then `ui_suggestions` and up to three of
-the closest commands as links or buttons (edit distance with transpositions, from the whole line,
-its first word or its last word, so `skils`, `ls -la` and `cd projets` find their command), or a
-`help` button when none is close. `clear` empties the output until the next page. Every command is
+and lists the candidates as buttons, whose labels wrap when they are longer than the line, as `cd`
+with a project's slug can be in a narrow window; Up and Down browse the commands typed so far, kept
+for the life of the document. Commands that open a page navigate like the menu; the others print
+below the page's output, after an echo of the prompt, in a log (`role="log"`) that is in the page,
+empty, from the first render, and the terminal shows its last screen. `help`, which the button after
+the field (labelled `ui_help`) also runs, prints `site_settings.ui_command_help` with each command
+as a link to the page it opens typed alone (`cd`, `whoami`, `contact`, `legal`) or as a button that
+runs it, and an unknown command prints `<command>: <ui_not_found>`, then `ui_suggestions` and up to
+three of the closest commands as links or buttons (edit distance with transpositions, from the whole
+line, its first word or its last word, so `skils`, `ls -la` and `cd projets` find their command), or
+a `help` button when none is close. `clear` empties the output until the next page. Every command is
 also a visible link or button, so typing is never required. In windows narrower than 30em the
 console's prompt keeps the working directory only (`~$`), and in windows of 21.25em (340 px) or less
 it is hidden, so that the field and the button share a line. The field asks for the width of its

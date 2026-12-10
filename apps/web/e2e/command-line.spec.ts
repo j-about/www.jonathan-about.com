@@ -1,3 +1,4 @@
+import { SMALLEST_VIEWPORT } from '@jonathan-about/shared/terminal';
 import type { Locator, Page } from '@playwright/test';
 import {
 	adminAuthorization,
@@ -29,6 +30,9 @@ const PROPAGATION_TIMEOUT_MS = 10_000;
  * `ui_command_placeholder` accepts, made of short words as a hint is.
  */
 const LONGEST_PLACEHOLDER = 'type ls, cd or cat, help';
+
+/** Length of the longest slug the validation of `projects.slug` accepts (`string(64)`). */
+const SLUG_MAX_LENGTH = 64;
 
 function transcript(page: Page): Locator {
 	return page.getByRole('log');
@@ -304,6 +308,37 @@ test.describe('command line', () => {
 			expect(box?.height ?? 0, `height of ${name}`).toBeGreaterThanOrEqual(minimum);
 			expect(box?.width ?? 0, `width of ${name}`).toBeGreaterThanOrEqual(minimum);
 		}
+	});
+});
+
+test.describe('completions at 320x568', () => {
+	test.use({ viewport: SMALLEST_VIEWPORT });
+
+	test('a candidate as long as a project slug allows stays inside the window', async ({ page }) => {
+		await page.goto('/');
+		await waitForTerminal(page);
+		const input = commandInput(page);
+		await input.fill('c');
+		await input.press('Tab');
+		const candidate = page.locator('.completions button').first();
+		await expect(candidate).toBeVisible();
+		await candidate.evaluate(
+			(button, text) => {
+				button.textContent = text;
+			},
+			`cd projects/${'a'.repeat(SLUG_MAX_LENGTH)}`,
+		);
+		await nextFrames(page);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+			'the page as wide as the window',
+		).toBeLessThanOrEqual(SMALLEST_VIEWPORT.width);
+		const box = await candidate.boundingBox();
+		expect(box, 'the candidate laid out').not.toBeNull();
+		expect(
+			(box?.x ?? 0) + (box?.width ?? 0),
+			'the candidate inside the window',
+		).toBeLessThanOrEqual(SMALLEST_VIEWPORT.width);
 	});
 });
 
