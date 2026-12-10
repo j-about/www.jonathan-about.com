@@ -23,7 +23,13 @@ import {
 } from 'react';
 import { Gate } from '../components/Gate.tsx';
 import type { InterfaceLabels } from './content.ts';
-import { GATE_ATTRIBUTE, markIntroSeen, REVEAL_ATTRIBUTE, takeQueuedGateAction } from './gate.ts';
+import {
+	GATE_ATTRIBUTE,
+	gateKeyResponse,
+	markIntroSeen,
+	REVEAL_ATTRIBUTE,
+	takeQueuedGateActions,
+} from './gate.ts';
 import { INTRO_FACE_FAMILIES } from './intro-faces.ts';
 import { createIntroHost, type IntroHost, type IntroSession } from './intro-host.ts';
 import { INTRO_LOADER } from './intro-loader.ts';
@@ -47,9 +53,6 @@ export interface Experience {
 }
 
 const ExperienceContext = createContext<Experience | null>(null);
-
-/** Keys that activate the focused button. */
-const ACTIVATION_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
 
 /** Phase of the intro in which the terminal fades in under the intro's layer. */
 const TERMINAL_PHASE: IntroPhaseId = 10;
@@ -212,8 +215,39 @@ export function ExperienceProvider({
 		soundController().engine.tick();
 	}, []);
 
+	// The gate's key rule (`gateKeyResponse`) while the gate or the intro shows: Enter connects
+	// unless a control has focus (a focused button handles Enter with its own click), Escape
+	// skips, and a key held down acts once, so the Enter that connected or replayed does not also
+	// press `Skip intro`, which takes focus when the intro starts. A layout effect, declared before
+	// the one that takes over from the inline script of <head>: the listener is in place in the
+	// same commit as the takeover, so no key press falls between the two.
+	useLayoutEffect(() => {
+		if (overlay === 'none') {
+			return;
+		}
+		const onKeyDown = (event: KeyboardEvent): void => {
+			const response = gateKeyResponse(event, overlay);
+			if (response === 'none') {
+				return;
+			}
+			event.preventDefault();
+			if (response === 'connect') {
+				connect();
+			} else if (response === 'skip') {
+				skip();
+			}
+		};
+		document.addEventListener('keydown', onKeyDown);
+		return () => {
+			document.removeEventListener('keydown', onKeyDown);
+		};
+	}, [overlay, connect, skip]);
+
 	// The inline script of <head> has the final say on the gate: it does not
-	// set the attribute when the session cookie says the intro was seen.
+	// set the attribute when the session cookie says the intro was seen. Once
+	// the gate is decided, the provider handles its keys and clicks, and what
+	// the inline script recorded meanwhile is replayed: the last sound choice,
+	// then the last connect or skip.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the gate is decided once per document, on hydration.
 	useLayoutEffect(() => {
 		if (overlay !== 'gate') {
@@ -228,10 +262,13 @@ export function ExperienceProvider({
 		if (introAvailable) {
 			sharedIntroHost().prefetch(introModules);
 		}
-		const queued = takeQueuedGateAction();
-		if (queued === 'connect') {
+		const queued = takeQueuedGateActions();
+		if (queued.soundEnabled !== null) {
+			setSoundEnabled(queued.soundEnabled);
+		}
+		if (queued.action === 'connect') {
 			connect();
-		} else if (queued === 'skip') {
+		} else if (queued.action === 'skip') {
 			skip();
 		}
 	}, []);
@@ -251,44 +288,6 @@ export function ExperienceProvider({
 			focusContent();
 		}
 	}, [overlay]);
-
-	// Enter connects (unless a control has focus) and Escape skips, on the gate and during the intro.
-	// A key held down acts once: its repeats activate nothing, so the Enter that connected or
-	// replayed does not also press `Skip intro`, which takes focus when the intro starts.
-	useEffect(() => {
-		if (overlay === 'none') {
-			return;
-		}
-		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.defaultPrevented) {
-				return;
-			}
-			if (event.repeat && ACTIVATION_KEYS.has(event.key)) {
-				event.preventDefault();
-				return;
-			}
-			if (event.altKey || event.ctrlKey || event.metaKey) {
-				return;
-			}
-			if (event.key === 'Escape') {
-				event.preventDefault();
-				skip();
-				return;
-			}
-			const target = event.target;
-			const onControl =
-				target instanceof Element &&
-				target.closest('button, a[href], input, select, textarea') !== null;
-			if (event.key === 'Enter' && overlay === 'gate' && !onControl) {
-				event.preventDefault();
-				connect();
-			}
-		};
-		document.addEventListener('keydown', onKeyDown);
-		return () => {
-			document.removeEventListener('keydown', onKeyDown);
-		};
-	}, [overlay, connect, skip]);
 
 	useEffect(
 		() => () => {

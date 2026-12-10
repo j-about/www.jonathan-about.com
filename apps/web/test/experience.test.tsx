@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnavailableOutput } from '../app/components/Outputs.tsx';
 import { TerminalFrame, TerminalPage } from '../app/components/Terminal.tsx';
 import { ExperienceProvider } from '../app/lib/experience.tsx';
-import { GATE_ATTRIBUTE } from '../app/lib/gate.ts';
+import { GATE_ATTRIBUTE, gateSoundAction } from '../app/lib/gate.ts';
 import type { IntroModule, LoadableFace } from '../app/lib/intro-host.ts';
+import { soundController } from '../app/lib/sound.ts';
 import { STATIC_LABELS } from '../app/lib/static-labels.ts';
 import { LABELS, PAGES } from './fixtures.ts';
 
@@ -225,5 +226,39 @@ describe('ExperienceProvider with intro content', () => {
 		const skip = within(gate() ?? document.body).getByRole('button', { name: LABELS.skipIntro });
 		fireEvent.keyDown(skip, { key: 'Escape' });
 		await expectPageRevealed();
+	});
+});
+
+describe('ExperienceProvider taking the gate over from the inline script', () => {
+	afterEach(() => {
+		Reflect.deleteProperty(window, 'jaGate');
+		soundController().setEnabled(true);
+	});
+
+	it('applies the last sound choice, then the last connect or skip, recorded before hydration', async () => {
+		soundController().setEnabled(true);
+		const started = engine.started.length;
+		window.jaGate = {
+			actions: [gateSoundAction(true), 'skip', 'connect', gateSoundAction(false), 'sound-off'],
+			ready: false,
+		};
+		renderSite(SEED_CONTENT);
+		expect(window.jaGate).toEqual({ actions: [], ready: true });
+		expect(soundController().isEnabled()).toBe(false);
+		const skip = within(gate() ?? document.body).getByRole('button', { name: LABELS.skipIntro });
+		expect(document.activeElement).toBe(skip);
+		const toggle = within(gate() ?? document.body).getByRole('button', { name: LABELS.sound });
+		expect(toggle.getAttribute('aria-pressed')).toBe('false');
+		expect(toggle.getAttribute('data-gate-action')).toBe(gateSoundAction(false));
+		await waitFor(() => expect(engine.started).toHaveLength(started + 1));
+		fireEvent.keyDown(skip, { key: 'Escape' });
+		await expectPageRevealed();
+	});
+
+	it('applies a skip recorded before hydration', async () => {
+		window.jaGate = { actions: ['connect', 'skip'], ready: false };
+		renderSite(SEED_CONTENT);
+		await expectPageRevealed();
+		expect(soundController().isEnabled()).toBe(true);
 	});
 });

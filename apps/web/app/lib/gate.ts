@@ -13,10 +13,20 @@
  *   JavaScript the attribute is never set and the page shows as it is.
  *
  * The session marker is a session cookie (no expiry), so the gate shows once
- * per browser session whatever the page and the tab. Until the application
- * has hydrated, the inline script records clicks on the gate's buttons and
- * the Enter and Escape keys in `window.jaGate`, and the gate replays the last
- * of them once it can act.
+ * per browser session whatever the page and the tab.
+ *
+ * Until the application handles the gate, the inline script stands in for
+ * it: it applies the gate's key rule (`gateKeyResponse`) to every key press
+ * and records, in `window.jaGate`, the connect and skip actions the rule
+ * calls for and the clicks on the gate's buttons (`data-gate-action`):
+ * `[ Click to connect ]`, `Skip intro` and the sound toggle. Once it can act,
+ * the gate applies the last sound choice recorded, then the last connect or
+ * skip. An event the inline script records or cancels is its alone: it
+ * stops there, so the application never handles it a second time, and a
+ * cancelled `keydown` produces no `keypress` and no click. Enter on a
+ * focused control is left to the control, whose click is recorded or, once
+ * the application handles the gate, runs: the Enter that connects never also
+ * presses `Skip intro`, which has focus once the intro starts.
  */
 
 /** Name of the session cookie that marks the intro as seen. */
@@ -35,15 +45,78 @@ export const GATE_ATTRIBUTE = 'data-gate';
  */
 export const REVEAL_ATTRIBUTE = 'data-intro-reveal';
 
-/** Attribute of the gate's buttons naming the action recorded before hydration. */
+/**
+ * Attribute of the gate's buttons naming their action, which the inline
+ * script records when one is clicked before the application handles the gate.
+ */
 export const GATE_ACTION_ATTRIBUTE = 'data-gate-action';
 
 export type GateAction = 'connect' | 'skip';
 
-/** Actions recorded by the inline script before the application hydrates. */
+/**
+ * Action of the gate's sound toggle (`data-gate-action`): the state a click
+ * turns the sound to, opposite to the state the toggle shows.
+ */
+export type GateSoundAction = 'sound-on' | 'sound-off';
+
+/** The action of the gate's sound toggle while it shows `enabled`. */
+export function gateSoundAction(enabled: boolean): GateSoundAction {
+	return enabled ? 'sound-off' : 'sound-on';
+}
+
+/** Elements that handle Enter themselves: Enter on one of them is not the gate's. */
+export const CONTROL_SELECTOR = 'button, a[href], input, select, textarea';
+
+/**
+ * What a key press does while the gate or the intro shows:
+ *
+ * - `none`: nothing, the browser handles it (Tab, Space or Enter on a
+ *   control, which clicks it);
+ * - `cancel`: it is cancelled, because it repeats Enter or Space held down: a
+ *   key held down acts once;
+ * - `connect` or `skip`: it is cancelled and connects or skips.
+ */
+export type GateKeyResponse = 'none' | 'cancel' | GateAction;
+
+/** What the gate's key rule reads of a `keydown` event. */
+export type GateKeyEvent = Pick<
+	KeyboardEvent,
+	'key' | 'repeat' | 'altKey' | 'ctrlKey' | 'metaKey' | 'defaultPrevented' | 'target'
+>;
+
+/**
+ * The gate's key rule: Escape skips, on the gate and during the intro; Enter
+ * connects on the gate unless a control has focus; the repeats of a held
+ * Enter or Space are cancelled. A key with Alt, Control or Meta, or already
+ * cancelled, is not the gate's. `GATE_SCRIPT` applies the same rule until
+ * the application handles the gate.
+ */
+export function gateKeyResponse(event: GateKeyEvent, overlay: 'gate' | 'intro'): GateKeyResponse {
+	if (event.defaultPrevented) {
+		return 'none';
+	}
+	if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+		return 'cancel';
+	}
+	if (event.altKey || event.ctrlKey || event.metaKey) {
+		return 'none';
+	}
+	if (event.key === 'Escape') {
+		return 'skip';
+	}
+	const onControl =
+		event.target instanceof Element && event.target.closest(CONTROL_SELECTOR) !== null;
+	return event.key === 'Enter' && overlay === 'gate' && !onControl ? 'connect' : 'none';
+}
+
+/** Actions recorded by the inline script before the application handles the gate. */
 export interface GateQueue {
+	/** Values of `data-gate-action`: a `GateAction` or a `GateSoundAction`. */
 	readonly actions: string[];
-	/** Set once the application handles the gate itself; the inline script then stops recording. */
+	/**
+	 * Set once the application handles the gate's keys and clicks itself; the
+	 * inline script then leaves every event alone.
+	 */
 	ready: boolean;
 }
 
@@ -55,9 +128,14 @@ declare global {
 
 /**
  * Inline script of `<head>`. It is a constant of the application: it reads
- * only the cookie and the attributes the application renders.
+ * only the cookie and the attributes the application renders. Its key
+ * listener is `gateKeyResponse` for the gate, written out: it cancels the
+ * keys the rule acts on and records their action. Both listeners capture on
+ * the document and are added before the application's scripts run, so they
+ * run before the application's listeners; `stopImmediatePropagation` keeps
+ * what they record or cancel from reaching the application.
  */
-export const GATE_SCRIPT = `(function(){var d=document;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;d.documentElement.setAttribute("${GATE_ATTRIBUTE}","");var q=window.jaGate={actions:[],ready:false};function r(a){if(!q.ready)q.actions.push(a)}d.addEventListener("click",function(e){var t=e.target,b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("keydown",function(e){if(e.key==="Enter")r("connect");else if(e.key==="Escape")r("skip")},true)})();`;
+export const GATE_SCRIPT = `(function(){var d=document;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;d.documentElement.setAttribute("${GATE_ATTRIBUTE}","");var q=window.jaGate={actions:[],ready:false};function r(e,a){e.stopImmediatePropagation();if(a)q.actions.push(a)}d.addEventListener("click",function(e){var t=e.target,b;if(q.ready)return;b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(e,b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("keydown",function(e){var k=e.key,t=e.target,a;if(q.ready||e.defaultPrevented)return;if(e.repeat&&(k==="Enter"||k===" ")){e.preventDefault();r(e,null);return}if(e.altKey||e.ctrlKey||e.metaKey)return;a=k==="Escape"?"skip":k==="Enter"&&!(t&&t.closest&&t.closest("${CONTROL_SELECTOR}"))?"connect":null;if(a){e.preventDefault();r(e,a)}},true)})();`;
 
 /** Whether a `Cookie` header or `document.cookie` marks the intro as seen. */
 export function introSeen(cookies: string | null): boolean {
@@ -76,14 +154,37 @@ export function markIntroSeen(): void {
 	document.cookie = `${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; Path=/; SameSite=Lax${secure}`;
 }
 
-/** The last action recorded before hydration, if any; recording stops. */
-export function takeQueuedGateAction(): GateAction | null {
+/** What the inline script recorded before the application handled the gate. */
+export interface QueuedGateActions {
+	/** The last connect or skip, if any. */
+	readonly action: GateAction | null;
+	/** The sound state the last click on the sound toggle asked for, if any. */
+	readonly soundEnabled: boolean | null;
+}
+
+function isGateAction(action: string): action is GateAction {
+	return action === 'connect' || action === 'skip';
+}
+
+function isGateSoundAction(action: string): action is GateSoundAction {
+	return action === 'sound-on' || action === 'sound-off';
+}
+
+/**
+ * The actions recorded by the inline script, once; the inline script then
+ * leaves every event to the application, which handles the gate's keys and
+ * clicks from this moment on.
+ */
+export function takeQueuedGateActions(): QueuedGateActions {
 	const queue = window.jaGate;
 	if (queue === undefined) {
-		return null;
+		return { action: null, soundEnabled: null };
 	}
 	queue.ready = true;
-	const last = queue.actions.at(-1);
-	queue.actions.length = 0;
-	return last === 'connect' || last === 'skip' ? last : null;
+	const actions = queue.actions.splice(0);
+	const sound = actions.findLast(isGateSoundAction);
+	return {
+		action: actions.findLast(isGateAction) ?? null,
+		soundEnabled: sound === undefined ? null : sound === 'sound-on',
+	};
 }

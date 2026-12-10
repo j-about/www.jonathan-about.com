@@ -58,7 +58,10 @@ tests check, and the manual checks with screen readers that the automated tests 
 - **Gate.** The gate is a region named after the site, its connect button has focus, and
   `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
   last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`) while
-  the gate shows, so focus cannot reach it. Connecting moves focus to `Skip intro`, which stays
+  the gate shows, so focus cannot reach it. Before the website's script has started, the gate
+  already answers: its buttons, Enter and Escape act as soon as it shows, the last action taken
+  meanwhile (and the last choice of the sound toggle) applying once the script runs, and an Enter
+  that connects never also presses `Skip intro`. Connecting moves focus to `Skip intro`, which stays
   focused, visible and above the intro until its end. The stage and what the intro draws in it are
   `aria-hidden`, and its phases are not announced; the page is `inert` while the intro plays,
   including the last phase, when it shows through the fading light. When the intro ends or is
@@ -101,13 +104,14 @@ tests check, and the manual checks with screen readers that the automated tests 
   another screen, focus kept on the screen shown after a button of the log, a resize, a zoom, text
   spacing and Page Down, focus on the main area after the log's `clear`, the focused link on the
   display when zooming up to 400 %, the command line (Tab completion and its candidates, history,
-  the log present before the first command), the sound toggle, the gate (Tab, Enter, Escape, Space),
-  the links of the contents of `/legal` (focus on their section at 1280x800, at 320x568 and when the
-  page scrolls, also for the link the address names and for one link after another, nothing
-  announced; focus on the display after Back and Forward), and the intro and `replay` (focus on
-  `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held
-  Enter that does not press `Skip intro`; focus on the main area and the title announced once at the
-  end, also after a page change under the intro).
+  the log present before the first command), the sound toggle, the gate (Tab, Enter, Escape, Space,
+  and its buttons and keys before the website's script has started, Enter or Space on connect never
+  pressing `Skip intro`), the links of the contents of `/legal` (focus on their section at 1280x800,
+  at 320x568 and when the page scrolls, also for the link the address names and for one link after
+  another, nothing announced; focus on the display after Back and Forward), and the intro and
+  `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any
+  moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
+  announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of

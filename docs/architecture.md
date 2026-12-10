@@ -372,9 +372,19 @@ is the server-rendered document underneath:
 - A nonced inline script in `<head>`, before the stylesheet (`GATE_SCRIPT`, `app/lib/gate.ts`),
   checks the cookie again before first paint and sets `data-gate` on `<html>`; only then does the
   stylesheet show the gate and hide the terminal (`visibility: hidden`), so content never flashes
-  before the gate. Without JavaScript the attribute is never set and the page shows as it is. Until
-  hydration, the script records clicks on the gate's buttons and Enter or Escape, and the gate
-  replays the last of them.
+  before the gate. Without JavaScript the attribute is never set and the page shows as it is.
+- Until the application handles the gate, the script stands in for it. It applies the gate's key
+  rule (`gateKeyResponse`): Enter connects unless a control has focus, Escape skips, and the
+  repeats of a held Enter or Space are cancelled; a focused button handles Enter and Space with its
+  own click. It records in `window.jaGate` the connect and skip that the rule calls for and the
+  clicks on the gate's buttons (`data-gate-action`: connect, skip, and the sound toggle with the
+  state a click turns it to). An event it records or cancels stops there (`preventDefault`,
+  `stopImmediatePropagation`): a cancelled `keydown` produces no `keypress` and no click, and the
+  application never handles the event a second time. When the provider takes over, in the layout
+  effect of hydration, the inline script stops acting and the provider replays the last sound
+  choice, then the last connect or skip; its own key handler is in place in the same commit. So one
+  Enter connects once and never also presses `Skip intro`, which has focus once the intro starts,
+  whether the application starts before the key, while it is down or after it.
 - Connecting or skipping sets the session cookie (no expiry, `SameSite=Lax`, `Secure` over HTTPS),
   so the gate shows once per browser session.
 
@@ -425,9 +435,9 @@ itself, as browsers start audio only within a user gesture; everything else foll
   too, at any moment, including while the engine loads its fonts and prepares its glyphs. The stage
   and what the engine draws in it are `aria-hidden`, and the terminal underneath is hidden by
   `html[data-gate]` and `inert`. The phases are not announced. A key held down acts once: while the
-  gate or the intro shows, the document's key handler cancels the repeated `keydown` events of Enter
-  and Space, so the Enter that connected or replayed does not also press `Skip intro`, which has
-  focus by then; a new press does.
+  gate or the intro shows, the document's key handler (`gateKeyResponse`) cancels the repeated
+  `keydown` events of Enter and Space, so the Enter that connected or replayed does not also press
+  `Skip intro`, which has focus by then; a new press does.
 - **Last phase.** When the engine reports phase 10 (the bloom), the provider sets
   `data-intro-reveal` on `<html>`: the gate's black background turns transparent and the terminal
   becomes visible, still inert, under the intro's layer, whose opacity falls to 0, so the page fades
@@ -755,8 +765,10 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   an audio context, and as the user of the host (`scripts/playwright-audio.sh`), who keeps owning
   the test results.
 - The functional tests cover the pages and HTTP answers, preview and revalidation, the gate (once
-  per session, Enter, Escape, early keys before hydration, crawlers and no JavaScript, the intro's
-  faces loaded at idle, rendering while they are on their way), the intro
+  per session, Enter, Escape, clicks on each of its buttons and keys before the application runs,
+  Enter and Space on connect with the client entry held and released before the key, while it is
+  down or after it, and, in Chromium, between its `keydown` and its `keypress`, crawlers and no
+  JavaScript, the intro's faces loaded at idle, rendering while they are on their way), the intro
   (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any moment, even before the
   engine has arrived or while its fonts load; the still version with reduced motion; Canvas 2D
   without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at

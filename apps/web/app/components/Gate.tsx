@@ -18,6 +18,7 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
 import type { InterfaceLabels } from '../lib/content.ts';
 import type { Overlay } from '../lib/experience.tsx';
+import { gateSoundAction } from '../lib/gate.ts';
 import { BracketLabel } from './Menu.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 
@@ -77,7 +78,12 @@ export function Gate({
 				>
 					{labels.skipIntro}
 				</button>
-				<SoundToggle labels={labels} enabled={soundEnabled} onToggle={onSoundToggle} />
+				<SoundToggle
+					labels={labels}
+					enabled={soundEnabled}
+					onToggle={onSoundToggle}
+					gateAction={gateSoundAction(soundEnabled)}
+				/>
 			</div>
 		</section>
 	);

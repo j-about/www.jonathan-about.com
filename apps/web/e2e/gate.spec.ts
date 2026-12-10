@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { CDPSession, Locator, Page } from '@playwright/test';
 import { expect, INTRO_SEEN_COOKIE, test } from './support/fixtures.ts';
 import {
 	connectButton,
@@ -6,11 +6,12 @@ import {
 	expectPageRevealed,
 	gate,
 	gateSoundToggle,
+	introLayer,
 	skipButton,
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { stackEnvironment } from './support/stack.ts';
-import { PROMPT, pagePrompt, statusBar, waitForTerminal } from './support/terminal.ts';
+import { nextFrames, PROMPT, pagePrompt, statusBar, waitForTerminal } from './support/terminal.ts';
 
 const { webUrl: baseURL } = stackEnvironment();
 
@@ -18,6 +19,8 @@ declare global {
 	interface Window {
 		/** Animation frames the page has run, one per rendering update. */
 		renderedFrames?: number;
+		/** Actions (`data-gate-action`) of the gate's buttons clicked, in order. */
+		gateClicks?: string[];
 	}
 }
 
@@ -83,6 +86,114 @@ async function afterIdle(page: Page): Promise<void> {
 				}
 			}),
 	);
+}
+
+/** The client entry, whose arrival starts the application. */
+const CLIENT_ENTRY = /\/assets\/entry\.client-[^/]+\.js$/;
+
+/** Holds the client entry, so the gate shows without the application; returns its release. */
+async function holdClientEntry(page: Page): Promise<() => void> {
+	const { promise: held, resolve: release } = Promise.withResolvers<void>();
+	await page.route(CLIENT_ENTRY, async (route) => {
+		await held;
+		await route.continue();
+	});
+	return release;
+}
+
+/** Records the clicks on the gate's buttons in `window.gateClicks`, before any script of the page. */
+async function recordGateClicks(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const clicks: string[] = [];
+		window.gateClicks = clicks;
+		window.addEventListener(
+			'click',
+			(event) => {
+				const button =
+					event.target instanceof Element ? event.target.closest('[data-gate-action]') : null;
+				if (button !== null) {
+					clicks.push(button.getAttribute('data-gate-action') ?? '');
+				}
+			},
+			true,
+		);
+	});
+}
+
+function gateClicks(page: Page): Promise<readonly string[]> {
+	return page.evaluate(() => window.gateClicks ?? []);
+}
+
+/**
+ * Clicks a button of the gate before the application runs. WebKit holds the
+ * rendering of a page as sparse as the gate until its module scripts have
+ * run, so the click cannot wait for animation frames to find the button
+ * stable: it waits for the button to be visible, then clicks its centre.
+ */
+async function clickEarly(button: Locator): Promise<void> {
+	await expect(button).toBeVisible();
+	await button.click({ force: true });
+}
+
+/**
+ * Focuses the connect button before the application runs. Until then WebKit
+ * holds the rendering that applies `autofocus`, so the test focuses it as
+ * the attribute does in the other browsers.
+ */
+async function focusConnectEarly(page: Page): Promise<void> {
+	await connectButton(page).focus();
+	await expect(connectButton(page)).toBeFocused();
+}
+
+/** Waits until the application has taken the gate over from the inline script. */
+async function waitForApplicationGate(page: Page): Promise<void> {
+	await expect.poll(() => page.evaluate(() => window.jaGate?.ready ?? false)).toBe(true);
+}
+
+/**
+ * Expects the intro to play once the events of the key pressed have all been
+ * handled: `Skip intro`, which has focus, never pressed.
+ */
+async function expectConnected(page: Page): Promise<void> {
+	await expectIntroPlaying(page);
+	await nextFrames(page);
+	expect(await gateClicks(page), 'buttons clicked').not.toContain('skip');
+	expect(await introLayer(page).count(), 'the intro still plays').toBe(1);
+	await expect(skipButton(page)).toBeFocused();
+}
+
+/** A key as the DevTools protocol sends it: `keydown`, `keypress` and `keyup` separately. */
+interface ProtocolKey {
+	readonly key: string;
+	readonly code: string;
+	readonly windowsVirtualKeyCode: number;
+	readonly text: string;
+}
+
+const PROTOCOL_ENTER: ProtocolKey = {
+	key: 'Enter',
+	code: 'Enter',
+	windowsVirtualKeyCode: 13,
+	text: '\r',
+};
+const PROTOCOL_SPACE: ProtocolKey = {
+	key: ' ',
+	code: 'Space',
+	windowsVirtualKeyCode: 32,
+	text: ' ',
+};
+
+/** Sends the `keydown` of `key` alone. */
+async function protocolKeyDown(session: CDPSession, key: ProtocolKey): Promise<void> {
+	const { text: _, ...event } = key;
+	await session.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event });
+}
+
+/** Sends the `keypress` and the `keyup` of `key`. */
+async function protocolKeyUp(session: CDPSession, key: ProtocolKey): Promise<void> {
+	const { text, ...event } = key;
+	await session.send('Input.dispatchKeyEvent', { type: 'char', text, ...event });
+	await session.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
 }
 
 /** Expects the gate to be gone, the terminal shown and the intro marked as seen. */
@@ -165,11 +276,7 @@ test.describe('gate', () => {
 	});
 
 	test('the gate shows before the application runs and keeps an early key', async ({ page }) => {
-		const { promise: scriptsHeld, resolve: releaseScripts } = Promise.withResolvers<void>();
-		await page.route(/\/assets\/entry\.client-[^/]+\.js$/, async (route) => {
-			await scriptsHeld;
-			await route.continue();
-		});
+		const releaseScripts = await holdClientEntry(page);
 		await page.goto('/', { waitUntil: 'commit' });
 		await expect(skipButton(page)).toBeVisible();
 		await expect(connectButton(page)).toBeVisible();
@@ -178,6 +285,125 @@ test.describe('gate', () => {
 		expect(await page.evaluate(() => window.jaGate?.actions ?? [])).toEqual(['skip']);
 		releaseScripts();
 		await expectTerminalShown(page);
+	});
+
+	test.describe('a click before the application runs', () => {
+		test('on connect plays the intro', async ({ page }) => {
+			await recordGateClicks(page);
+			const releaseScripts = await holdClientEntry(page);
+			await page.goto('/', { waitUntil: 'commit' });
+			await clickEarly(connectButton(page));
+			expect(await page.evaluate(() => window.jaGate?.actions ?? [])).toEqual(['connect']);
+			releaseScripts();
+			await expectConnected(page);
+		});
+
+		test('on Skip intro shows the page', async ({ page }) => {
+			const releaseScripts = await holdClientEntry(page);
+			await page.goto('/skills', { waitUntil: 'commit' });
+			await clickEarly(skipButton(page));
+			releaseScripts();
+			await expectTerminalShown(page);
+			await expectPageRevealed(page);
+		});
+
+		test('on the sound toggle keeps the choice, which connect then respects', async ({ page }) => {
+			const releaseScripts = await holdClientEntry(page);
+			await page.goto('/', { waitUntil: 'commit' });
+			await expect(gateSoundToggle(page)).toHaveAttribute('aria-pressed', 'true');
+			await clickEarly(gateSoundToggle(page));
+			await clickEarly(gateSoundToggle(page));
+			await clickEarly(connectButton(page));
+			expect(await page.evaluate(() => window.jaGate?.actions ?? [])).toEqual([
+				'sound-off',
+				'sound-off',
+				'connect',
+			]);
+			releaseScripts();
+			await expectIntroPlaying(page);
+			await expect(gateSoundToggle(page)).toHaveAttribute('aria-pressed', 'false');
+			expect(await page.evaluate(() => localStorage.getItem('ja:sound'))).toBe('off');
+			await page.keyboard.press('Escape');
+			await expectTerminalShown(page);
+			await expect(
+				statusBar(page).getByRole('button', { name: SEED.labels.sound }),
+			).toHaveAttribute('aria-pressed', 'false');
+		});
+	});
+
+	test.describe('a key pressed on connect while the application starts', () => {
+		/** Presses `key` on the focused connect button; `release` lets the held client entry arrive. */
+		type Press = (page: Page, key: string, release: () => void) => Promise<void>;
+		const moments: Record<string, Press> = {
+			'after the key': async (page, key, release) => {
+				await page.keyboard.press(key);
+				release();
+			},
+			'while the key is down': async (page, key, release) => {
+				await page.keyboard.down(key);
+				release();
+				await waitForApplicationGate(page);
+				await page.keyboard.up(key);
+			},
+			'before the key': async (page, key, release) => {
+				release();
+				await waitForApplicationGate(page);
+				await page.keyboard.press(key);
+			},
+		};
+		for (const key of ['Enter', 'Space']) {
+			for (const [moment, press] of Object.entries(moments)) {
+				test(`${key} connects, the application starting ${moment}`, async ({ page }) => {
+					await recordGateClicks(page);
+					const release = await holdClientEntry(page);
+					await page.goto('/', { waitUntil: 'commit' });
+					await focusConnectEarly(page);
+					await press(page, key, release);
+					await expectConnected(page);
+				});
+			}
+
+			test(`${key} pressed as soon as the gate shows connects, whenever the application starts`, async ({
+				page,
+			}) => {
+				await recordGateClicks(page);
+				await page.goto('/', { waitUntil: 'commit' });
+				await expect(connectButton(page)).toBeFocused();
+				await page.keyboard.press(key);
+				await expectConnected(page);
+			});
+		}
+	});
+
+	test.describe('a key whose keydown comes before the application and its keypress after', () => {
+		test.skip(
+			({ browserName }) => browserName !== 'chromium',
+			'only the DevTools protocol of Chromium sends the keydown and the keypress of a key apart',
+		);
+
+		const cases = [
+			{ name: 'Enter on connect', key: PROTOCOL_ENTER, onConnect: true },
+			{ name: 'Enter with no control focused', key: PROTOCOL_ENTER, onConnect: false },
+			{ name: 'Space on connect', key: PROTOCOL_SPACE, onConnect: true },
+		];
+		for (const { name, key, onConnect } of cases) {
+			test(`${name} connects and does not press Skip intro`, async ({ page }) => {
+				await recordGateClicks(page);
+				const release = await holdClientEntry(page);
+				await page.goto('/', { waitUntil: 'commit' });
+				await focusConnectEarly(page);
+				if (!onConnect) {
+					await connectButton(page).evaluate((button) => button.blur());
+					await expect(connectButton(page)).not.toBeFocused();
+				}
+				const session = await page.context().newCDPSession(page);
+				await protocolKeyDown(session, key);
+				release();
+				await waitForApplicationGate(page);
+				await protocolKeyUp(session, key);
+				await expectConnected(page);
+			});
+		}
 	});
 
 	test('Enter connects and plays the intro, which Escape ends', async ({ page }) => {

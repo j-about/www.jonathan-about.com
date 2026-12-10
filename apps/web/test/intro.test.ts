@@ -1,7 +1,7 @@
 import type { IntroController, IntroOptions } from '@jonathan-about/intro';
 import type { IntroSettings } from '@jonathan-about/shared/content';
 import { describe, expect, it, vi } from 'vitest';
-import { introSeen, takeQueuedGateAction } from '../app/lib/gate.ts';
+import { introSeen, takeQueuedGateActions } from '../app/lib/gate.ts';
 import {
 	afterNextFrame,
 	createIntroHost,
@@ -748,8 +748,8 @@ describe('gate', () => {
 
 	it('replays the last action recorded before hydration', () => {
 		vi.stubGlobal('window', { jaGate: { actions: ['connect', 'skip'], ready: false } });
-		expect(takeQueuedGateAction()).toBe('skip');
-		expect(takeQueuedGateAction()).toBeNull();
+		expect(takeQueuedGateActions()).toEqual({ action: 'skip', soundEnabled: null });
+		expect(takeQueuedGateActions()).toEqual({ action: null, soundEnabled: null });
 		vi.unstubAllGlobals();
 	});
 });
