@@ -1,0 +1,345 @@
+// @vitest-environment happy-dom
+
+import { cleanup, render } from '@testing-library/react';
+import { type ReactNode, useLayoutEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONTENT_ID } from '../app/lib/focus.ts';
+import { GATE_ATTRIBUTE, GATE_SCRIPT } from '../app/lib/gate.ts';
+import { SCREENS_ATTRIBUTE, TERMINAL_CLASS } from '../app/lib/screens.ts';
+import {
+	ApplicationStart,
+	markApplicationStarted,
+	START_SCRIPT,
+	START_TIMEOUT_MS,
+} from '../app/lib/start.ts';
+
+/** Runs `code`, an inline script of `<head>`, as the browser does, in the document's global scope. */
+function runInlineScript(code: string): void {
+	new Function(code)();
+}
+
+/**
+ * Leaves the document as before the inline script ran: its listeners stay on
+ * the window, so its state is marked started, which makes them leave the page
+ * alone.
+ */
+function retireStartScript(): void {
+	if (window.jaStart !== undefined) {
+		window.jaStart.started = true;
+	}
+	Reflect.deleteProperty(window, 'jaStart');
+}
+
+/** Path of the client entry of the page rendered by `renderPage`. */
+const ENTRY = '/assets/entry.client-test.js';
+
+/** Path of a module the client entry imports, which the page preloads. */
+const IMPORTED = '/assets/chunk-test.js';
+
+/** Id of a section of the page rendered by `renderPage`, which a fragment can name. */
+const SECTION_ID = 'section';
+
+interface RenderedPage {
+	readonly terminal: HTMLElement;
+	readonly output: HTMLElement;
+	readonly blocks: readonly HTMLElement[];
+	readonly section: HTMLElement;
+	readonly link: HTMLAnchorElement;
+	readonly entry: HTMLScriptElement;
+	readonly preload: HTMLLinkElement;
+	readonly image: HTMLImageElement;
+	readonly classic: HTMLScriptElement;
+}
+
+/**
+ * A page without the gate, as the server renders it: the terminal, its main
+ * area and output of three blocks, the last a section a fragment can name,
+ * the client entry and the preload of a module it imports, with an image and
+ * a classic script standing for the other resources of the document.
+ */
+function renderPage(): RenderedPage {
+	document.head.insertAdjacentHTML('beforeend', `<link rel="modulepreload" href="${IMPORTED}">`);
+	document.body.replaceChildren();
+	document.body.insertAdjacentHTML(
+		'beforeend',
+		`<div class="${TERMINAL_CLASS}">
+			<main id="${CONTENT_ID}" tabindex="-1">
+				<div class="output" data-output="">
+					<h1 data-block="">page</h1>
+					<p data-block=""><a href="/legal">legal</a></p>
+					<section id="${SECTION_ID}" data-block=""></section>
+				</div>
+			</main>
+		</div>
+		<img alt="" src="/media/logo.png">
+		<script src="https://consent.cookiebot.com/uc.js"></script>
+		<script type="module" src="${ENTRY}" async></script>`,
+	);
+	const find = <T extends Element>(selector: string, type: new () => T): T => {
+		const element = document.querySelector(selector);
+		if (!(element instanceof type)) {
+			throw new Error(`the page has no ${selector}`);
+		}
+		return element;
+	};
+	const output = find('[data-output]', HTMLElement);
+	return {
+		terminal: find(`.${TERMINAL_CLASS}`, HTMLElement),
+		output,
+		blocks: Array.from(output.querySelectorAll<HTMLElement>('[data-block]')),
+		section: find(`#${SECTION_ID}`, HTMLElement),
+		link: find('a', HTMLAnchorElement),
+		entry: find('script[type="module"]', HTMLScriptElement),
+		preload: find('link[rel="modulepreload"]', HTMLLinkElement),
+		image: find('img', HTMLImageElement),
+		classic: find('script:not([type])', HTMLScriptElement),
+	};
+}
+
+/** Reports an uncaught error thrown by the code of `filename`, as a browser does. */
+function throwFrom(filename: string): void {
+	window.dispatchEvent(new ErrorEvent('error', { message: 'Uncaught Error', filename }));
+}
+
+/** Fires an `error` event at `element`, as a browser does when the resource fails to load. */
+function failToLoad(element: HTMLElement): void {
+	element.dispatchEvent(new Event('error'));
+}
+
+/** What the visitor gets: how the page is laid out, where focus is, what the script found. */
+interface Shown {
+	readonly layout: string | null;
+	readonly focus: Element | null;
+	readonly failed: boolean;
+}
+
+function shown(): Shown {
+	return {
+		layout: document.querySelector(`.${TERMINAL_CLASS}`)?.getAttribute(SCREENS_ATTRIBUTE) ?? null,
+		focus: document.activeElement,
+		failed: window.jaStart?.failed ?? false,
+	};
+}
+
+/** The page laid out by the stylesheet for the application, the application expected. */
+function waiting(): Shown {
+	return { layout: null, focus: document.body, failed: false };
+}
+
+/** The page laid out as without scripting, focus left where it was. */
+function fallen(): Shown {
+	return { layout: 'scroll', focus: document.body, failed: true };
+}
+
+/** Records the elements scrolled into view, with the layout of the page at that moment. */
+function recordScrolls(
+	elements: readonly HTMLElement[],
+): { element: string; layout: string | null }[] {
+	const scrolls: { element: string; layout: string | null }[] = [];
+	for (const element of elements) {
+		vi.spyOn(element, 'scrollIntoView').mockImplementation(() => {
+			scrolls.push({ element: element.tagName.toLowerCase(), layout: shown().layout });
+		});
+	}
+	return scrolls;
+}
+
+/** Places `element` at `top` and `bottom` in the window. */
+function placeAt(element: HTMLElement, top: number, bottom: number): void {
+	vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(
+		DOMRect.fromRect({ x: 0, y: top, width: 100, height: bottom - top }),
+	);
+}
+
+describe('START_SCRIPT', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		runInlineScript(START_SCRIPT);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+		retireStartScript();
+		window.location.hash = '';
+		document.head.querySelectorAll('link[rel="modulepreload"]').forEach((link) => {
+			link.remove();
+		});
+		document.body.replaceChildren();
+	});
+
+	it('leaves the page to the application, which has not started yet', () => {
+		renderPage();
+		expect(window.jaStart).toMatchObject({ started: false, failed: false });
+		expect(shown()).toEqual(waiting());
+	});
+
+	it('lays the page out as without scripting when the client entry fails to load', () => {
+		const { entry } = renderPage();
+		failToLoad(entry);
+		expect(shown()).toEqual(fallen());
+	});
+
+	it('does the same when the code of the client entry or of a module it imports throws', () => {
+		const sources: Record<string, (page: RenderedPage) => string> = {
+			'the client entry': ({ entry }) => entry.src,
+			'a module it imports': ({ preload }) => preload.href,
+		};
+		for (const [source, url] of Object.entries(sources)) {
+			throwFrom(url(renderPage()));
+			expect(shown(), source).toEqual(fallen());
+			retireStartScript();
+			runInlineScript(START_SCRIPT);
+		}
+	});
+
+	it('leaves the errors of other resources and of other scripts to the page', () => {
+		const { image, classic } = renderPage();
+		failToLoad(image);
+		failToLoad(classic);
+		throwFrom('https://consent.cookiebot.com/uc.js');
+		throwFrom(window.location.href);
+		throwFrom('');
+		expect(shown()).toEqual(waiting());
+	});
+
+	it(`does the same when the application has not started ${START_TIMEOUT_MS} ms after load`, () => {
+		renderPage();
+		vi.advanceTimersByTime(START_TIMEOUT_MS);
+		expect(shown(), 'the delay starts at the load event').toEqual(waiting());
+		window.dispatchEvent(new Event('load'));
+		vi.advanceTimersByTime(START_TIMEOUT_MS - 1);
+		expect(shown()).toEqual(waiting());
+		vi.advanceTimersByTime(1);
+		expect(shown()).toEqual(fallen());
+	});
+
+	it('leaves the page to the application once it has started', () => {
+		const { entry } = renderPage();
+		window.dispatchEvent(new Event('load'));
+		markApplicationStarted();
+		vi.advanceTimersByTime(START_TIMEOUT_MS);
+		failToLoad(entry);
+		throwFrom(entry.src);
+		expect(window.jaStart).toMatchObject({ started: true, failed: false });
+		expect(shown()).toEqual(waiting());
+	});
+
+	it('lays the page out once, and leaves focus where it is', () => {
+		const { entry, link, blocks } = renderPage();
+		link.focus();
+		const scrolls = recordScrolls(blocks);
+		const onFail = vi.fn(window.jaStart?.onFail);
+		if (window.jaStart !== undefined) {
+			window.jaStart.onFail = onFail;
+		}
+		failToLoad(entry);
+		window.dispatchEvent(new Event('load'));
+		vi.advanceTimersByTime(START_TIMEOUT_MS);
+		throwFrom(entry.src);
+		expect(onFail).toHaveBeenCalledTimes(1);
+		expect(shown()).toEqual({ ...fallen(), focus: link });
+		expect(scrolls).toEqual([]);
+	});
+
+	it('scrolls the target of the fragment into view once the page is laid out as a document', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		const { entry, output, blocks } = renderPage();
+		Object.defineProperty(output, 'scrollTop', { value: 40, configurable: true });
+		const scrolls = recordScrolls(blocks);
+		failToLoad(entry);
+		expect(shown()).toEqual(fallen());
+		expect(scrolls).toEqual([{ element: 'section', layout: 'scroll' }]);
+	});
+
+	it('scrolls once the document has loaded, when it fails before', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+		const { entry, blocks } = renderPage();
+		const scrolls = recordScrolls(blocks);
+		failToLoad(entry);
+		expect(shown()).toEqual(fallen());
+		expect(scrolls, 'before the load event').toEqual([]);
+		window.dispatchEvent(new Event('load'));
+		expect(scrolls).toEqual([{ element: 'section', layout: 'scroll' }]);
+	});
+
+	it('keeps the block at the top of a scrolled output at the top of the window', () => {
+		const { entry, output, blocks } = renderPage();
+		const [heading, paragraph, section] = blocks;
+		if (heading === undefined || paragraph === undefined || section === undefined) {
+			throw new Error('the page has three blocks');
+		}
+		Object.defineProperty(output, 'scrollTop', { value: 40, configurable: true });
+		placeAt(output, 50, 700);
+		placeAt(heading, 10, 50);
+		placeAt(paragraph, 70, 110);
+		placeAt(section, 130, 600);
+		const scrolls = recordScrolls(blocks);
+		failToLoad(entry);
+		expect(shown()).toEqual(fallen());
+		expect(scrolls).toEqual([{ element: 'p', layout: 'scroll' }]);
+	});
+
+	it('leaves the scroll position alone when the output has not been scrolled', () => {
+		const { entry, blocks } = renderPage();
+		const scrolls = recordScrolls(blocks);
+		failToLoad(entry);
+		expect(shown()).toEqual(fallen());
+		expect(scrolls).toEqual([]);
+	});
+});
+
+describe('START_SCRIPT with the gate script, after the intro was seen', () => {
+	afterEach(() => {
+		retireStartScript();
+		document.body.replaceChildren();
+		// biome-ignore lint/suspicious/noDocumentCookie: the inline script reads `document.cookie`.
+		document.cookie = 'ja_intro=; Path=/; Max-Age=0';
+	});
+
+	it('lays the page out as without scripting when the application cannot start', () => {
+		// biome-ignore lint/suspicious/noDocumentCookie: the inline script reads `document.cookie`.
+		document.cookie = 'ja_intro=seen; Path=/';
+		runInlineScript(`${START_SCRIPT}${GATE_SCRIPT}`);
+		const { entry } = renderPage();
+		expect(document.documentElement.hasAttribute(GATE_ATTRIBUTE)).toBe(false);
+		failToLoad(entry);
+		expect(shown()).toEqual(fallen());
+	});
+});
+
+describe('ApplicationStart', () => {
+	afterEach(() => {
+		cleanup();
+		retireStartScript();
+	});
+
+	it('marks the application started once the layout effects of its content have run', () => {
+		runInlineScript(START_SCRIPT);
+		const seen: boolean[] = [];
+		function Content(): ReactNode {
+			useLayoutEffect(() => {
+				seen.push(window.jaStart?.started ?? true);
+			}, []);
+			return <p>page</p>;
+		}
+		render(
+			<ApplicationStart>
+				<Content />
+			</ApplicationStart>,
+		);
+		expect(seen, 'not yet started in the layout effects of the content').toEqual([false]);
+		expect(window.jaStart?.started).toBe(true);
+	});
+
+	it('renders its content without the inline script', () => {
+		const { container } = render(
+			<ApplicationStart>
+				<p>page</p>
+			</ApplicationStart>,
+		);
+		expect(container.textContent).toBe('page');
+		expect(window.jaStart).toBeUndefined();
+	});
+});

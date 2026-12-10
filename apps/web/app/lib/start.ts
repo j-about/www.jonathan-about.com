@@ -1,0 +1,118 @@
+/**
+ * The start of the application, on every document.
+ *
+ * The server renders the page as it is without JavaScript, and the stylesheet
+ * lays it out, while scripting is enabled, as the application will: one
+ * window high, the output scrolling on its own until the application splits
+ * it into screens (`app/lib/use-screens.ts`). When the application cannot
+ * start, nothing would split or manage that layout, so the inline script of
+ * `<head>` (`START_SCRIPT`) watches for the failure and then lays the page
+ * out as it is without scripting.
+ *
+ * The application has started once the layout effects of the first commit of
+ * the content of `<body>` have run (`ApplicationStart`): the screens laid out
+ * and, on a document with the gate, the gate taken over from its inline
+ * script (`app/lib/gate.ts`). That content is a Suspense boundary, which
+ * React hydrates after the rest of the document.
+ */
+
+import { type ReactNode, useLayoutEffect } from 'react';
+import { SCREENS_ATTRIBUTE, type ScreenPlan, TERMINAL_CLASS } from './screens.ts';
+
+/**
+ * Time the application has, after the window's `load` event, to start, in
+ * milliseconds. The client entry has run or failed by that event: the time
+ * is for hydration.
+ */
+export const START_TIMEOUT_MS = 3_000;
+
+/** State of the inline script of `<head>`, `window.jaStart`. */
+export interface ApplicationStart {
+	/** Set by the application once it has started (`markApplicationStarted`). */
+	started: boolean;
+	/** Set when the inline script finds that the application cannot start. */
+	failed: boolean;
+	/**
+	 * Lays the page out as it is without scripting: the terminal marked
+	 * `data-screens="scroll"`, so the page is not split into screens and
+	 * scrolls as a document, with the target of the address's fragment, or
+	 * else the block at the top of the output, at the top of the window.
+	 */
+	readonly showPage: () => void;
+	/**
+	 * What the inline script does, once, when it finds that the application
+	 * cannot start: `showPage`, unless the gate's inline script has replaced
+	 * it with its own rule (`GATE_SCRIPT`).
+	 */
+	onFail: () => void;
+}
+
+declare global {
+	interface Window {
+		jaStart?: ApplicationStart;
+	}
+}
+
+/** Module scripts of the document: the client entry. */
+const MODULE_SCRIPT_SELECTOR = 'script[type=module]';
+
+/** Module scripts of the document and the static imports it preloads. */
+const MODULE_SELECTOR = `${MODULE_SCRIPT_SELECTOR},link[rel=modulepreload]`;
+
+/**
+ * Layout of the page when the application cannot start: not split into
+ * screens, it scrolls as a document, as without scripting.
+ */
+const FALLBACK_LAYOUT: ScreenPlan['mode'] = 'scroll';
+
+/**
+ * Inline script of `<head>`, on every document, before the gate's
+ * (`GATE_SCRIPT`). It is a constant of the application: it reads only the
+ * attributes and classes the application renders.
+ *
+ * Its `error` listener, on the window in the capture phase, sees the errors
+ * that say the application cannot start, the same in Chromium, Firefox and
+ * WebKit: an `error` event at a module script, which a browser fires when
+ * the script or one of its static imports fails to load (network error,
+ * blocked request, error status, wrong type), and an uncaught error thrown by
+ * the code of a module script or of a module the document preloads
+ * (`ErrorEvent.filename`) before the application has started: while a
+ * browser evaluates them, or while the application starts. Errors of other
+ * elements and of other scripts (the consent and analytics scripts, the tags
+ * Tag Manager adds) are not the application's. When the application has
+ * still not started `START_TIMEOUT_MS` after the window's `load` event, which
+ * comes after the module script has run or failed, the script concludes the
+ * same. It then calls `onFail`, once: by default `showPage`, which moves
+ * neither focus nor anything else.
+ *
+ * `showPage` keeps what the visitor sees at the top: the target of the
+ * address's fragment (`:target`) is scrolled into view, as a browser does on
+ * load; otherwise, when the output has been scrolled, the first block not
+ * above its top edge is scrolled to the top of the window. Before the
+ * document has loaded, the scroll waits for its `load` event: the stylesheet
+ * and the fonts, which change where things are, have loaded by then.
+ */
+export const START_SCRIPT = `(function(){var d=document,w=window,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS})})})();`;
+
+/**
+ * Tells the inline script that the application has started: from then on,
+ * the errors it sees and its timer leave the page to the application. After
+ * a late start, once the inline script has laid the page out as without
+ * scripting, the application lays it out again (`app/lib/use-screens.ts`).
+ */
+export function markApplicationStarted(): void {
+	const start = window.jaStart;
+	if (start !== undefined) {
+		start.started = true;
+	}
+}
+
+/**
+ * The content of `<body>`. Layout effects run from the leaves up, so its own
+ * runs once those of everything it holds have run, in the commit that
+ * hydrates it: the application has then started.
+ */
+export function ApplicationStart({ children }: { readonly children: ReactNode }): ReactNode {
+	useLayoutEffect(markApplicationStarted, []);
+	return children;
+}

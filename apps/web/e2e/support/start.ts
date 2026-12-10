@@ -1,0 +1,68 @@
+/**
+ * A client entry that cannot start, for the tests of the inline script of
+ * `<head>` that lays the page out without the application
+ * (`app/lib/start.ts`), with or without the gate (`app/lib/gate.ts`).
+ */
+
+import { expect, type Page } from '@playwright/test';
+
+/** The client entry, whose arrival starts the application. */
+export const CLIENT_ENTRY = /\/assets\/entry\.client-[^/]+\.js$/;
+
+/** Fails the requests for the client entry, as a network error or a content blocker does. */
+export async function failClientEntry(
+	page: Page,
+	held: Promise<void> = Promise.resolve(),
+): Promise<void> {
+	await page.route(CLIENT_ENTRY, async (route) => {
+		await held;
+		await route.abort();
+	});
+}
+
+/** Serves `code` as the client entry. */
+export async function replaceClientEntry(page: Page, code: string): Promise<void> {
+	await page.route(CLIENT_ENTRY, (route) =>
+		route.fulfill({ contentType: 'text/javascript', body: code }),
+	);
+}
+
+/** Message of the error thrown by the client entry that fails while it evaluates. */
+export const ENTRY_ERROR = 'the client entry failed';
+
+/** A client entry that throws while it evaluates. */
+export const THROWING_ENTRY = `throw new Error(${JSON.stringify(ENTRY_ERROR)});`;
+
+/** A client entry that runs and never starts the application. */
+export const IDLE_ENTRY = 'export {};';
+
+/** Event on which the client entry that fails imports the real one (`?late`). */
+export const LATE_START_EVENT = 'e2e-late-start';
+
+/**
+ * A client entry that throws while it evaluates, so the application does not
+ * start, then imports the real one, which starts it, on `LATE_START_EVENT`.
+ */
+export const LATE_ENTRY = `addEventListener(${JSON.stringify(LATE_START_EVENT)}, () => import(\`\${import.meta.url}?late\`), { once: true });
+${THROWING_ENTRY}`;
+
+/** Starts the application of a page served `LATE_ENTRY`. */
+export async function startLate(page: Page): Promise<void> {
+	await page.evaluate((name) => window.dispatchEvent(new Event(name)), LATE_START_EVENT);
+}
+
+/** Whether the inline script has found that the application cannot start. */
+export function startFailed(page: Page): Promise<boolean> {
+	return page.evaluate(() => window.jaStart?.failed ?? false);
+}
+
+/**
+ * Expects the page laid out as without JavaScript: not split into screens, it
+ * scrolls as a document, the output with it.
+ */
+export async function expectPageScrollsAsDocument(page: Page): Promise<void> {
+	await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+	expect(
+		await page.locator('[data-output]').evaluate((output) => getComputedStyle(output).overflowY),
+	).toBe('visible');
+}

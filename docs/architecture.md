@@ -276,6 +276,31 @@ focused element stays on the display if it was there, and otherwise the block at
 window stays in place. Until the split, the output area scrolls on its own, so nothing is ever
 clipped.
 
+**Start.** Every document runs a nonced inline script in `<head>`, before the stylesheet
+(`START_SCRIPT`, `app/lib/start.ts`), which lays the page out as without scripting when the
+application cannot start. The application has started once the layout effects of the document's
+content have run (`ApplicationStart` sets `window.jaStart.started`), in the commit that hydrates it
+and splits its output. A listener on the window, in the capture phase, sees the two failures that
+Chromium, Firefox and WebKit report alike: an `error` event at a module script, fired when the
+client entry or one of its static imports fails to load (network error, blocked request, error
+status, wrong type), and an uncaught error thrown by the code of a module script or of a module the
+document preloads (`ErrorEvent.filename`) before the start, while it evaluates or while the
+application starts. Errors of other elements and other scripts (Cookiebot, Tag Manager and its tags)
+are not the application's. The script also gives up when the application has not started 3 s
+(`START_TIMEOUT_MS`) after the window's `load` event, which comes once the client entry has run or
+failed. With the CPU slowed down ten times (Lighthouse's mid-range phone is four times), the
+application lays its page out within a second of that event, so a page that is only slow to start is
+not laid out twice, while a page whose application never starts scrolls as a document 3 s after it
+has loaded. When it gives up (`window.jaStart.failed`), the script marks the window
+`data-screens="scroll"`: the page is not split into screens and scrolls as a document, as without
+scripting. It then scrolls the fragment's target (`:target`) to the top of the window, as a browser
+does on load, or, when the output had been scrolled, the block at its top; before the window's
+`load` event, it scrolls once the event has come, when the stylesheet and the fonts, which move
+things, have loaded. It leaves focus where it is: nothing asked for it to move. On a document
+rendered with the gate, the gate's script takes this step over while the gate shows (see "Gate and
+intro" below). If the application starts after all, it splits the page into screens again as usual,
+showing the screen of the fragment's target or of `?page`.
+
 **Focus.** Focus stays on something the visitor can see, and never falls back to the document
 (`app/lib/focus.ts`). When a screen change hides the focused element (a command printed from a
 button of the log, a resize or a zoom, fonts or styles that change the split, Page Down from a link
@@ -369,10 +394,14 @@ is the server-rendered document underneath:
 
 - The server renders the gate only for browsers without the `ja_intro=seen` session cookie, never
   for crawlers (`isbot`) or in preview mode (`app/server/gate.server.ts`).
-- A nonced inline script in `<head>`, before the stylesheet (`GATE_SCRIPT`, `app/lib/gate.ts`),
-  checks the cookie again before first paint and sets `data-gate` on `<html>`; only then does the
-  stylesheet show the gate and hide the terminal (`visibility: hidden`), so content never flashes
-  before the gate. Without JavaScript the attribute is never set and the page shows as it is.
+- On those documents the inline script of `<head>` goes on with the gate's (`GATE_SCRIPT`,
+  `app/lib/gate.ts`), which checks the cookie again before first paint and sets `data-gate` on
+  `<html>`; only then does the stylesheet show the gate and hide the terminal
+  (`visibility: hidden`), so content never flashes before the gate. A style rule of `<head>`
+  (`GATE_STYLE`), which the stylesheet repeats, hides the gate's markup without `data-gate` until
+  the stylesheet has loaded, so that no browser gives focus to the connect button (`autofocus`) of a
+  gate that does not show, as Firefox does before the stylesheet has loaded, nor scrolls the page to
+  it. Without JavaScript the attribute is never set and the page shows as it is.
 - Until the application handles the gate, the script stands in for it. It applies the gate's key
   rule (`gateKeyResponse`): Enter connects unless a control has focus, Escape skips, and the
   repeats of a held Enter or Space are cancelled; a focused button handles Enter and Space with its
@@ -385,25 +414,17 @@ is the server-rendered document underneath:
   choice, then the last connect or skip; its own key handler is in place in the same commit. So one
   Enter connects once and never also presses `Skip intro`, which has focus once the intro starts,
   whether the application starts before the key, while it is down or after it.
-- When the application cannot take the gate over, the script lets the visitor through itself. A
-  listener on the window, in the capture phase, sees the two failures that Chromium, Firefox and
-  WebKit report alike: an `error` event at a module script, fired when the client entry or one of
-  its static imports fails to load (network error, blocked request, error status, wrong type), and
-  an uncaught error thrown by the code of a module script or of a module the document preloads
-  (`ErrorEvent.filename`) before the takeover, while it evaluates or while the application starts.
-  Errors of other elements and other scripts (Cookiebot, Tag Manager and its tags) are not the
-  application's. The script also gives up when the application has not taken over 3 s
-  (`GATE_TAKEOVER_TIMEOUT_MS`) after the window's `load` event, which comes once the client entry
-  has run or failed. From then on (`window.jaGate.failed`), the connect or skip recorded before, or
-  the next one (the connect button, `Skip intro`, Enter, Escape), shows the page as it is without
-  JavaScript: the script marks the window `data-screens="scroll"`, so the page is not split into
-  screens and scrolls as a document, removes `data-gate`, scrolls to the fragment's target
-  (`:target`) as a browser does on load, sets the session cookie and moves focus to the main area,
-  as a skip does, then leaves every event alone. No intro and no sound play, and the sound toggle
-  does nothing, as on a page without JavaScript. Until the visitor acts, the gate looks as it did.
-  If the application takes over after the 3 s after all, it handles the gate as usual; if it starts
-  after the script has shown the page, it finds the page shown, as for a visitor who has seen the
-  intro.
+- When the application cannot start (see "Start" above) before it has taken the gate over, the
+  gate's script lets the visitor through itself: it takes over the start script's step
+  (`window.jaStart.onFail`) while the gate shows. From then on (`window.jaGate.failed`), the connect
+  or skip recorded before, or the next one (the connect button, `Skip intro`, Enter, Escape), shows
+  the page as it is without JavaScript: the script removes `data-gate`, lays the page out as the
+  start script does (`showPage`: not split into screens, scrolling as a document, at the fragment's
+  target), sets the session cookie and moves focus to the main area, as a skip does, then leaves
+  every event alone. No intro and no sound play, and the sound toggle does nothing, as on a page
+  without JavaScript. Until the visitor acts, the gate looks as it did. If the application starts
+  after the 3 s after all, it handles the gate as usual; if it starts after the script has shown the
+  page, it finds the page shown, as for a visitor who has seen the intro.
 - Connecting or skipping sets the session cookie (no expiry, `SameSite=Lax`, `Secure` over HTTPS),
   so the gate shows once per browser session.
 
@@ -621,7 +642,8 @@ by `PageRoutes` (`app/pages.tsx`) to render the page of that match, on the serve
    viewport `<meta>` first, then the module preloads of the client entry, then the metadata of the
    page (`app/lib/head.ts`, rendered by `app/components/Meta.tsx`; see "SEO" below), the font
    preload of the terminal face and the icon, then the remaining children in place: the JSON-LD, the
-   nonced tracking scripts, the nonced gate script and the stylesheet.
+   nonced tracking scripts, the nonced start script (with the gate's on a first visit), the gate's
+   style rule on a first visit, and the stylesheet.
 5. The end of `<body>` holds the data the document was rendered with, in a JSON data block
    (`<script type="application/json" id="ja-route-data">`), with the state of the document request:
    whether the gate is shown, whether the request is in preview mode, and the origin of the Visual
@@ -756,16 +778,19 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   sitemap, content validation, commands and completion, screens (their address, and a screen that
   overflows once laid out), the focus rule, links to a fragment of the output, page change, intro
   content, intro host with a fake engine and a fake frame scheduler (idle prefetch, deferred start,
-  skip and unmount before it), the gate's inline script (its key rule and queue, and the page it
-  shows when the application cannot take the gate over), route data and its JSON data block, the
-  client data store, history entry keys, route matching (paths that do not percent-decode), the site
-  router with its data endpoint (told from documents after dot segments resolve), documents
-  (including pages that fail to render) and resource endpoints (paths that do not decode, cookies,
-  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
-  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
-  the web application, the logged paths (no secret wherever a path puts it, nothing after the
-  preview prefix, nothing written on the console), precompressed static files, the server-only
-  import guard) and the component tests of the page outputs and the terminal (Vitest, happy-dom).
+  skip and unmount before it), the inline script of `<head>` (the failures of the application it
+  sees, its delay, the layout and the scroll it gives a page whose application cannot start, focus
+  left where it is, the start the application marks; the gate's key rule and queue, the page it
+  shows when the application cannot start, and the gate's style rule), route data and its JSON data
+  block, the client data store, history entry keys, route matching (paths that do not
+  percent-decode), the site router with its data endpoint (told from documents after dot segments
+  resolve), documents (including pages that fail to render) and resource endpoints (paths that do
+  not decode, cookies, `HEAD`, bodies abandoned by the client or failing), the document renderer
+  (render errors before and after the response starts, crawlers, the timeout, clients that go away),
+  the error handler of the web application, the logged paths (no secret wherever a path puts it,
+  nothing after the preview prefix, nothing written on the console), precompressed static files, the
+  server-only import guard) and the component tests of the page outputs and the terminal (Vitest,
+  happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -794,24 +819,31 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   fails to load, by a click or Escape taken before it fails, when it throws and when it does not
   start, with the cookie set, focus on the main area and no intro; that page scrolling as a document
   with Page Down and opening at its fragment's target; the application taking it over when it starts
-  after all), the intro (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any
-  moment, even before the engine has arrived or while its fonts load; the still version with reduced
-  motion; Canvas 2D without WebGL; nothing drawn and audio suspended while the tab is hidden; the
-  chunks loaded at idle on the gate and only by `replay` elsewhere; no CSP violation), `replay`
-  (status bar and command line, after client-side navigation, without a document request, each
-  play's WebGL context released), the page change (at most 400 ms, completed by a click or a key,
-  none with reduced motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
-  and 1280x800 at 200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys;
-  focus moving to another screen; fragments, also when the page scrolls; resizing; text spacing
-  applied after load at the same six sizes; the style sheet applied after the script; the output of
-  commands; the ASCII logo at 320x568, without layout shift in Chromium, which reports it), focus
-  kept on the screen shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing,
-  Page Down; the main area after the log's `clear`; the focused link on the display when zooming up
-  to 400 %, and the place of a page scrolled away from it; the target of a link of the contents of
-  `/legal` at 1280x800, at 320x568 and when the page scrolls, also for the link the address names
-  and for one link after another, focus on the display after Back and Forward, and focus left to the
-  browser on a page loaded at a fragment), the command line (the log in the page before the first
-  command, focus back in the field after a completion candidate), sound (no audio context before an
+  after all), a page without the gate whose application cannot start (`e2e/start.spec.ts`: a client
+  entry that fails to load, throws or never starts, on `/skills` and at a fragment of `/legal`, the
+  404 page, and a document rendered with the gate whose session cookie came meanwhile: the page
+  scrolling as a document at its top or at its fragment's target, focus left on the document, Page
+  Down from the main area, axe, no CSP violation; the block at the top of an output scrolled before
+  the failure kept at the top of the window; the application taking the page over when it starts
+  after all; a normal load with no layout and no request of the script's own), the intro
+  (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any moment, even before the
+  engine has arrived or while its fonts load; the still version with reduced motion; Canvas 2D
+  without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at
+  idle on the gate and only by `replay` elsewhere; no CSP violation), `replay` (status bar and
+  command line, after client-side navigation, without a document request, each play's WebGL context
+  released), the page change (at most 400 ms, completed by a click or a key, none with reduced
+  motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at
+  200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys; focus moving to
+  another screen; fragments, also when the page scrolls; resizing; text spacing applied after load
+  at the same six sizes; the style sheet applied after the script; the output of commands; the ASCII
+  logo at 320x568, without layout shift in Chromium, which reports it), focus kept on the screen
+  shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing, Page Down; the main
+  area after the log's `clear`; the focused link on the display when zooming up to 400 %, and the
+  place of a page scrolled away from it; the target of a link of the contents of `/legal` at
+  1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
+  link after another, focus on the display after Back and Forward, and focus left to the browser on
+  a page loaded at a fragment), the command line (the log in the page before the first command,
+  focus back in the field after a completion candidate), sound (no audio context before an
   interaction, one context across pages, suspended while hidden, the stored preference), consent
   with fake IDs set through the Directus API and both services stubbed with Playwright routing,
   keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of
@@ -824,11 +856,12 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
   stale content and the 503 page (with axe at 1280x800 and 390x844, and its status bar's sound
-  toggle, which stops the hum), then starts Directus again. Then `e2e/stack/logs.spec.ts` sends both
-  services requests that carry a probe client address and user agent, and the administrator's e-mail
-  address in a sign-in, a password reset request, a user search and a query string, and checks that
-  the standard output of each container, after the whole run, holds JSON objects only and none of
-  these values, and that its standard error is empty.
+  toggle, which stops the hum), both laid out as a document when their client entry fails, then
+  starts Directus again. Then `e2e/stack/logs.spec.ts` sends both services requests that carry a
+  probe client address and user agent, and the administrator's e-mail address in a sign-in, a
+  password reset request, a user search and a query string, and checks that the standard output of
+  each container, after the whole run, holds JSON objects only and none of these values, and that
+  its standard error is empty.
 
 ### Performance
 

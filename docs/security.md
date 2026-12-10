@@ -63,8 +63,9 @@ the policy adds `'unsafe-eval'`, which React uses for its development warnings; 
 WebSocket shares the server's port, so `connect-src 'self'` covers it.
 
 **Styles.** `'unsafe-inline'` is needed by the inline `style` attributes React renders (the columns,
-rows, row height and tab size of an ASCII logo), by Cookiebot's banner and by the Directus Visual
-Editor overlay. Styles cannot run code.
+rows, row height and tab size of an ASCII logo), by the style rule that hides the gate's markup
+until the stylesheet has loaded (`GATE_STYLE`, first visits only), by Cookiebot's banner and by the
+Directus Visual Editor overlay. Styles cannot run code.
 
 **Images.** `img-src` has no `data:` source, except in preview mode (the request carries a valid
 preview cookie): the Directus Visual Editor's overlay draws the icons of its edit buttons as `data:`
@@ -139,8 +140,9 @@ carries the response's nonce (`e2e/http.spec.ts`).
   read from `document.currentScript`, so React escapes them as attribute values. `<head>` holds up
   to three: the Consent Mode defaults and the Tag Manager snippet with the container ID
   (`app/lib/tracking.ts`, only when both tracking IDs are set), which puts its nonce on `gtm.js` so
-  that Tag Manager can pass it on to custom HTML tags, and the gate decision (`app/lib/gate.ts`,
-  first visits only).
+  that Tag Manager can pass it on to custom HTML tags, and, on every document, the start script
+  (`app/lib/start.ts`), followed in the same element by the gate decision (`app/lib/gate.ts`) on
+  first visits.
 - **Cookiebot.** `<script id="Cookiebot" src="https://consent.cookiebot.com/uc.js" data-cbid="…">`
   with the nonce, between the Consent Mode defaults and the Tag Manager snippet, only when both
   tracking IDs are set (`app/components/TrackingScripts.tsx`).

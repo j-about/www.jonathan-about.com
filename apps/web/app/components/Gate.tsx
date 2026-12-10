@@ -9,10 +9,11 @@
  * decorative. When the intro starts, the connect button goes and focus moves
  * to `Skip intro`, unless it is already on one of the gate's controls.
  *
- * The server renders the gate for a first visit; the stylesheet shows it only
- * while `<html>` carries `data-gate`, which the inline script of `<head>`
- * sets before first paint. When the application cannot take the gate over,
- * the inline script removes the attribute itself, for the connect or skip
+ * The server renders the gate for a first visit; an inline style rule
+ * (`GATE_STYLE`), then the stylesheet, show it only while `<html>` carries
+ * `data-gate`, which the inline script of `<head>` sets before first paint.
+ * When the application cannot start before it has taken the gate over, the
+ * inline script removes the attribute itself, for the connect or skip
  * recorded before or for the next one; until then the gate keeps its look
  * (`app/lib/gate.ts`). Without JavaScript the gate stays hidden and the page
  * shows as it is.
@@ -21,7 +22,7 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
 import type { InterfaceLabels } from '../lib/content.ts';
 import type { Overlay } from '../lib/experience.tsx';
-import { gateSoundAction } from '../lib/gate.ts';
+import { GATE_CLASS, gateSoundAction } from '../lib/gate.ts';
 import { BracketLabel } from './Menu.tsx';
 import { SoundToggle } from './SoundToggle.tsx';
 
@@ -54,7 +55,7 @@ export function Gate({
 	}, [overlay]);
 
 	return (
-		<section ref={gateRef} className="gate" aria-label={name} data-overlay={overlay}>
+		<section ref={gateRef} className={GATE_CLASS} aria-label={name} data-overlay={overlay}>
 			<div className="gate-stage" ref={stageRef} aria-hidden="true" />
 			{overlay === 'gate' ? (
 				<div className="gate-connect">

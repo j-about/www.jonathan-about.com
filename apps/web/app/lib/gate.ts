@@ -4,9 +4,10 @@
  *
  * Whether the gate shows is decided twice:
  *
- * - on the server, which renders the gate's markup (hidden by the stylesheet)
- *   and the inline script below only for browsers that have not seen the
- *   intro in this session and are not crawlers;
+ * - on the server, which renders the gate's markup (hidden unless the gate
+ *   shows, by `GATE_STYLE` and then by the stylesheet) and the inline script
+ *   below only for browsers that have not seen the intro in this session and
+ *   are not crawlers;
  * - by that inline script, in `<head>` before first paint: it sets
  *   `data-gate` on `<html>`, which makes the stylesheet show the gate and
  *   hide the terminal, so the page never flashes before the gate. Without
@@ -28,16 +29,14 @@
  * the application handles the gate, runs: the Enter that connects never also
  * presses `Skip intro`, which has focus once the intro starts.
  *
- * When the application cannot take the gate over (its module script fails to
- * load or to evaluate, or it has not taken over `GATE_TAKEOVER_TIMEOUT_MS`
- * after the window's `load` event), the inline script lets the visitor
- * through on its own: the recorded connect or skip, or the next one, shows
- * the page as it is without JavaScript, with no intro and no sound, sets the
- * session cookie and moves focus to the main area, as a skip does.
+ * When the application cannot start (`app/lib/start.ts`), the inline script
+ * lets the visitor through on its own: the recorded connect or skip, or the
+ * next one, shows the page as it is without JavaScript, with no intro and no
+ * sound, sets the session cookie and moves focus to the main area, as a skip
+ * does.
  */
 
 import { CONTENT_ID } from './focus.ts';
-import { SCREENS_ATTRIBUTE, type ScreenPlan, TERMINAL_CLASS } from './screens.ts';
 
 /** Name of the session cookie that marks the intro as seen. */
 export const INTRO_SEEN_COOKIE = 'ja_intro';
@@ -48,15 +47,21 @@ export const INTRO_SEEN_VALUE = 'seen';
 /** Attributes of the session cookie that marks the intro as seen, `Secure` aside. */
 const INTRO_SEEN_ATTRIBUTES = 'Path=/; SameSite=Lax';
 
-/**
- * Time the application has, after the window's `load` event, to take the
- * gate over (`takeQueuedGateActions`), in milliseconds. The client entry has
- * run or failed by that event: the time is for hydration.
- */
-export const GATE_TAKEOVER_TIMEOUT_MS = 3_000;
-
 /** Attribute of `<html>` that shows the gate and hides the terminal. */
 export const GATE_ATTRIBUTE = 'data-gate';
+
+/** Class of the gate's element. */
+export const GATE_CLASS = 'gate';
+
+/**
+ * Inline style of `<head>` on a document rendered with the gate, before the
+ * stylesheet, which repeats its rule: the gate's markup is hidden from the
+ * start unless `<html>` carries `data-gate`. Before the stylesheet has
+ * loaded, a gate that does not show (the intro seen meanwhile) is not
+ * rendered either, so no browser gives focus to its connect button
+ * (`autofocus`) or scrolls the page to it.
+ */
+export const GATE_STYLE = `html:not([${GATE_ATTRIBUTE}]) .${GATE_CLASS}{display:none}`;
 
 /**
  * Attribute of `<html>` set during the last phase of the intro, with
@@ -140,9 +145,9 @@ export interface GateQueue {
 	 */
 	ready: boolean;
 	/**
-	 * Set when the inline script finds that the application cannot take the
-	 * gate over; from then on, until the application takes over after all, a
-	 * connect or a skip shows the page.
+	 * Set when the application cannot start (`app/lib/start.ts`) before it has
+	 * taken the gate over; from then on, until the application takes over
+	 * after all, a connect or a skip shows the page.
 	 */
 	failed: boolean;
 }
@@ -153,48 +158,27 @@ declare global {
 	}
 }
 
-/** Module scripts of the document: the client entry. */
-const MODULE_SCRIPT_SELECTOR = 'script[type=module]';
-
-/** Module scripts of the document and the static imports it preloads. */
-const MODULE_SELECTOR = `${MODULE_SCRIPT_SELECTOR},link[rel=modulepreload]`;
-
 /**
- * Layout of the page the inline script shows: not split into screens, it
- * scrolls as a document, as without scripting.
- */
-const SHOWN_PAGE_LAYOUT: ScreenPlan['mode'] = 'scroll';
-
-/**
- * Inline script of `<head>`. It is a constant of the application: it reads
- * only the cookie and the attributes and ids the application renders. Its key
- * listener is `gateKeyResponse` for the gate, written out: it cancels the
- * keys the rule acts on and records their action. Both listeners capture on
- * the document and are added before the application's scripts run, so they
- * run before the application's listeners; `stopImmediatePropagation` keeps
- * what they record or cancel from reaching the application.
+ * Inline script of `<head>` on a document that shows the gate, after the
+ * start script (`START_SCRIPT`, `app/lib/start.ts`) and in the same element.
+ * It is a constant of the application: it reads only the cookie and the
+ * attributes and ids the application renders. Its key listener is
+ * `gateKeyResponse` for the gate, written out: it cancels the keys the rule
+ * acts on and records their action. Both listeners capture on the document
+ * and are added before the application's scripts run, so they run before the
+ * application's listeners; `stopImmediatePropagation` keeps what they record
+ * or cancel from reaching the application.
  *
- * Its `error` listener, on the window in the capture phase, sees the errors
- * that say the application cannot take the gate over, the same in Chromium,
- * Firefox and WebKit: an `error` event at a module script, which a browser
- * fires when the script or one of its static imports fails to load (network
- * error, blocked request, error status, wrong type), and an uncaught error
- * thrown by the code of a module script or of a module the document preloads
- * (`ErrorEvent.filename`) before the application takes over: while a browser
- * evaluates them, or while the application starts. Errors of other elements
- * and of other scripts (the consent and analytics scripts, the tags Tag
- * Manager adds) are not the application's. When the application has still not
- * taken over `GATE_TAKEOVER_TIMEOUT_MS` after the window's `load` event,
- * which comes after the module script has run or failed, the script concludes
- * the same. It then shows the page for the recorded connect or skip, or for
- * the next one, as it is without JavaScript: it marks the terminal
- * `data-screens="scroll"`, so the page is laid out as a document that
- * scrolls, removes `data-gate`, scrolls to the target of the address's
- * fragment (`:target`) as a browser does on load, sets the session cookie and
+ * It replaces what the start script does when the application cannot start
+ * (`onFail`) while the gate shows: the gate is kept, and the connect or skip
+ * recorded before, or the next one, shows the page as it is without
+ * JavaScript: the script removes `data-gate`, lays the page out as the start
+ * script does (`showPage`: not split into screens, it scrolls as a document,
+ * from the target of the address's fragment), sets the session cookie and
  * focuses the main area (`#content`), and leaves every event alone from then
  * on. The sound toggle does nothing then, as on a page without JavaScript.
  */
-export const GATE_SCRIPT = `(function(){var d=document,w=window,h=d.documentElement;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;h.setAttribute("${GATE_ATTRIBUTE}","");var q=w.jaGate={actions:[],ready:false,failed:false};function g(a){return a==="connect"||a==="skip"}function o(){var c=d.getElementById("${CONTENT_ID}"),p=d.querySelector(".${TERMINAL_CLASS}"),t;q.ready=true;if(p)p.setAttribute("${SCREENS_ATTRIBUTE}","${SHOWN_PAGE_LAYOUT}");h.removeAttribute("${GATE_ATTRIBUTE}");t=d.querySelector(":target");if(t)t.scrollIntoView();d.cookie="${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; ${INTRO_SEEN_ATTRIBUTES}"+(location.protocol==="https:"?"; Secure":"");if(c)c.focus({preventScroll:true})}function f(){if(q.ready||q.failed)return;q.failed=true;if(q.actions.some(g))o()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}function r(e,a){e.stopImmediatePropagation();if(!a)return;if(q.failed&&g(a))o();else q.actions.push(a)}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);w.addEventListener("load",function(){setTimeout(f,${GATE_TAKEOVER_TIMEOUT_MS})});d.addEventListener("click",function(e){var t=e.target,b;if(q.ready)return;b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(e,b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("keydown",function(e){var k=e.key,t=e.target,a;if(q.ready||e.defaultPrevented)return;if(e.repeat&&(k==="Enter"||k===" ")){e.preventDefault();r(e,null);return}if(e.altKey||e.ctrlKey||e.metaKey)return;a=k==="Escape"?"skip":k==="Enter"&&!(t&&t.closest&&t.closest("${CONTROL_SELECTOR}"))?"connect":null;if(a){e.preventDefault();r(e,a)}},true)})();`;
+export const GATE_SCRIPT = `(function(){var d=document,w=window,h=d.documentElement,s=w.jaStart;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;h.setAttribute("${GATE_ATTRIBUTE}","");var q=w.jaGate={actions:[],ready:false,failed:false};function g(a){return a==="connect"||a==="skip"}function o(){var c=d.getElementById("${CONTENT_ID}");q.ready=true;h.removeAttribute("${GATE_ATTRIBUTE}");s.showPage();d.cookie="${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; ${INTRO_SEEN_ATTRIBUTES}"+(location.protocol==="https:"?"; Secure":"");if(c)c.focus({preventScroll:true})}s.onFail=function(){if(q.ready)return;q.failed=true;if(q.actions.some(g))o()};function r(e,a){e.stopImmediatePropagation();if(!a)return;if(q.failed&&g(a))o();else q.actions.push(a)}d.addEventListener("click",function(e){var t=e.target,b;if(q.ready)return;b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(e,b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("keydown",function(e){var k=e.key,t=e.target,a;if(q.ready||e.defaultPrevented)return;if(e.repeat&&(k==="Enter"||k===" ")){e.preventDefault();r(e,null);return}if(e.altKey||e.ctrlKey||e.metaKey)return;a=k==="Escape"?"skip":k==="Enter"&&!(t&&t.closest&&t.closest("${CONTROL_SELECTOR}"))?"connect":null;if(a){e.preventDefault();r(e,a)}},true)})();`;
 
 /** Whether a `Cookie` header or `document.cookie` marks the intro as seen. */
 export function introSeen(cookies: string | null): boolean {

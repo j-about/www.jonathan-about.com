@@ -666,7 +666,8 @@ code::after {
 /*
  * Gate and intro: a black layer over the terminal while <html> carries
  * data-gate. The terminal stays laid out underneath, hidden from sight and
- * from assistive technologies.
+ * from assistive technologies. Before this stylesheet has loaded, an inline
+ * style rule of documents rendered with the gate hides it the same way.
  */
 
 .gate {

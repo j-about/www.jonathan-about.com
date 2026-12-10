@@ -82,9 +82,10 @@ try {
 - `onPhaseChange` does not announce phases. At phase 10 it sets `data-intro-reveal` on `<html>`,
   which makes the gate transparent and shows the terminal, inert, under the fading canvas; at the
   end focus moves to the main area and the page title is announced.
-- The engine is loaded by the website's client entry. When the entry fails to load or to run, or
-  has not taken the gate over 3 s after the page has loaded, the gate's inline script shows the page
-  for connect as for a skip, and the engine never loads: no intro and no sound.
+- The engine is loaded by the website's client entry. When the entry fails to load or to run, or the
+  application has not started 3 s after the page has loaded (`app/lib/start.ts`), the gate's inline
+  script shows the page for connect as for a skip, and the engine never loads: no intro and no
+  sound.
 
 The end of the intro on the website, captured in Chromium at 1280 × 800 on `/skills` (WebGL on
 SwiftShader; times from the click on connect, the engine starting about 60 ms after it):

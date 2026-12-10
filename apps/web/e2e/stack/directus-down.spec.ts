@@ -1,8 +1,11 @@
+import type { Page } from '@playwright/test';
 import { audioStates, recordAudioContexts } from '../support/audio.ts';
 import { expectNoAxeViolations } from '../support/axe.ts';
 import { expect, test } from '../support/fixtures.ts';
+import { cspViolations, recordCspViolations } from '../support/intro.ts';
 import { SEED } from '../support/seed.ts';
 import { restartWebsite, stackEnvironment, startDirectus, stopDirectus } from '../support/stack.ts';
+import { expectPageScrollsAsDocument, failClientEntry, startFailed } from '../support/start.ts';
 
 /**
  * The website while Directus is down. These tests stop and start containers,
@@ -44,6 +47,31 @@ test('cached content is served while Directus is down, preview content is not', 
 	expect(preview.status(), 'preview mode reads Directus, not the cache').toBe(503);
 });
 
+/**
+ * Expects the document at `path`, its client entry failing, laid out by the
+ * inline script of `<head>` as without JavaScript (`app/lib/start.ts`), with
+ * no violation of the policy.
+ */
+async function expectLaidOutWithoutApplication(
+	page: Page,
+	path: string,
+	status: number,
+): Promise<void> {
+	await recordCspViolations(page);
+	await failClientEntry(page);
+	const response = await page.goto(path);
+	expect(response?.status(), path).toBe(status);
+	await expect.poll(() => startFailed(page)).toBe(true);
+	await expectPageScrollsAsDocument(page);
+	expect(await cspViolations(page), 'violations of the policy').toEqual([]);
+}
+
+test('a page served from the cache is laid out as without JavaScript when its client entry fails', async ({
+	page,
+}) => {
+	await expectLaidOutWithoutApplication(page, '/legal', 200);
+});
+
 test('an empty cache while Directus is down answers the 503 page', async ({ page, request }) => {
 	await restartWebsite();
 	expect((await request.get('/healthz')).status()).toBe(200);
@@ -62,6 +90,12 @@ test('an empty cache while Directus is down answers the 503 page', async ({ page
 	await expectNoAxeViolations(page, 'the 503 page');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expectNoAxeViolations(page, 'the 503 page at 390x844');
+});
+
+test('the 503 page is laid out as without JavaScript when its client entry fails', async ({
+	page,
+}) => {
+	await expectLaidOutWithoutApplication(page, '/skills', 503);
 });
 
 test('the 503 page has the console of every page, and its sound toggle stops the hum', async ({

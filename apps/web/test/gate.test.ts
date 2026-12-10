@@ -5,8 +5,9 @@ import { CONTENT_ID } from '../app/lib/focus.ts';
 import {
 	GATE_ACTION_ATTRIBUTE,
 	GATE_ATTRIBUTE,
+	GATE_CLASS,
 	GATE_SCRIPT,
-	GATE_TAKEOVER_TIMEOUT_MS,
+	GATE_STYLE,
 	type GateKeyEvent,
 	type GateKeyResponse,
 	type GateQueue,
@@ -16,21 +17,30 @@ import {
 	takeQueuedGateActions,
 } from '../app/lib/gate.ts';
 import { SCREENS_ATTRIBUTE, TERMINAL_CLASS } from '../app/lib/screens.ts';
+import { START_SCRIPT, START_TIMEOUT_MS } from '../app/lib/start.ts';
 
-/** Runs the inline script of `<head>` as the browser does, in the document's global scope. */
+/**
+ * Runs the inline script of `<head>` of a document with the gate as the
+ * browser does, in the document's global scope: the start script, then the
+ * gate's.
+ */
 function runGateScript(): void {
-	new Function(GATE_SCRIPT)();
+	new Function(`${START_SCRIPT}${GATE_SCRIPT}`)();
 }
 
 /**
  * Leaves the document as before the inline script ran: its listeners stay on
- * the document and the window, so its queue is marked ready, which makes them
- * leave every event alone.
+ * the document and the window, so its state is marked started and its queue
+ * ready, which makes them leave every event alone.
  */
 function retireGateScript(): void {
+	if (window.jaStart !== undefined) {
+		window.jaStart.started = true;
+	}
 	if (window.jaGate !== undefined) {
 		window.jaGate.ready = true;
 	}
+	Reflect.deleteProperty(window, 'jaStart');
 	Reflect.deleteProperty(window, 'jaGate');
 	document.documentElement.removeAttribute(GATE_ATTRIBUTE);
 	// biome-ignore lint/suspicious/noDocumentCookie: the inline script reads and sets `document.cookie`.
@@ -264,8 +274,7 @@ describe('GATE_SCRIPT after the intro was seen', () => {
 		runGateScript();
 		expect(document.documentElement.hasAttribute(GATE_ATTRIBUTE)).toBe(false);
 		expect(window.jaGate).toBeUndefined();
-		// biome-ignore lint/suspicious/noDocumentCookie: the inline script reads `document.cookie`.
-		document.cookie = 'ja_intro=; Path=/; Max-Age=0';
+		retireGateScript();
 	});
 });
 
@@ -418,12 +427,12 @@ describe('GATE_SCRIPT when the application cannot take the gate over', () => {
 		expect(shown()).toEqual(WAITING);
 	});
 
-	it(`finds it when the application has not taken over ${GATE_TAKEOVER_TIMEOUT_MS} ms after load`, () => {
+	it(`finds it when the application has not taken over ${START_TIMEOUT_MS} ms after load`, () => {
 		renderPage();
-		vi.advanceTimersByTime(GATE_TAKEOVER_TIMEOUT_MS);
+		vi.advanceTimersByTime(START_TIMEOUT_MS);
 		expect(shown(), 'the delay starts at the load event').toEqual(WAITING);
 		window.dispatchEvent(new Event('load'));
-		vi.advanceTimersByTime(GATE_TAKEOVER_TIMEOUT_MS - 1);
+		vi.advanceTimersByTime(START_TIMEOUT_MS - 1);
 		expect(shown()).toEqual(WAITING);
 		vi.advanceTimersByTime(1);
 		expect(shown()).toEqual(STRANDED);
@@ -433,7 +442,7 @@ describe('GATE_SCRIPT when the application cannot take the gate over', () => {
 		const { entry } = renderPage();
 		window.dispatchEvent(new Event('load'));
 		takeQueuedGateActions();
-		vi.advanceTimersByTime(GATE_TAKEOVER_TIMEOUT_MS);
+		vi.advanceTimersByTime(START_TIMEOUT_MS);
 		failToLoad(entry);
 		throwFrom(entry.src);
 		expect(shown()).toEqual({ ...WAITING, ready: true });
@@ -531,6 +540,37 @@ describe('GATE_SCRIPT when the application cannot take the gate over', () => {
 		for (const target of [connect, sound, link]) {
 			expect(click(target)).toEqual(untouched);
 		}
+	});
+});
+
+describe('GATE_STYLE', () => {
+	afterEach(() => {
+		document.head.replaceChildren();
+		document.body.replaceChildren();
+		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+	});
+
+	/** How the markup of the gate is displayed with the rule alone, before the stylesheet. */
+	function gateDisplay(): string {
+		document.head.insertAdjacentHTML('beforeend', `<style>${GATE_STYLE}</style>`);
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			`<section class="${GATE_CLASS}"><button type="button" autofocus>Connect</button></section>`,
+		);
+		const gate = document.querySelector(`.${GATE_CLASS}`);
+		if (gate === null) {
+			throw new Error('the gate is missing');
+		}
+		return getComputedStyle(gate).display;
+	}
+
+	it('hides the gate that does not show', () => {
+		expect(gateDisplay()).toBe('none');
+	});
+
+	it('leaves the gate that shows as it is', () => {
+		document.documentElement.setAttribute(GATE_ATTRIBUTE, '');
+		expect(gateDisplay()).toBe('block');
 	});
 });
 

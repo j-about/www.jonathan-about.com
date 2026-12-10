@@ -13,13 +13,17 @@
  * elements in render order (the stylesheet excepted), then the remaining
  * children in place, in render order: the JSON-LD data block of the page,
  * the consent and analytics scripts when both IDs are set
- * (`TrackingScripts`), the gate decision (first visits only) and the
- * stylesheet. So the first scripts that run are the consent defaults and
- * Cookiebot, which the parser waits for. The JSON data block at the
- * end of `<body>` holds the data the document was rendered with, which the
- * client hydrates from (`app/entry.client.tsx`). The content of `<body>` is
- * one Suspense boundary: it hydrates in one pass, so the effects of the
- * terminal frame see the page already hydrated.
+ * (`TrackingScripts`), the start script with, on first visits only, the gate
+ * decision (one inline script, `app/lib/start.ts` and `app/lib/gate.ts`), on
+ * first visits the style rule that hides the gate's markup unless it shows
+ * (`GATE_STYLE`), and the stylesheet. So the first scripts that run are the
+ * consent defaults and Cookiebot, which the parser waits for. The JSON data
+ * block at the end of `<body>` holds the data the document was rendered
+ * with, which the client hydrates from (`app/entry.client.tsx`). The content
+ * of `<body>` is one Suspense boundary: it hydrates in one pass, so the
+ * effects of the terminal frame see the page already hydrated, and the
+ * application has started once its layout effects have run
+ * (`ApplicationStart`).
  */
 
 import terminalFontUrl from '@jonathan-about/fonts/files/terminal-courier-prime-400.woff2?url';
@@ -35,12 +39,13 @@ import { VisualEditing } from './components/VisualEditing.tsx';
 import type { RouteDataStore } from './lib/data-store.ts';
 import { EditableProvider } from './lib/editable.tsx';
 import { ExperienceProvider } from './lib/experience.tsx';
-import { GATE_SCRIPT } from './lib/gate.ts';
+import { GATE_SCRIPT, GATE_STYLE } from './lib/gate.ts';
 import { routeHead } from './lib/head.ts';
 import { InlineScript, useNonce } from './lib/nonce.tsx';
 import { DOCUMENT_PAYLOAD_ID, type DocumentState, dataKey } from './lib/route-data.ts';
 import { RouteDataProvider, useRouteData } from './lib/route-data-context.tsx';
 import { useScrollRestoration } from './lib/scroll.ts';
+import { ApplicationStart, START_SCRIPT } from './lib/start.ts';
 import { ErrorPage, PageRoutes } from './pages.tsx';
 
 export interface DocumentProps {
@@ -87,29 +92,32 @@ function Document({ documentState, payloadText, modulePreloads }: DocumentProps)
 					type="image/svg+xml"
 				/>
 				{tracking === null ? null : <TrackingScripts tracking={tracking} />}
-				{showGate ? <InlineScript code={GATE_SCRIPT} /> : null}
+				<InlineScript code={showGate ? `${START_SCRIPT}${GATE_SCRIPT}` : START_SCRIPT} />
+				{showGate ? <style>{GATE_STYLE}</style> : null}
 				<link nonce={nonce} suppressHydrationWarning rel="stylesheet" href={appStylesUrl} />
 			</head>
 			<body>
 				<Suspense fallback={null}>
-					<EditableProvider enabled={documentState.preview && layout !== null}>
-						<ExperienceProvider
-							showGate={showGate}
-							intro={layout?.intro ?? null}
-							introModules={documentState.introModules}
-							labels={layout?.chrome.labels ?? null}
-							name={layout?.siteName ?? ''}
-						>
-							<TerminalFrame chrome={layout?.chrome ?? null} commands={layout?.commands ?? null}>
-								<PageErrorBoundary locationKey={location.key} fallback={<ErrorPage />}>
-									<PageRoutes />
-								</PageErrorBoundary>
-							</TerminalFrame>
-						</ExperienceProvider>
-					</EditableProvider>
-					{documentState.visualEditorOrigin === null || layout === null ? null : (
-						<VisualEditing directusUrl={documentState.visualEditorOrigin} />
-					)}
+					<ApplicationStart>
+						<EditableProvider enabled={documentState.preview && layout !== null}>
+							<ExperienceProvider
+								showGate={showGate}
+								intro={layout?.intro ?? null}
+								introModules={documentState.introModules}
+								labels={layout?.chrome.labels ?? null}
+								name={layout?.siteName ?? ''}
+							>
+								<TerminalFrame chrome={layout?.chrome ?? null} commands={layout?.commands ?? null}>
+									<PageErrorBoundary locationKey={location.key} fallback={<ErrorPage />}>
+										<PageRoutes />
+									</PageErrorBoundary>
+								</TerminalFrame>
+							</ExperienceProvider>
+						</EditableProvider>
+						{documentState.visualEditorOrigin === null || layout === null ? null : (
+							<VisualEditing directusUrl={documentState.visualEditorOrigin} />
+						)}
+					</ApplicationStart>
 				</Suspense>
 				<script
 					type="application/json"

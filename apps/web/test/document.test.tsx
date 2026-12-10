@@ -8,8 +8,10 @@ import {
 	type DocumentRequest,
 	renderDocument,
 } from '../app/entry.server.tsx';
+import { GATE_SCRIPT, GATE_STYLE } from '../app/lib/gate.ts';
 import type { DocumentPayload, RouteData } from '../app/lib/route-data.ts';
 import type { PageSeo } from '../app/lib/seo.ts';
+import { START_SCRIPT } from '../app/lib/start.ts';
 import { loadRoute } from '../app/server/route.server.ts';
 import { createRequestScope } from '../app/server/scope.server.ts';
 import { closeSignal } from '../app/server/web-adapter.server.ts';
@@ -131,6 +133,23 @@ function runningScriptTags(html: string): string[] {
 	return scriptTags(html).filter((tag) => !/type="application\/(?:ld\+)?json"/.test(tag));
 }
 
+/** The inline scripts of `<head>`: their opening tag and their code, in document order. */
+function headInlineScripts(html: string): { readonly tag: string; readonly code: string }[] {
+	const head = html.slice(0, html.indexOf('</head>'));
+	return [...head.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/g)]
+		.filter((match) => !/\bsrc=|type="application\/(?:ld\+)?json"/.test(match[1] ?? ''))
+		.map((match) => ({ tag: match[1] ?? '', code: match[2] ?? '' }));
+}
+
+/** Contents of the inline style elements of `<head>`, in order. */
+function headStyles(html: string): string[] {
+	const head = html.slice(0, html.indexOf('</head>'));
+	return [...head.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1] ?? '');
+}
+
+/** The start script of a document, with the nonce of its response. */
+const START = { tag: '<script nonce="test-nonce">', code: START_SCRIPT };
+
 /** The client entry, which React writes at the end of `<body>`. */
 const BOOTSTRAP_MODULE =
 	/^<script type="module" src="\/assets\/entry\.js" nonce="test-nonce"[^>]* async="">$/;
@@ -180,7 +199,7 @@ describe('renderDocument', () => {
 				`<script nonce="test-nonce" data-gtm-id="${TRACKING.gtmContainerId}">`,
 			);
 			expect(rest.at(-1)).toMatch(BOOTSTRAP_MODULE);
-			expect(rest).toHaveLength(showGate ? 2 : 1);
+			expect(rest).toEqual([START.tag, expect.stringMatching(BOOTSTRAP_MODULE)]);
 			expect(html.indexOf(cookiebot ?? '')).toBeLessThan(html.indexOf('</head>'));
 		}
 	});
@@ -201,9 +220,43 @@ describe('renderDocument', () => {
 		const html = await (await get(BROWSER)).text();
 		expect(html).not.toContain('Cookiebot');
 		expect(html).not.toContain('googletagmanager');
-		const tags = runningScriptTags(html);
-		expect(tags).toHaveLength(1);
-		expect(tags[0]).toMatch(BOOTSTRAP_MODULE);
+		expect(runningScriptTags(html)).toEqual([START.tag, expect.stringMatching(BOOTSTRAP_MODULE)]);
+	});
+
+	it('runs the start script on every document, with the gate script on first visits only', async () => {
+		const pageHtml = await (await get(BROWSER)).text();
+		expect(headInlineScripts(pageHtml)).toEqual([START]);
+		expect(pageHtml.indexOf(START_SCRIPT)).toBeLessThan(pageHtml.indexOf('rel="stylesheet"'));
+		expect((await (await get(CRAWLER)).text()).includes(START_SCRIPT)).toBe(true);
+
+		payload = { ...payload, document: { ...payload.document, showGate: true } };
+		expect(headInlineScripts(await (await get(BROWSER)).text())).toEqual([
+			{ ...START, code: `${START_SCRIPT}${GATE_SCRIPT}` },
+		]);
+
+		payload = withData(doubleSlashData);
+		const notFound = await fetch(`${base}//skills`, { headers: { 'User-Agent': BROWSER } });
+		expect(notFound.status).toBe(404);
+		expect(headInlineScripts(await notFound.text())).toEqual([START]);
+
+		const { layout, page } = skillsData;
+		if (page.kind !== 'page') {
+			throw new Error('The skills page has no content');
+		}
+		const seo = null as unknown as PageSeo;
+		payload = withData({ layout, page: { kind: 'page', data: { ...page.data, seo } } });
+		const failed = await get(BROWSER);
+		expect(failed.status).toBe(500);
+		expect(headInlineScripts(await failed.text())).toEqual([START]);
+	});
+
+	it('hides the markup of the gate before the stylesheet on first visits only', async () => {
+		expect(headStyles(await (await get(BROWSER)).text())).toEqual([]);
+
+		payload = { ...payload, document: { ...payload.document, showGate: true } };
+		const html = await (await get(BROWSER)).text();
+		expect(headStyles(html)).toEqual([GATE_STYLE]);
+		expect(html.indexOf(GATE_STYLE)).toBeLessThan(html.indexOf('rel="stylesheet"'));
 	});
 
 	it('renders the 404 page for a path that starts with two slashes', async () => {

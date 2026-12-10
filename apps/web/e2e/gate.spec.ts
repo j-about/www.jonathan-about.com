@@ -1,5 +1,5 @@
 import type { CDPSession, Locator, Page, Request } from '@playwright/test';
-import { GATE_TAKEOVER_TIMEOUT_MS } from '../app/lib/gate.ts';
+import { START_TIMEOUT_MS } from '../app/lib/start.ts';
 import { expect, INTRO_SEEN_COOKIE, test } from './support/fixtures.ts';
 import {
 	connectButton,
@@ -13,6 +13,17 @@ import {
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { stackEnvironment } from './support/stack.ts';
+import {
+	CLIENT_ENTRY,
+	ENTRY_ERROR,
+	expectPageScrollsAsDocument,
+	failClientEntry,
+	IDLE_ENTRY,
+	LATE_ENTRY,
+	replaceClientEntry,
+	startLate,
+	THROWING_ENTRY,
+} from './support/start.ts';
 import { nextFrames, PROMPT, pagePrompt, statusBar, waitForTerminal } from './support/terminal.ts';
 
 const { webUrl: baseURL } = stackEnvironment();
@@ -89,9 +100,6 @@ async function afterIdle(page: Page): Promise<void> {
 			}),
 	);
 }
-
-/** The client entry, whose arrival starts the application. */
-const CLIENT_ENTRY = /\/assets\/entry\.client-[^/]+\.js$/;
 
 /** Holds the client entry, so the gate shows without the application; returns its release. */
 async function holdClientEntry(page: Page): Promise<() => void> {
@@ -491,21 +499,6 @@ test.describe('gate', () => {
 	});
 });
 
-/** Fails the requests for the client entry, as a network error or a content blocker does. */
-async function failClientEntry(page: Page, held: Promise<void> = Promise.resolve()): Promise<void> {
-	await page.route(CLIENT_ENTRY, async (route) => {
-		await held;
-		await route.abort();
-	});
-}
-
-/** Serves `code` as the client entry. */
-async function replaceClientEntry(page: Page, code: string): Promise<void> {
-	await page.route(CLIENT_ENTRY, (route) =>
-		route.fulfill({ contentType: 'text/javascript', body: code }),
-	);
-}
-
 /** Whether the inline script has found that the application cannot take the gate over. */
 function gateFailed(page: Page): Promise<boolean> {
 	return page.evaluate(() => window.jaGate?.failed ?? false);
@@ -536,23 +529,6 @@ async function expectPageWithoutApplication(
 	await page.reload();
 	await expect(page.locator('html')).not.toHaveAttribute('data-gate');
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-}
-
-/** Message of the error thrown by the client entry that fails while it evaluates. */
-const ENTRY_ERROR = 'the client entry failed';
-
-/** Event on which the client entry that fails imports the real one (`?late`). */
-const LATE_START_EVENT = 'e2e-late-start';
-
-/**
- * Expects the page shown by the inline script laid out as without JavaScript:
- * not split into screens, it scrolls as a document, the output with it.
- */
-async function expectPageScrollsAsDocument(page: Page): Promise<void> {
-	await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
-	expect(
-		await page.locator('[data-output]').evaluate((output) => getComputedStyle(output).overflowY),
-	).toBe('visible');
 }
 
 test.describe('a gate the application cannot take over', () => {
@@ -603,7 +579,7 @@ test.describe('a gate the application cannot take over', () => {
 
 		test('Skip intro shows the page', async ({ page }) => {
 			const introChunks = recordIntroChunkRequests(page);
-			await replaceClientEntry(page, `throw new Error(${JSON.stringify(ENTRY_ERROR)});`);
+			await replaceClientEntry(page, THROWING_ENTRY);
 			await page.goto('/skills');
 			expect(await gateFailed(page), 'found by the load event').toBe(true);
 			await expectGateFailed(page);
@@ -658,16 +634,12 @@ test.describe('a gate the application cannot take over', () => {
 
 		test('the application takes the page over', async ({ page }) => {
 			const introChunks = recordIntroChunkRequests(page);
-			await replaceClientEntry(
-				page,
-				`addEventListener(${JSON.stringify(LATE_START_EVENT)}, () => import(\`\${import.meta.url}?late\`), { once: true });
-throw new Error(${JSON.stringify(ENTRY_ERROR)});`,
-			);
+			await replaceClientEntry(page, LATE_ENTRY);
 			await page.goto('/skills');
 			await expectGateFailed(page);
 			await page.keyboard.press('Escape');
 			await expectTerminalShown(page);
-			await page.evaluate((name) => window.dispatchEvent(new Event(name)), LATE_START_EVENT);
+			await startLate(page);
 			await expect(page.locator('.gate'), 'the gate unmounted by the application').toHaveCount(0);
 			await expect(page.locator('html')).not.toHaveAttribute('data-gate');
 			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -682,11 +654,11 @@ throw new Error(${JSON.stringify(ENTRY_ERROR)});`,
 		});
 	});
 
-	test(`a client entry that does not start is given up ${GATE_TAKEOVER_TIMEOUT_MS} ms after load`, async ({
+	test(`a client entry that does not start is given up ${START_TIMEOUT_MS} ms after load`, async ({
 		page,
 	}) => {
 		const introChunks = recordIntroChunkRequests(page);
-		await replaceClientEntry(page, 'export {};');
+		await replaceClientEntry(page, IDLE_ENTRY);
 		await page.goto('/skills');
 		expect(await gateFailed(page), 'at the load event').toBe(false);
 		await expectGateFailed(page);
