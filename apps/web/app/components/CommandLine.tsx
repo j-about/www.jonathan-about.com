@@ -96,7 +96,7 @@ export function CommandLine({
 							<li key={candidate}>
 								<button
 									type="button"
-									className="button"
+									className="button completion"
 									onClick={() => {
 										handFocus(inputRef.current);
 										setValue(`${candidate} `);

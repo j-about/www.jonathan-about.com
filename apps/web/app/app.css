@@ -564,6 +564,17 @@ code::after {
 }
 
 /*
+ * A candidate wraps where it would be wider than the console: `cd projects/`
+ * and a project's slug, which can be longer than a narrow window's line.
+ */
+
+.completion {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+/*
  * Prompt, field and help button on one line when they fit. The field asks for
  * the width of its placeholder: a hidden copy of it (`data-placeholder`) sizes
  * the field's only column, which the input fills. When the row is narrower,
