@@ -1,13 +1,25 @@
 import type { Locator, Page } from '@playwright/test';
 import { expectNoAxeViolations } from './support/axe.ts';
+import { contrastRatio, hexColour, lightestPixel } from './support/contrast.ts';
 import { expect, test } from './support/fixtures.ts';
 import { connectButton, expectIntroPlaying } from './support/intro.ts';
+import { decodePng } from './support/png.ts';
 import { SEED } from './support/seed.ts';
 import { CONTENT_PATHS, runCommand, statusBar, waitForTerminal } from './support/terminal.ts';
 
 /** Text on black, and black on text: the colours of a focused or hovered control. */
 const TEXT = 'rgb(121, 253, 173)';
 const BLACK = 'rgb(0, 0, 0)';
+
+/** The custom properties of the colours of text on the background: text, secondary, emphasis. */
+const TEXT_COLOURS = ['--colour-text', '--colour-glow', '--colour-cursor'] as const;
+
+/** The viewports at which the lightest pixel of the CRT texture is measured. */
+const TEXTURE_VIEWPORTS = [
+	{ width: 1280, height: 800 },
+	{ width: 390, height: 844 },
+	{ width: 320, height: 568 },
+] as const;
 
 /** Presses Tab until `target` has focus. */
 async function tabTo(page: Page, target: Locator): Promise<void> {
@@ -76,6 +88,34 @@ test.describe('accessibility', () => {
 		expect(await decoration(previous)).toBe('line-through');
 		const sound = statusBar(page).getByRole('button', { name: SEED.labels.sound });
 		expect(await decoration(sound)).toBe('none');
+	});
+
+	test('every text colour keeps 7:1 against the lightest pixel of the CRT texture', async ({
+		page,
+	}) => {
+		await page.goto('/');
+		await waitForTerminal(page);
+		const colours = await page.evaluate((names) => {
+			const style = getComputedStyle(document.documentElement);
+			return names.map((name) => [name, style.getPropertyValue(name)] as const);
+		}, TEXT_COLOURS);
+		await page.evaluate(() => {
+			for (const element of document.body.children) {
+				if (element instanceof HTMLElement || element instanceof SVGElement) {
+					element.style.opacity = '0';
+				}
+			}
+		});
+		for (const viewport of TEXTURE_VIEWPORTS) {
+			await page.setViewportSize(viewport);
+			const background = lightestPixel(decodePng(await page.screenshot()));
+			for (const [name, value] of colours) {
+				expect(
+					contrastRatio(hexColour(value), background),
+					`${name} (${value}) on rgb(${background.join(' ')}) at ${viewport.width}x${viewport.height}`,
+				).toBeGreaterThanOrEqual(7);
+			}
+		}
 	});
 
 	test.describe('gate', () => {

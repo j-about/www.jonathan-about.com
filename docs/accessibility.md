@@ -13,10 +13,19 @@ tests check, and the manual checks with screen readers that the automated tests 
 - **Colour.** Text is phosphor green `#79fdad` on black (16.5:1); secondary text and disabled
   controls are `#3eb15d` (7.7:1); a focused or hovered link or button (menu, status bar, links of
   the output, buttons of the log, completions, gate) is black on `#79fdad` (16.5:1), the current
-  page of the menu black on `#3eb15d` (7.7:1). Focus also has a 2 px `#b2f7d9` outline, which is all
-  a focused command field or output block shows. Meaning never relies on colour alone: the current
-  page has `aria-current="page"`, and disabled buttons have `aria-disabled` and a line through their
-  label.
+  page of the menu black on `#3eb15d` (7.7:1). Headings `h3` to `h6`, strong text, code and the
+  commands that `help` lists are `#b2f7d9` (17.2:1). Focus also has a 2 px `#b2f7d9` outline, which
+  is all a focused command field or output block shows. Meaning never relies on colour alone: the
+  current page has `aria-current="page"`, and disabled buttons have `aria-disabled` and a line
+  through their label.
+- **CRT texture.** A fixed layer between the black background and the text (`body::before` in
+  `app/app.css`) darkens the background with its scanlines and vignette and lightens it with its
+  phosphor glow, most at the centre of the window. Its lightest pixel, measured in screenshots of
+  the pages of the menu and the 404 page at 1280x800, 390x844 and 320x568, is `rgb(6 16 9)` in
+  Chromium and `rgb(6 16 8)` in Firefox and WebKit. Against `rgb(6 16 9)`, text is 15.16:1,
+  secondary text 7.04:1 and `#b2f7d9` 15.84:1; the controls drawn black on a colour have their own
+  background and keep their ratios. With `prefers-contrast: more` or forced colours, the texture
+  and the glow around text are off.
 - **Screens.** The blocks of the screens not shown are visually hidden but stay in the accessibility
   tree, so a screen reader reads the whole page in order. Moving focus to a link or button of
   another screen (Tab, a screen reader's focus) shows that screen. Screen changes are announced
@@ -101,6 +110,9 @@ tests check, and the manual checks with screen readers that the automated tests 
 - **Focus and state** (`e2e/accessibility.spec.ts`): a link of the output and a button of the log,
   focused with Tab, are black on `#79fdad` with the outline; a disabled status bar button is struck
   through and an enabled one is not.
+- **Contrast on the CRT texture** (`e2e/accessibility.spec.ts`): with the page made transparent, the
+  lightest pixel of a screenshot at 1280x800, 390x844 and 320x568, in Chromium, Firefox and WebKit
+  on desktop and phone, leaves the three text colours, read from the stylesheet, at 7:1 or more.
 - **Pages without content** (`e2e/stack/directus-down.spec.ts`): the 503 page has `main` and
   `contentinfo` but no menu, and its status bar's sound toggle, present before any interaction,
   suspends the hum that the first key press starts.

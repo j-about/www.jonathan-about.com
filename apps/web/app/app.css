@@ -4,9 +4,11 @@
  * text #79FDAD on #000000 (16.5:1), secondary text in the glow colour
  * #3EB15D (7.7:1), focus and emphasis in the cursor colour #B2F7D9.
  *
- * The CRT texture (phosphor glow, vignette, scanlines) is a fixed layer
- * behind the text: it only touches the black background, so it never lowers
- * the contrast of the text, and it never moves.
+ * The CRT texture (body::before: scanlines, vignette, phosphor glow) is a
+ * fixed layer between the black background and the text, and it never moves.
+ * The scanlines and the vignette darken the background; the glow lightens its
+ * centre, to rgb(6 16 9) at most, against which every text colour keeps 7:1
+ * or more (7.04:1 for #3EB15D).
  */
 
 @import "@jonathan-about/fonts/fonts.css";
