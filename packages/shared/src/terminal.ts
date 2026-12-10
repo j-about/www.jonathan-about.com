@@ -42,6 +42,41 @@ export function lineColumns(line: string): number {
 	return column;
 }
 
+/** ASCII art as the website draws it (`drawnArt`). */
+export interface DrawnArt {
+	/** Lines drawn, each without the whitespace at its end. */
+	readonly lines: readonly string[];
+	/**
+	 * Index, from 0, of the first line drawn among the lines of the text: the
+	 * number of blank lines left out before it. 0 when nothing is drawn.
+	 */
+	readonly firstLine: number;
+}
+
+/** Line breaks of stored text: LF, CR LF and CR. */
+const LINE_BREAK = /\r\n|\r|\n/;
+
+/**
+ * ASCII art as the website draws it: the text split at every line break,
+ * without the whitespace at the end of each line (what `trimEnd` removes:
+ * spaces, tabs and the other Unicode white space), and without the lines left
+ * blank by that at its start and end. Blank lines between drawn lines stay.
+ */
+export function drawnArt(text: string): DrawnArt {
+	const lines = text.split(LINE_BREAK).map((line) => line.trimEnd());
+	const firstLine = lines.findIndex((line) => line !== '');
+	if (firstLine === -1) {
+		return { lines: [], firstLine: 0 };
+	}
+	const end = lines.findLastIndex((line) => line !== '') + 1;
+	return { lines: lines.slice(firstLine, end), firstLine };
+}
+
+/** Width of ASCII art in terminal columns: the width of its widest line, 0 without lines. */
+export function artColumns(lines: readonly string[]): number {
+	return lines.reduce((widest, line) => Math.max(widest, lineColumns(line)), 0);
+}
+
 /** Colours of the terminal after the intro, sampled from the reference. */
 export const TERMINAL_COLOURS = {
 	background: '#000000',

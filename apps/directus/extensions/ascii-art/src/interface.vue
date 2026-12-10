@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
- * ASCII art editor: a monospace textarea, its size in terminal columns and
- * rows, a warning when it is wider than the smallest screen, and a preview in
- * the website's terminal face, colours and size, with the website's row height
- * and tab stops.
+ * ASCII art editor: a monospace textarea, the size of the drawing in terminal
+ * columns and rows, a warning when it is wider than the smallest screen, and a
+ * preview in the website's terminal face, colours and size, with the website's
+ * row height and tab stops. The size, the warning and the preview describe the
+ * drawing as the website draws it (`drawnArt`): without the whitespace at line
+ * ends and the blank lines at its start and end, which the stored text keeps.
  *
  * The textarea is styled with the theme tokens of the Studio's text areas.
  * Only user input emits a value, so a stored drawing that is not edited stays
@@ -11,6 +13,7 @@
  */
 import {
 	ASCII_ART_LINE_HEIGHT,
+	drawnArt,
 	SMALLEST_VIEWPORT,
 	SMALLEST_VIEWPORT_COLUMNS,
 	TAB_SIZE,
@@ -23,7 +26,7 @@ import {
 	useTerminalFont,
 } from '@jonathan-about/studio';
 import { computed, useId } from 'vue';
-import { measureArt, toEditorText, toStoredText } from './art.ts';
+import { linesOf, measureArt, toEditorText, toStoredText } from './art.ts';
 import { catalogue } from './messages.ts';
 
 defineOptions({ inheritAttrs: false });
@@ -57,22 +60,30 @@ const warningId = useId();
 const captionId = useId();
 
 const editorText = computed(() => toEditorText(props.value ?? ''));
+/** The drawing as the website draws it. */
+const drawnText = computed(() => drawnArt(editorText.value).lines.join('\n'));
 const measures = computed(() => measureArt(props.value ?? '', SMALLEST_VIEWPORT_COLUMNS));
 const tooWide = computed(() => measures.value.columns > SMALLEST_VIEWPORT_COLUMNS);
 const editorLabel = computed(() => fieldLabelOf(props.fieldData) ?? messages.value.editorLabel);
 const editorRows = computed(() =>
-	Math.min(MAX_EDITOR_ROWS, Math.max(MIN_EDITOR_ROWS, measures.value.rows + 1)),
+	Math.min(MAX_EDITOR_ROWS, Math.max(MIN_EDITOR_ROWS, linesOf(editorText.value).length + 1)),
 );
 const describedBy = computed(() => (tooWide.value ? `${sizeId} ${warningId}` : sizeId));
 
 const sizeDetails = computed(() => {
-	const { lineEnding, tabs } = measures.value;
+	const { lineEnding, tabs, blankEdgeLines, trailingWhitespace } = measures.value;
 	const details: string[] = [];
 	if (lineEnding !== 'none') {
 		details.push(messages.value.lineEnding[lineEnding]);
 	}
 	if (tabs > 0) {
 		details.push(messages.value.tabs(tabs, TAB_SIZE));
+	}
+	if (blankEdgeLines > 0) {
+		details.push(messages.value.blankEdgeLines(blankEdgeLines));
+	}
+	if (trailingWhitespace) {
+		details.push(messages.value.trailingWhitespace);
 	}
 	return details;
 });
@@ -138,8 +149,8 @@ function onInput(event: Event): void {
 			</figcaption>
 			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the screen scrolls wide drawings, and keyboard users scroll it once it has focus -->
 			<section tabindex="0" class="screen" :aria-labelledby="captionId" data-testid="ascii-art-screen">
-				<div v-if="editorText !== ''" class="page">
-					<pre class="art" :style="artStyle" data-testid="ascii-art-preview">{{ editorText }}</pre>
+				<div v-if="drawnText !== ''" class="page">
+					<pre class="art" :style="artStyle" data-testid="ascii-art-preview">{{ drawnText }}</pre>
 					<span
 						v-if="tooWide"
 						class="limit"

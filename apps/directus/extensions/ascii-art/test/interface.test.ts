@@ -1,4 +1,4 @@
-import { ASCII_ART_LINE_HEIGHT, TAB_SIZE } from '@jonathan-about/shared/terminal';
+import { ASCII_ART_LINE_HEIGHT, drawnArt, TAB_SIZE } from '@jonathan-about/shared/terminal';
 import { studioComponents } from '@jonathan-about/studio/components';
 import { type FakeFontLoading, installFakeFontLoading } from '@jonathan-about/studio/testing';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -58,12 +58,28 @@ afterEach(() => {
 });
 
 describe('ascii-art interface', () => {
-	it('shows the stored drawing in the editor and in the preview, unchanged', async () => {
+	it('shows the stored drawing in the editor, and in the preview as the website draws it', async () => {
 		const view = mountInterface({ value: seededLogo });
 		await flushPromises();
 		expect(editor(view).value).toBe(seededLogo);
-		expect(view.get('[data-testid="ascii-art-preview"]').element.textContent).toBe(seededLogo);
+		expect(view.get('[data-testid="ascii-art-preview"]').element.textContent).toBe(
+			drawnArt(seededLogo).lines.join('\n'),
+		);
 		expect(emittedValues(view)).toEqual([]);
+	});
+
+	it('previews the drawing without whitespace at line ends and blank lines around it', () => {
+		const view = mountInterface({ value: '\n \n /\\  \n\t( o )\t\n\n' });
+		expect(view.get('[data-testid="ascii-art-preview"]').element.textContent).toBe(' /\\\n\t( o )');
+		expect(view.get('[data-testid="ascii-art-size"]').text()).toBe(
+			'13\u00a0columns × 2\u00a0rows · LF line breaks · 1\u00a0tab, each up to the next multiple of 8 columns · 3\u00a0blank lines at the start or end, not drawn · whitespace at line ends, not drawn',
+		);
+	});
+
+	it('shows no drawing for blank text, as the website', () => {
+		const view = mountInterface({ value: ' \n\t\n' });
+		expect(view.find('[data-testid="ascii-art-preview"]').exists()).toBe(false);
+		expect(view.get('[data-testid="ascii-art-screen"]').text()).toBe('No drawing yet.');
 	});
 
 	it('emits the typed text byte for byte, starting from the seeded logo', async () => {
@@ -111,7 +127,7 @@ describe('ascii-art interface', () => {
 	it('counts the columns and rows of the drawing', async () => {
 		const view = mountInterface({ value: seededLogo });
 		expect(view.get('[data-testid="ascii-art-size"]').text()).toBe(
-			'35\u00a0columns × 18\u00a0rows · LF line breaks',
+			'34\u00a0columns × 18\u00a0rows · LF line breaks · whitespace at line ends, not drawn',
 		);
 		await view.setProps({ value: 'ab\tc' });
 		expect(view.get('[data-testid="ascii-art-size"]').text()).toBe(
@@ -122,6 +138,18 @@ describe('ascii-art interface', () => {
 	it('does not warn for a drawing of 36 columns', () => {
 		const view = mountInterface({ value: 'x'.repeat(36) });
 		expect(view.find('[data-testid="ascii-art-warning"]').exists()).toBe(false);
+	});
+
+	it('does not warn for whitespace past 36 columns, which the website does not draw', () => {
+		const view = mountInterface({ value: `${'x'.repeat(30)}${' '.repeat(20)}\n` });
+		expect(view.find('[data-testid="ascii-art-warning"]').exists()).toBe(false);
+	});
+
+	it('names the lines over the limit as the editor numbers them', () => {
+		const view = mountInterface({ value: ['', '', 'x', 'x'.repeat(37)].join('\n') });
+		expect(view.get('[data-testid="ascii-art-warning"]').text()).toContain(
+			'Line over the limit: 4.',
+		);
 	});
 
 	it('warns when the drawing is wider than 36 columns and names the lines', () => {
@@ -141,6 +169,10 @@ describe('ascii-art interface', () => {
 		const view = mountInterface({ value: 'x'.repeat(40) }, 'fr-FR');
 		expect(view.get('[data-testid="ascii-art-size"]').text()).toBe(
 			'40\u00a0colonnes × 1\u00a0ligne',
+		);
+		const trimmed = mountInterface({ value: '\nab \n\n' }, 'fr-FR');
+		expect(trimmed.get('[data-testid="ascii-art-size"]').text()).toBe(
+			'2\u00a0colonnes × 1\u00a0ligne · sauts de ligne LF · 2\u00a0lignes vides au début ou à la fin, non dessinées · blancs en fin de ligne, non dessinés',
 		);
 		expect(view.get('[data-testid="ascii-art-warning"]').text()).toContain(
 			'plus que les 36 colonnes du plus petit écran',

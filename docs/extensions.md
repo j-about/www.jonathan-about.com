@@ -9,7 +9,7 @@ French, English otherwise.
 
 | Extension       | Interface id    | Field                          | Field type                   | Bundle  |
 | --------------- | --------------- | ------------------------------ | ---------------------------- | ------- |
-| `ascii-art`     | `ascii-art`     | `projects.ascii_logo`          | `text`                       | 30.5 kB |
+| `ascii-art`     | `ascii-art`     | `projects.ascii_logo`          | `text`                       | 31.4 kB |
 | `intro-preview` | `intro-preview` | `intro_settings.intro_preview` | alias, no data, presentation | 52.4 kB |
 
 The fields are assigned in the versioned configuration (`apps/directus/sync/`). The hooks run on
@@ -22,15 +22,28 @@ A monospace editor for the ASCII logo of a project, with:
 
 - a native `<textarea>` styled with the Studio's text-area tokens, labelled with the field name;
 - the size of the drawing in terminal columns and rows, its line breaks (LF, CR LF, CR or mixed)
-  and its tabs. Columns are counted as the website counts them (`lineColumns` from
-  `@jonathan-about/shared/terminal`): a tab reaches the next tab stop, every `TAB_SIZE` (8) columns;
+  and its tabs;
 - a warning when the drawing is wider than 36 columns, the width of the smallest screen the
-  website supports (320 × 568), with the number of lines over the limit;
+  website supports (320 × 568), with the numbers of the lines over the limit;
 - a preview at the website's size (16 px Courier Prime, terminal colours, phosphor glow) with a
   dashed line at column 36. Like the website's logo, it draws rows `ASCII_ART_LINE_HEIGHT` (1.15)
   times the font size apart and puts tab stops every `TAB_SIZE` columns. The preview scrolls
   sideways for wide drawings and takes keyboard focus so that it can be scrolled with the arrow
   keys.
+
+The size, the warning and the preview describe the drawing as the website draws it, with
+`drawnArt` from `@jonathan-about/shared/terminal`, the function the website's `AsciiLogo` uses: the
+text is split at every line break, the whitespace at the end of each line (spaces, tabs and the
+other characters JavaScript's `trimEnd` removes) is left out, and so are the lines left blank at the
+start and the end; blank lines between drawn lines stay. Columns are counted on the lines drawn as
+the website counts them (`artColumns` and `lineColumns`): one per code point, a tab up to the next
+tab stop, every `TAB_SIZE` (8) columns. Rows are the lines drawn, and the tabs counted are those
+drawn. When the text holds what is not drawn, the size line says so: `2 lignes vides au début ou à
+la fin, non dessinées` (a line break at the very end of the text does not start another line) and
+`blancs en fin de ligne, non dessinés`. The seeded logo measures 34 columns × 18 rows: three of its
+lines are 35 characters long only because they end with a space. The warning numbers the lines over
+the limit as the editor does, from the first line of the text, blank lines at the start included.
+An empty or blank text shows no drawing, as on the website.
 
 The value is kept byte for byte. A textarea only holds LF line breaks, so the editor shows the text
 with LF and, when the stored text uses CR LF or CR throughout, writes the edited text back with that
