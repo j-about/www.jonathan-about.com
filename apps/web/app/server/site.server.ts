@@ -1,16 +1,20 @@
 /**
  * Everything the website answers besides its static files and health
- * endpoints, as an Express router:
+ * endpoints, as an Express router. Each request is dispatched once, on the
+ * path of its URL on the site's origin (dot segments resolved), in this
+ * order:
  *
+ * - a target that is not a valid path: `400`;
  * - the resource endpoints of `app/server/resources.server.ts`, through the
  *   Web `Request`/`Response` adapter. Their paths are matched as the pages'
- *   are, with React Router's `matchRoutes` on the path of the request URL:
- *   case-insensitive, a trailing slash allowed, parameters decoded, and a
- *   path that cannot be decoded matched as it is;
- * - `GET /_data/<path>?<search>`: the route data of a location as JSON
- *   (`{ layout, page }`), with the status the document of that location
- *   would have, for client-side navigation;
- * - every other `GET` or `HEAD` request: the HTML document of the location
+ *   are, with React Router's `matchRoutes`: case-insensitive, a trailing
+ *   slash allowed, parameters decoded, and a path that cannot be decoded
+ *   matched as it is;
+ * - any other method than `GET` or `HEAD`: `405`;
+ * - `GET /_data/<path>?<search>` (the prefix in any letter case): the route
+ *   data of a location as JSON (`{ layout, page }`), with the status the
+ *   document of that location would have, for client-side navigation;
+ * - every other request: the HTML document of the location
  *   (`app/entry.server.tsx`), its data loaded before rendering starts.
  *
  * Every response gets the headers of `app/server/response-headers.server.ts`.
@@ -20,7 +24,7 @@
  */
 
 import type { ServerResponse } from 'node:http';
-import express, { type Request as ExpressRequest, type RequestHandler } from 'express';
+import express, { type Request as ExpressRequest } from 'express';
 import { matchRoutes } from 'react-router';
 import { type DocumentRender, renderDocument } from '../entry.server.tsx';
 import {
@@ -150,148 +154,159 @@ export function matchResource(pathname: string, method: string): ResourceMatch |
 	return { handler: route.handler, params };
 }
 
-/** Answers the requests for a resource endpoint; passes every other request on. */
-function resourceRoutes(services: ServerServices): RequestHandler {
-	return async (request, response, next) => {
-		const url = siteUrl(services, request);
-		const match = url === null ? null : matchResource(url.pathname, request.method);
-		if (url === null || match === null) {
-			next();
-			return;
-		}
-		const context = requestContext(services, request, response, url);
-		const { scope, signal } = context;
-		let webResponse: Response;
-		try {
-			webResponse = await match.handler(toWebRequest(request, url, signal), scope, match.params);
-		} catch (error) {
-			context.reportFailure(error);
-			webResponse = textResponse(500, 'Internal Server Error\n');
-		}
-		try {
-			await sendWithHeaders(response, webResponse, scope, request.method);
-		} catch (error) {
-			services.logger.error('Request failed', {
-				method: request.method,
-				path: loggablePath(url.pathname),
-				error: errorFields(error),
-			});
-		}
-	};
-}
-
-/**
- * The context of a `GET` or `HEAD` request for a location; `null` once any
- * other request is answered: 400 for a target that is not a valid path, 405
- * for another method.
- */
-async function readableContext(
+async function answerResource(
 	services: ServerServices,
 	request: ExpressRequest,
 	response: ServerResponse,
-): Promise<RequestContext | null> {
-	const url = siteUrl(services, request);
-	const method = request.method;
-	if (url !== null && (method === 'GET' || method === 'HEAD')) {
-		return requestContext(services, request, response, url);
+	url: URL,
+	match: ResourceMatch,
+): Promise<void> {
+	const context = requestContext(services, request, response, url);
+	const { scope, signal } = context;
+	let webResponse: Response;
+	try {
+		webResponse = await match.handler(toWebRequest(request, url, signal), scope, match.params);
+	} catch (error) {
+		context.reportFailure(error);
+		webResponse = textResponse(500, 'Internal Server Error\n');
 	}
+	try {
+		await sendWithHeaders(response, webResponse, scope, request.method);
+	} catch (error) {
+		services.logger.error('Request failed', {
+			method: request.method,
+			path: loggablePath(url.pathname),
+			error: errorFields(error),
+		});
+	}
+}
+
+/**
+ * Answers a request that is not for a location: 400 for a target that is
+ * not a valid path, read without the preview cookie, and 405 for a method
+ * other than `GET` or `HEAD`.
+ */
+async function refuse(
+	services: ServerServices,
+	request: ExpressRequest,
+	response: ServerResponse,
+	url: URL | null,
+): Promise<void> {
 	const scope = createRequestScope(services, url === null ? null : (request.get('Cookie') ?? null));
 	await sendWithHeaders(
 		response,
 		url === null ? badRequest() : methodNotAllowedResponse(DOCUMENT_METHODS),
 		scope,
-		method,
+		request.method,
 	);
-	return null;
 }
 
-/** The location of a data request: the path after the prefix, and the search. */
-function dataLocation(url: URL): { readonly pathname: string; readonly search: string } {
-	const pathname = url.pathname.slice(DATA_PATH_PREFIX.length);
-	return { pathname: pathname === '' ? '/' : pathname, search: url.search };
+/**
+ * The location of a data request, the path after the `/_data` prefix (`/`
+ * when nothing follows it); `null` when `pathname` is not under the prefix.
+ */
+export function dataLocationPath(pathname: string): string | null {
+	const prefix = pathname.slice(0, DATA_PATH_PREFIX.length);
+	const rest = pathname.slice(DATA_PATH_PREFIX.length);
+	if (prefix.toLowerCase() !== DATA_PATH_PREFIX || !(rest === '' || rest.startsWith('/'))) {
+		return null;
+	}
+	return rest === '' ? '/' : rest;
 }
 
-function dataHandler(services: ServerServices): RequestHandler {
-	return async (request, response) => {
-		const context = await readableContext(services, request, response);
-		if (context === null) {
-			return;
-		}
-		const { scope, url } = context;
-		const method = request.method;
-		const data: RouteData = await loadRoute(
-			scope,
-			dataLocation(url).pathname,
-			context.reportFailure,
-		);
-		response.statusCode = statusOf(data.page);
-		response.setHeader('Content-Type', 'application/json; charset=utf-8');
-		response.setHeader('X-Robots-Tag', NOINDEX);
-		applyResponseHeaders(response, scope, []);
-		response.end(method === 'HEAD' ? undefined : JSON.stringify(data));
-	};
+async function answerData(
+	request: ExpressRequest,
+	response: ServerResponse,
+	context: RequestContext,
+	pathname: string,
+): Promise<void> {
+	const { scope } = context;
+	const data: RouteData = await loadRoute(scope, pathname, context.reportFailure);
+	response.statusCode = statusOf(data.page);
+	response.setHeader('Content-Type', 'application/json; charset=utf-8');
+	response.setHeader('X-Robots-Tag', NOINDEX);
+	applyResponseHeaders(response, scope, []);
+	response.end(request.method === 'HEAD' ? undefined : JSON.stringify(data));
 }
 
-function documentHandler(options: SiteOptions): RequestHandler {
+async function answerDocument(
+	options: SiteOptions,
+	request: ExpressRequest,
+	response: ServerResponse,
+	context: RequestContext,
+): Promise<void> {
 	const { services, scripts } = options;
-	return async (request, response) => {
-		const context = await readableContext(services, request, response);
-		if (context === null) {
-			return;
-		}
-		const { scope, url, signal } = context;
-		const method = request.method;
-		const data = await loadRoute(scope, url.pathname, context.reportFailure);
-		const showGate = showsGate(
-			{ headers: { get: (name) => request.get(name) ?? null } },
-			scope.state.preview,
-		);
-		const payload: DocumentPayload = {
-			document: {
-				showGate,
-				preview: scope.state.preview,
-				visualEditorOrigin: scope.state.preview ? services.environment.directusPublicUrl : null,
-				introModules: showGate ? scripts.introModules : [],
-			},
-			data,
-		};
-		const origins = await policyOrigins(scope);
-		const render: DocumentRender = {
-			nonce: scope.state.nonce,
-			payload,
-			scripts,
-			setHeaders: (target) => {
-				applyResponseHeaders(target, scope, origins);
-			},
-			reportError: (error, streaming) => {
-				if (streaming) {
-					services.logger.error('Streaming render failed', {
-						path: loggablePath(url.pathname),
-						error: errorFields(error),
-					});
-				} else {
-					context.reportFailure(error);
-				}
-			},
-		};
-		await renderDocument(
-			response,
-			{
-				method,
-				location: { pathname: url.pathname, search: url.search },
-				userAgent: request.get('User-Agent') ?? null,
-				signal,
-			},
-			render,
-		);
+	const { scope, url, signal } = context;
+	const data = await loadRoute(scope, url.pathname, context.reportFailure);
+	const showGate = showsGate(
+		{ headers: { get: (name) => request.get(name) ?? null } },
+		scope.state.preview,
+	);
+	const payload: DocumentPayload = {
+		document: {
+			showGate,
+			preview: scope.state.preview,
+			visualEditorOrigin: scope.state.preview ? services.environment.directusPublicUrl : null,
+			introModules: showGate ? scripts.introModules : [],
+		},
+		data,
 	};
+	const origins = await policyOrigins(scope);
+	const render: DocumentRender = {
+		nonce: scope.state.nonce,
+		payload,
+		scripts,
+		setHeaders: (target) => {
+			applyResponseHeaders(target, scope, origins);
+		},
+		reportError: (error, streaming) => {
+			if (streaming) {
+				services.logger.error('Streaming render failed', {
+					path: loggablePath(url.pathname),
+					error: errorFields(error),
+				});
+			} else {
+				context.reportFailure(error);
+			}
+		},
+	};
+	await renderDocument(
+		response,
+		{
+			method: request.method,
+			location: { pathname: url.pathname, search: url.search },
+			userAgent: request.get('User-Agent') ?? null,
+			signal,
+		},
+		render,
+	);
 }
 
 export const createSiteRouter: SiteRouterFactory = (options) => {
 	const { services } = options;
 	const router = express.Router();
-	router.use(resourceRoutes(services));
-	router.use(DATA_PATH_PREFIX, dataHandler(services));
-	router.use(documentHandler(options));
+	router.use(async (request, response) => {
+		const url = siteUrl(services, request);
+		if (url === null) {
+			await refuse(services, request, response, null);
+			return;
+		}
+		const resource = matchResource(url.pathname, request.method);
+		if (resource !== null) {
+			await answerResource(services, request, response, url, resource);
+			return;
+		}
+		if (request.method !== 'GET' && request.method !== 'HEAD') {
+			await refuse(services, request, response, url);
+			return;
+		}
+		const context = requestContext(services, request, response, url);
+		const dataPath = dataLocationPath(url.pathname);
+		if (dataPath === null) {
+			await answerDocument(options, request, response, context);
+		} else {
+			await answerData(request, response, context, dataPath);
+		}
+	});
 	return router;
 };

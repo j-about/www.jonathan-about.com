@@ -517,17 +517,19 @@ status bar replaces.
    request's scope (`app/server/scope.server.ts`): the CSP nonce, the preview cookie check and a
    content reader that reads each resource at most once per request. The scope is passed explicitly
    to the loaders and handlers.
-4. The resource endpoints (`/api/revalidate`, `/api/preview/…`, `/media/…`, `/sitemap.xml`,
-   `/robots.txt`) have a route table of their own, matched like the pages with React Router's
-   `matchRoutes` on the path of the request URL: case-insensitive, a trailing slash allowed,
-   parameters decoded, and a path that cannot be decoded matched as it is (an unknown media file or
-   preview token, then: 404). Their handlers take a Web `Request` and return a `Response`
-   (`app/server/resources.server.ts`, through `app/server/web-adapter.server.ts`). A response body
-   is streamed to the client; when the client goes away first, the rest of the body is cancelled and
-   nothing is logged, while a body that fails is logged as `Request failed`.
-5. `GET /_data/<path>?<search>` answers the data of a location (see "Data" below); any other `GET`
-   or `HEAD` request gets the document of its location. Other methods get 405 with
-   `Allow: GET, HEAD`.
+4. The site router dispatches each request once, on the path of its URL with the dot segments
+   resolved; a request target that is not a path gets 400. The resource endpoints
+   (`/api/revalidate`, `/api/preview/…`, `/media/…`, `/sitemap.xml`, `/robots.txt`) have a route
+   table of their own, matched like the pages with React Router's `matchRoutes`: case-insensitive, a
+   trailing slash allowed, parameters decoded, and a path that cannot be decoded matched as it is
+   (an unknown media file or preview token, then: 404). Their handlers take a Web `Request` and
+   return a `Response` (`app/server/resources.server.ts`, through
+   `app/server/web-adapter.server.ts`). A response body is streamed to the client; when the client
+   goes away first, the rest of the body is cancelled and nothing is logged, while a body that fails
+   is logged as `Request failed`.
+5. Other methods than `GET` and `HEAD` get 405 with `Allow: GET, HEAD`. `GET /_data/<path>?<search>`
+   (the prefix in any letter case) answers the data of a location (see "Data" below); any other
+   request gets the document of its location.
 6. One function sets the Content-Security-Policy, `Cache-Control` (`private, no-cache` unless the
    handler set one), the preview headers and `Retry-After` on 503 responses, for documents, data and
    resource responses alike (`app/server/response-headers.server.ts`).
@@ -701,12 +703,13 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   completion, screens (their address, and a screen that overflows once laid out), the focus rule,
   page change, intro content, intro host with a fake engine and a fake frame scheduler (idle
   prefetch, deferred start, skip and unmount before it), gate, route data and its JSON data block,
-  the client data store, history entry keys, the site router with its data endpoint, documents
-  (including pages that fail to render) and resource endpoints (malformed parameters, cookies,
-  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
-  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
-  the web application, precompressed static files, the server-only import guard) and the component
-  tests of the page outputs and the terminal (Vitest, happy-dom).
+  the client data store, history entry keys, the site router with its data endpoint (told from
+  documents after dot segments resolve), documents (including pages that fail to render) and
+  resource endpoints (malformed parameters, cookies, `HEAD`, bodies abandoned by the client or
+  failing), the document renderer (render errors before and after the response starts, crawlers,
+  the timeout, clients that go away), the error handler of the web application, precompressed
+  static files, the server-only import guard) and the component tests of the page outputs and the
+  terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive

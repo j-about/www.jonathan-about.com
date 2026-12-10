@@ -95,6 +95,36 @@ async function get(path: string, init: RequestInit = {}): Promise<Response> {
 	return fetch(`${base}${path}`, init);
 }
 
+interface RawResponse {
+	readonly status: number;
+	readonly contentType: string | undefined;
+	readonly setCookie: readonly string[];
+	readonly body: string;
+}
+
+/** Sends `GET path` with the path exactly as given: no dot segment resolved, nothing encoded. */
+function getRawPath(path: string): Promise<RawResponse> {
+	return new Promise((resolve, reject) => {
+		const outgoing = httpRequest(`${base}${path}`, { path }, (incoming) => {
+			let body = '';
+			incoming.setEncoding('utf8');
+			incoming.on('data', (chunk: string) => {
+				body += chunk;
+			});
+			incoming.once('end', () => {
+				resolve({
+					status: incoming.statusCode ?? 0,
+					contentType: incoming.headers['content-type'],
+					setCookie: incoming.headers['set-cookie'] ?? [],
+					body,
+				});
+			});
+		});
+		outgoing.once('error', reject);
+		outgoing.end();
+	});
+}
+
 function errorLogs(): RecordedLog[] {
 	return logs.filter((entry) => entry.level === 'error');
 }
@@ -189,6 +219,18 @@ describe('GET /_data/<path>', () => {
 		expect(response.status).toBe(200);
 		expect(response.headers.get('cache-control')).toBe('private, no-store');
 		expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+	});
+
+	it('is told from a document by the path with its dot segments resolved', async () => {
+		const data = await getRawPath('/x/../_DATA/skills');
+		expect(data.status).toBe(200);
+		expect(data.contentType).toBe('application/json; charset=utf-8');
+		expect(JSON.parse(data.body).page.data.route).toBe('skills');
+		const document = await getRawPath('/_data/../skills');
+		expect(document.status).toBe(200);
+		expect(document.contentType).toBe('text/html; charset=utf-8');
+		expect(documentState(document.body)).toMatchObject({ showGate: false });
+		expect((await getRawPath('/_database')).contentType).toBe('text/html; charset=utf-8');
 	});
 
 	it('answers HEAD without a body and refuses other methods', async () => {
