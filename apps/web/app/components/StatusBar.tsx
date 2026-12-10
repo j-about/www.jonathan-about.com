@@ -32,7 +32,12 @@ export type StatusBarLabels = Pick<
 export interface StatusBarProps {
 	readonly labels: StatusBarLabels;
 	readonly pager?: PagerState;
-	/** Sound toggle; absent until the sound engine can run (server rendering keeps it off). */
+	/**
+	 * Sound toggle and its state. The terminal passes it whenever the experience
+	 * provider is mounted, which it is on the server too: the server renders the
+	 * default state, which the client corrects after hydration. Without it, the
+	 * button is disabled (`aria-disabled`).
+	 */
 	readonly sound?: { readonly on: boolean; readonly onToggle: () => void };
 	readonly onReplay?: () => void;
 	/** Present when Google Tag Manager and Cookiebot are configured. */
