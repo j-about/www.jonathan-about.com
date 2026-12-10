@@ -43,6 +43,16 @@ export type ScreenPlan =
 	/** A group of blocks is taller than the output area: the page scrolls. */
 	| { readonly mode: 'scroll' };
 
+/** Class of the terminal element, which carries `SCREENS_ATTRIBUTE`. */
+export const TERMINAL_CLASS = 'terminal';
+
+/**
+ * Attribute of the terminal element that says how its output is laid out
+ * (`app/lib/use-screens.ts`). With the `scroll` mode of a plan, the stylesheet
+ * lays the page out as a document that scrolls, as without scripting.
+ */
+export const SCREENS_ATTRIBUTE = 'data-screens';
+
 /** Tolerance of measurements, in CSS pixels, for sub-pixel layout. */
 const EPSILON = 0.5;
 

@@ -45,7 +45,7 @@ import type { CommandHelpEntry, InterfaceLabels, PageEntry, TrackingIds } from '
 import { useExperience } from '../lib/experience.tsx';
 import { CONTENT_ID, handFocusFrom } from '../lib/focus.ts';
 import { useFragmentLinks } from '../lib/fragment-links.ts';
-import { screenAnnouncement } from '../lib/screens.ts';
+import { screenAnnouncement, TERMINAL_CLASS } from '../lib/screens.ts';
 import { prefersReducedMotion } from '../lib/sound.ts';
 import { STATIC_LABELS, type TerminalLabels } from '../lib/static-labels.ts';
 import { openCookieSettings } from '../lib/tracking.ts';
@@ -441,7 +441,7 @@ export function TerminalFrame({
 
 	return (
 		<TerminalSessionContext value={session}>
-			<div className="terminal" ref={terminalRef} inert={overlay === 'intro'}>
+			<div className={TERMINAL_CLASS} ref={terminalRef} inert={overlay === 'intro'}>
 				<a className="skip-link" href={`#${CONTENT_ID}`}>
 					{labels.skipLink === '' ? STATIC_LABELS.skipLink : labels.skipLink}
 				</a>

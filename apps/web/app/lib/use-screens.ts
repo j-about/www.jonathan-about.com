@@ -74,6 +74,7 @@ import {
 	pageAddress,
 	parsePageParameter,
 	planScreens,
+	SCREENS_ATTRIBUTE,
 	type ScreenPlan,
 	screenOf,
 	showAllBlocks,
@@ -259,13 +260,13 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			}
 			if (!stylesheetApplies(terminal)) {
 				pendingRef.current = nextTarget(pendingRef.current, target);
-				terminal.setAttribute('data-screens', 'pending');
+				terminal.setAttribute(SCREENS_ATTRIBUTE, 'pending');
 				return;
 			}
 			const wanted = nextTarget(pendingRef.current, target);
 			pendingRef.current = null;
 			const changes = changesRef.current;
-			const previousMode = terminal.getAttribute('data-screens');
+			const previousMode = terminal.getAttribute(SCREENS_ATTRIBUTE);
 			const previousBlocks = blocksRef.current;
 			const active = document.activeElement;
 			const focused = active !== null && element.contains(active) ? active : null;
@@ -278,7 +279,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 						)
 					: null;
 
-			terminal.setAttribute('data-screens', 'measure');
+			terminal.setAttribute(SCREENS_ATTRIBUTE, 'measure');
 			showAllBlocks(element);
 			const blocks = outputBlocks(element);
 			fitArt(element, blocks);
@@ -297,7 +298,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			if (plan.mode === 'fit') {
 				recordBlocks();
 			}
-			terminal.setAttribute('data-screens', plan.mode);
+			terminal.setAttribute(SCREENS_ATTRIBUTE, plan.mode);
 			if (plan.mode === 'scroll') {
 				recordBlocks();
 			}
