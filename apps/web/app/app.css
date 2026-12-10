@@ -424,12 +424,32 @@ code::after {
 	overflow: hidden;
 }
 
-/* Without scripting nothing corrects the size for user styles: the art scrolls, never clips. */
+/*
+ * Without scripting, or on a page laid out without the application
+ * (`app/lib/start.ts`), nothing corrects the size for user styles: the art
+ * scrolls, never clips. A page that scrolls as a document lets it scroll
+ * too; there the client's size leaves nothing to scroll. The box, the image
+ * named after the project, scrolls the art: browsers that let the keyboard
+ * scroll a box focus the box, never the art hidden from assistive
+ * technologies.
+ */
 
 @media (scripting: none) {
-	.ascii-logo pre {
+	.ascii-logo {
 		overflow-x: auto;
 	}
+
+	.ascii-logo pre {
+		overflow: visible;
+	}
+}
+
+.terminal[data-screens="scroll"] .ascii-logo {
+	overflow-x: auto;
+}
+
+.terminal[data-screens="scroll"] .ascii-logo pre {
+	overflow: visible;
 }
 
 /* Buttons: menu entries, status bar controls. */

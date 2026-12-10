@@ -18,7 +18,7 @@ import {
 	startLate,
 	THROWING_ENTRY,
 } from './support/start.ts';
-import { statusBar, waitForTerminal } from './support/terminal.ts';
+import { nextFrames, statusBar, TEXT_SPACING_CSS, waitForTerminal } from './support/terminal.ts';
 
 /**
  * Pages without the gate (the intro seen in this browser session, the
@@ -55,6 +55,9 @@ const PAGES: readonly { readonly path: string; readonly fragment: string | null 
 	{ path: '/skills', fragment: null },
 	{ path: `/legal#${firstSection.slug}`, fragment: firstSection.slug },
 ];
+
+/** More Tab stops than a page has: Tab has gone round when it reaches this many. */
+const MAX_TAB_STOPS = 100;
 
 /** Where the document is scrolled, and how far it can be. */
 interface DocumentScroll {
@@ -218,6 +221,124 @@ test('keeps the block at the top of an output scrolled before the failure at the
 	await expectPageScrollsAsDocument(page);
 	await expectFocusUnmoved(page);
 	await expectAtTop(page, `[data-output] [data-block] >> nth=${index}`, 'the block');
+});
+
+test.describe('an ASCII logo widened by text spacing', () => {
+	test.use({ viewport: { width: 320, height: 568 } });
+
+	const project = SEED.projects.find((candidate) => candidate.asciiLogo !== null);
+
+	/** The page of a project with a logo. */
+	function projectPath(): string {
+		if (project === undefined) {
+			throw new Error('the seed has no project with a logo');
+		}
+		return `/projects/${project.slug}`;
+	}
+
+	/** How the logo's box holds its art. */
+	interface LogoLayout {
+		/** By how many pixels the box's scroll area is wider than the box: what it scrolls. */
+		readonly scrolls: number;
+		/** By how many pixels the drawing is wider than the box's scroll area: what it clips. */
+		readonly clips: number;
+		/** `overflow-x` of the box, the image named after the project. */
+		readonly box: string;
+		/** `overflow-x` of the art, hidden from assistive technologies. */
+		readonly art: string;
+	}
+
+	function logoLayout(page: Page): Promise<LogoLayout> {
+		return page.locator('.ascii-logo').evaluate((box) => {
+			const art = box.querySelector('pre');
+			if (art === null) {
+				throw new Error('the logo has no art');
+			}
+			const drawing = document.createRange();
+			drawing.selectNodeContents(art);
+			return {
+				scrolls: box.scrollWidth - box.clientWidth,
+				clips: Math.floor(drawing.getBoundingClientRect().width) - box.scrollWidth,
+				box: getComputedStyle(box).overflowX,
+				art: getComputedStyle(art).overflowX,
+			};
+		});
+	}
+
+	/** Expects the box, not the art, to scroll the whole drawing sideways. */
+	async function expectLogoScrolls(page: Page): Promise<void> {
+		const layout = await logoLayout(page);
+		expect(layout.box, 'the box scrolls').toBe('auto');
+		expect(layout.art, 'the art neither clips nor scrolls').toBe('visible');
+		expect(layout.scrolls, 'the logo wider than its box').toBeGreaterThan(0);
+		expect(layout.clips, 'the whole drawing in the scroll area of its box').toBeLessThanOrEqual(0);
+	}
+
+	/**
+	 * Expects Tab, from the top of the page to the end of its order, never to
+	 * focus an element hidden from assistive technologies: a box that scrolls
+	 * and holds nothing focusable takes focus in some browsers.
+	 */
+	async function expectTabSkipsHiddenContent(page: Page): Promise<void> {
+		const focused = page.locator(':focus');
+		const hidden = page.locator('[aria-hidden="true"]:focus, [aria-hidden="true"] :focus');
+		let stops = 0;
+		do {
+			await page.keyboard.press('Tab');
+			stops += 1;
+			await expect(hidden, `Tab stop ${stops} hidden from assistive technologies`).toHaveCount(0);
+		} while ((await focused.count()) > 0 && stops < MAX_TAB_STOPS);
+		expect(stops, 'Tab through the whole page').toBeLessThan(MAX_TAB_STOPS);
+	}
+
+	test('scrolls in its box, never clipped, on a page laid out without the application', async ({
+		page,
+	}) => {
+		await failClientEntry(page);
+		await page.goto(projectPath());
+		await expect.poll(() => startFailed(page)).toBe(true);
+		await page.addStyleTag({ content: TEXT_SPACING_CSS });
+		await expectLogoScrolls(page);
+		await expectTabSkipsHiddenContent(page);
+	});
+
+	test.describe('without JavaScript', () => {
+		test.use({ javaScriptEnabled: false });
+
+		test('scrolls in its box, never clipped', async ({ page }) => {
+			const path = projectPath();
+			// Text spacing in the document itself: nothing runs a script on the page.
+			await page.route(path, async (route) => {
+				const response = await route.fetch();
+				const headers = Object.fromEntries(
+					Object.entries(response.headers()).filter(
+						([name]) => name !== 'content-encoding' && name !== 'content-length',
+					),
+				);
+				const body = (await response.text()).replace(
+					'</head>',
+					`<style>${TEXT_SPACING_CSS}</style></head>`,
+				);
+				await route.fulfill({ response, headers, body });
+			});
+			await page.goto(path);
+			await expect(page.locator('.terminal')).not.toHaveAttribute('data-screens');
+			await expectLogoScrolls(page);
+			await expectTabSkipsHiddenContent(page);
+		});
+	});
+
+	test('fits its box on a page the application lets scroll', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 200 });
+		await page.goto(projectPath());
+		await waitForTerminal(page);
+		await page.addStyleTag({ content: TEXT_SPACING_CSS });
+		await nextFrames(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+		const layout = await logoLayout(page);
+		expect(layout.scrolls, 'nothing to scroll in its box').toBeLessThanOrEqual(0);
+		expect(layout.clips, 'the whole drawing in its box').toBeLessThanOrEqual(0);
+	});
 });
 
 test.describe('a client entry that starts once the page is laid out without it', () => {

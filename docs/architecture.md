@@ -293,13 +293,14 @@ application lays its page out within a second of that event, so a page that is o
 not laid out twice, while a page whose application never starts scrolls as a document 3 s after it
 has loaded. When it gives up (`window.jaStart.failed`), the script marks the window
 `data-screens="scroll"`: the page is not split into screens and scrolls as a document, as without
-scripting. It then scrolls the fragment's target (`:target`) to the top of the window, as a browser
-does on load, or, when the output had been scrolled, the block at its top; before the window's
-`load` event, it scrolls once the event has come, when the stylesheet and the fonts, which move
-things, have loaded. It leaves focus where it is: nothing asked for it to move. On a document
-rendered with the gate, the gate's script takes this step over while the gate shows (see "Gate and
-intro" below). If the application starts after all, it splits the page into screens again as usual,
-showing the screen of the fragment's target or of `?page`.
+scripting, and an ASCII logo that user styles widen scrolls in its box rather than clip. It then
+scrolls the fragment's target (`:target`) to the top of the window, as a browser does on load, or,
+when the output had been scrolled, the block at its top; before the window's `load` event, it
+scrolls once the event has come, when the stylesheet and the fonts, which move things, have loaded.
+It leaves focus where it is: nothing asked for it to move. On a document rendered with the gate, the
+gate's script takes this step over while the gate shows (see "Gate and intro" below). If the
+application starts after all, it splits the page into screens again as usual, showing the screen of
+the fragment's target or of `?page`.
 
 **Focus.** Focus stays on something the visitor can see, and never falls back to the document
 (`app/lib/focus.ts`). When a screen change hides the focused element (a command printed from a
@@ -328,7 +329,10 @@ browser draws it) and to the height of the output area less its heading and the 
 from the first paint, down to 320x568 on a touch screen. For the height it never shrinks below half
 the text size; the page then scrolls. When user styles widen the columns, heighten the rows or the
 heading, the client measures the logo before splitting and gives the style sheet the measured values
-(`app/lib/art-fit.ts`), so the logo is never clipped.
+(`app/lib/art-fit.ts`), so the logo is never clipped. Without scripting, or on a page laid out
+without the application, nothing measures it: its box, the image named after the project
+(`role="img"`), scrolls the art sideways, while the art, hidden from assistive technologies, neither
+clips nor scrolls, so a browser that lets the keyboard scroll the box focuses the named image.
 
 Screens are changed with the status bar's previous and next buttons, Page Up and Page Down, and the
 arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address (absent
@@ -824,26 +828,27 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   404 page, and a document rendered with the gate whose session cookie came meanwhile: the page
   scrolling as a document at its top or at its fragment's target, focus left on the document, Page
   Down from the main area, axe, no CSP violation; the block at the top of an output scrolled before
-  the failure kept at the top of the window; the application taking the page over when it starts
-  after all; a normal load with no layout and no request of the script's own), the intro
-  (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any moment, even before the
-  engine has arrived or while its fonts load; the still version with reduced motion; Canvas 2D
-  without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at
-  idle on the gate and only by `replay` elsewhere; no CSP violation), `replay` (status bar and
-  command line, after client-side navigation, without a document request, each play's WebGL context
-  released), the page change (at most 400 ms, completed by a click or a key, none with reduced
-  motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at
-  200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys; focus moving to
-  another screen; fragments, also when the page scrolls; resizing; text spacing applied after load
-  at the same six sizes; the style sheet applied after the script; the output of commands; the ASCII
-  logo at 320x568, without layout shift in Chromium, which reports it), focus kept on the screen
-  shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing, Page Down; the main
-  area after the log's `clear`; the focused link on the display when zooming up to 400 %, and the
-  place of a page scrolled away from it; the target of a link of the contents of `/legal` at
-  1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
-  link after another, focus on the display after Back and Forward, and focus left to the browser on
-  a page loaded at a fragment), the command line (the log in the page before the first command,
-  focus back in the field after a completion candidate), sound (no audio context before an
+  the failure kept at the top of the window; an ASCII logo widened by text spacing scrolling whole
+  in its box, also without JavaScript, Tab never stopping on its hidden art; the application taking
+  the page over when it starts after all; a normal load with no layout and no request of the
+  script's own), the intro (`e2e/intro.spec.ts`: played under `Skip intro`, which ends it at any
+  moment, even before the engine has arrived or while its fonts load; the still version with reduced
+  motion; Canvas 2D without WebGL; nothing drawn and audio suspended while the tab is hidden; the
+  chunks loaded at idle on the gate and only by `replay` elsewhere; no CSP violation), `replay`
+  (status bar and command line, after client-side navigation, without a document request, each
+  play's WebGL context released), the page change (at most 400 ms, completed by a click or a key,
+  none with reduced motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
+  and 1280x800 at 200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys;
+  focus moving to another screen; fragments, also when the page scrolls; resizing; text spacing
+  applied after load at the same six sizes; the style sheet applied after the script; the output of
+  commands; the ASCII logo at 320x568, without layout shift in Chromium, which reports it), focus
+  kept on the screen shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing,
+  Page Down; the main area after the log's `clear`; the focused link on the display when zooming up
+  to 400 %, and the place of a page scrolled away from it; the target of a link of the contents of
+  `/legal` at 1280x800, at 320x568 and when the page scrolls, also for the link the address names
+  and for one link after another, focus on the display after Back and Forward, and focus left to the
+  browser on a page loaded at a fragment), the command line (the log in the page before the first
+  command, focus back in the field after a completion candidate), sound (no audio context before an
   interaction, one context across pages, suspended while hidden, the stored preference), consent
   with fake IDs set through the Directus API and both services stubbed with Playwright routing,
   keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of

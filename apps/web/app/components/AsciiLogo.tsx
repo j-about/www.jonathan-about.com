@@ -7,7 +7,8 @@
  * rows are passed to the stylesheet, which shrinks the font size when the art
  * would be wider than the output or taller than a screen with its heading,
  * so the page never scrolls horizontally and the logo fits one screen. The
- * client corrects the size for user styles (`app/lib/art-fit.ts`). Tab stops
+ * client corrects the size for user styles (`app/lib/art-fit.ts`); where
+ * nothing corrects it, the box, the named image, scrolls the art. Tab stops
  * and row height are those of the Studio's preview
  * (`@jonathan-about/shared/terminal`).
  */
