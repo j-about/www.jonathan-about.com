@@ -60,8 +60,8 @@ paragraph and title changed to the other page.
 
 ## Floors
 
-The figures are the JavaScript of the empty application: the least a page of the website can load
-with that candidate.
+The figures are the JavaScript of the empty application, measured on 2026-12-08: the least a page
+of the website can load with that candidate.
 
 | Candidate                                 | Brotli (kB) |   gzip (kB) | Within 100 kB     |
 | ----------------------------------------- | ----------: | ----------: | ----------------- |
@@ -76,22 +76,26 @@ with that candidate.
 The range of framework mode comes from its inline scripts, which depend on the user agent: crawlers
 (and headless Chromium, which `isbot` classifies as one) get the complete document at once, browsers
 get the streamed shell and React's boundary runtime. The website's own code (terminal, gate,
-screens, command line, sound engine, page outputs) adds 15 to 17 kB of Brotli-compressed JavaScript
-to any of them.
+screens, command line, sound engine, page outputs) adds about 19 kB of Brotli-compressed JavaScript
+to a floor. On 2026-12-10 the website of commit 0a94754 loaded 89.6 kB per page in declarative mode,
+18.8 kB over the floor of that mode, and the source map of a build of the same commit puts 19.4 kB
+of the file on the website's code. On 2026-12-08 an earlier version of the website, commit 4fd84f2,
+built in framework mode, loaded 116.5 kB per page, 15.5 to 16.0 kB over the floor of that mode.
 
 ## React Router modes compared
 
-| Mode        | React Router in the bundle (Brotli) | Floor (Brotli) | With the website (Brotli) | What React Router provides                                                                                                                                                               |
-| ----------- | ----------------------------------: | -------------: | ------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| framework   |                        38.0–39.5 kB | 100.5–101.0 kB |       116.5 kB (measured) | route modules, loaders and actions, single fetch (`.data` requests), `<Meta>`, `<Links>`, `<Scripts>`, `<ScrollRestoration>`, error boundaries, typegen, resource routes, the Vite build |
-| data        |                        25.7–27.1 kB |        85.9 kB |              about 103 kB | loaders and actions on the server (`createStaticHandler`) and in the browser, hydration data, fetchers, `<ScrollRestoration>`, error elements                                            |
-| declarative |                        10.0–11.7 kB |        70.8 kB |        88.8 kB (measured) | matching (`matchRoutes`, `matchPath`), `<Routes>`, `<Link>`, location and navigation hooks, `StaticRouter` and `BrowserRouter`                                                           |
+| Mode        | React Router in the bundle (Brotli) | Floor (Brotli) |             With the website (Brotli) | What React Router provides                                                                                                                                                               |
+| ----------- | ----------------------------------: | -------------: | ------------------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| framework   |                        38.0–39.5 kB | 100.5–101.0 kB | 116.5 kB (2026-12-08, commit 4fd84f2) | route modules, loaders and actions, single fetch (`.data` requests), `<Meta>`, `<Links>`, `<Scripts>`, `<ScrollRestoration>`, error boundaries, typegen, resource routes, the Vite build |
+| data        |                        25.7–27.1 kB |        85.9 kB |             about 104.7 kB (estimate) | loaders and actions on the server (`createStaticHandler`) and in the browser, hydration data, fetchers, `<ScrollRestoration>`, error elements                                            |
+| declarative |                        10.0–11.7 kB |        70.8 kB |  89.6 kB (2026-12-10, commit 0a94754) | matching (`matchRoutes`, `matchPath`), `<Routes>`, `<Link>`, location and navigation hooks, `StaticRouter` and `BrowserRouter`                                                           |
 
-The React Router share comes from source maps of the minimal builds. In all three modes the nonce
-reaches every script React Router or React emits: through `<ServerRouter nonce>` in framework mode,
-`<StaticRouterProvider nonce>` in data mode, and in declarative mode, where React Router emits no
-script, through React's own `nonce` option. All three stream with `renderToPipeableStream` and
-navigate without reloading the document.
+The React Router share comes from source maps of the minimal builds of 2026-12-08, and the website
+figures from the previous section; the one of data mode is an estimate, its floor plus the 18.8 kB
+the website adds in declarative mode. In all three modes the nonce reaches every script React Router
+or React emits: through `<ServerRouter nonce>` in framework mode, `<StaticRouterProvider nonce>` in
+data mode, and in declarative mode, where React Router emits no script, through React's own `nonce`
+option. All three stream with `renderToPipeableStream` and navigate without reloading the document.
 
 ## Decision
 
@@ -101,12 +105,12 @@ React Router 8.5.3 in declarative mode, with the website's own streaming SSR ser
 
 It is the only option that meets every requirement with room to spare: it renders with the catalog's
 React and its streaming renderer, navigates on the client, runs on Node in the existing image, is a
-stable release, and leaves 29 kB of the budget on the empty application. Each page of the website
-loads 88.8 kB (Brotli; 102.3 kB gzip), against 116.5 kB in framework mode
-([`measurements.md`](../measurements.md#javascript-per-page)). The server is ordinary
-Express code, so the security headers, health endpoints, static files and graceful shutdown are
-written and tested like any Node service, and every script of a document carries the request's
-nonce.
+stable release, and leaves 29 kB of the budget on the empty application. On 2026-12-10 each page of
+the website (commit 0a94754) loaded 89.6 kB (Brotli; 103.3 kB gzip); on 2026-12-08 an earlier
+version of it (commit 4fd84f2), built in framework mode, loaded 116.5 kB
+([`measurements.md`](../measurements.md#javascript-per-page)). The server is ordinary Express code,
+so the security headers, health endpoints, static files and graceful shutdown are written and tested
+like any Node service, and every script of a document carries the request's nonce.
 
 ## Consequences
 
@@ -148,9 +152,9 @@ The website implements what framework mode provided, in small modules of its own
 
 ## Rejected options
 
-- **React Router, framework mode.** Its floor alone is over the budget; with the website, every page
-  loaded 116.5 kB.
-- **React Router, data mode.** It fits when empty but not with the website (about 103 kB). Its
+- **React Router, framework mode.** Its floor alone is over the budget; with the website of
+  2026-12-08 (commit 4fd84f2), every page loaded 116.5 kB.
+- **React Router, data mode.** It fits when empty but not with the website (about 104.7 kB). Its
   additions over declarative mode, about 15 kB, are loaders and actions in the browser, fetchers and
   scroll restoration, of which the website needs only the last.
 - **TanStack Start 1.170.1.** Its floor leaves 2.4 kB of the budget (gzip is already over); its

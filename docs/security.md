@@ -148,11 +148,11 @@ carries the response's nonce (`e2e/http.spec.ts`).
   tracking IDs are set (`app/components/TrackingScripts.tsx`).
 - **Order.** React writes the charset and viewport `<meta>` first, then the module preloads, then
   the other `<meta>`, `<title>` and `<link>` elements of `<head>`, then its remaining children in
-  place: the JSON-LD, the Consent Mode defaults, Cookiebot, the Tag Manager snippet, the gate
-  decision and the stylesheet. Cookiebot has neither `async` nor `defer`, so the parser waits for
-  it: the consent defaults and Cookiebot run before every other script of the document, the
-  bootstrap module at the end of `<body>` included (`e2e/consent.spec.ts` checks it with a slow
-  Cookiebot).
+  place: the JSON-LD, the Consent Mode defaults, Cookiebot, the Tag Manager snippet, the start
+  script (with the gate decision on first visits), the gate's style rule (first visits only) and the
+  stylesheet. Cookiebot has neither `async` nor `defer`, so the parser waits for it: the consent
+  defaults and Cookiebot run before every other script of the document, the bootstrap module at the
+  end of `<body>` included (`e2e/consent.spec.ts` checks it with a slow Cookiebot).
 - **Data blocks.** JSON-LD and the route data are `<script>` elements whose type is not JavaScript
   (below): browsers never run them, so they carry no nonce.
 

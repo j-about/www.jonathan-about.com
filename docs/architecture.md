@@ -288,10 +288,11 @@ document preloads (`ErrorEvent.filename`) before the start, while it evaluates o
 application starts. Errors of other elements and other scripts (Cookiebot, Tag Manager and its tags)
 are not the application's. The script also gives up when the application has not started 3 s
 (`START_TIMEOUT_MS`) after the window's `load` event, which comes once the client entry has run or
-failed. With the CPU slowed down ten times (Lighthouse's mid-range phone is four times), the
-application lays its page out within a second of that event, so a page that is only slow to start is
-not laid out twice, while a page whose application never starts scrolls as a document 3 s after it
-has loaded. When it gives up (`window.jaStart.failed`), the script marks the window
+failed. On Lighthouse's mid-range phone, the application started within 0.7 s of that event with the
+CPU slowed down four times, as Lighthouse does, and within 1.9 s with it slowed down ten times
+([`measurements.md`](./measurements.md#start-of-the-application)), so a page that is only slow to
+start is not laid out twice, while a page whose application never starts scrolls as a document 3 s
+after it has loaded. When it gives up (`window.jaStart.failed`), the script marks the window
 `data-screens="scroll"`: the page is not split into screens and scrolls as a document, as without
 scripting, and an ASCII logo that user styles widen scrolls in its box rather than clip. It then
 scrolls the fragment's target (`:target`) to the top of the window, as a browser does on load, or,

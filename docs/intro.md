@@ -460,7 +460,7 @@ Canvas 2D. In the busiest runs, one start with key presses per renderer went 254
 ## Bundle
 
 `pnpm --filter @jonathan-about/intro measure:bundle` builds the package in Vite library mode in
-memory (nothing is written) and prints the size of the chunk:
+memory (nothing is written) and prints the size of the chunk, here on 2026-12-10 at commit 0a94754:
 
 | Chunk `intro.js`                    | Raw     | gzip    | brotli  |
 | ----------------------------------- | ------- | ------- | ------- |
