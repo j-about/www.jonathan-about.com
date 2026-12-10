@@ -4,7 +4,7 @@
  *
  * The animation is visual only: the new page is already in the DOM, and the
  * animation reveals it with a clip path, so assistive technologies read the
- * page at once. It lasts at most `TYPING_MS + PRINTING_MS` (400 ms), any
+ * page at once. It lasts at most `TYPING_MS + PRINTING_MS` (380 ms), any
  * click or key press completes it at once, and it does not run when the
  * visitor asks for reduced motion.
  */
