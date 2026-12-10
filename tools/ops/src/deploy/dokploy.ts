@@ -1,6 +1,8 @@
 /**
- * The two Dokploy API operations CI uses, authenticated with an API key in
+ * The three Dokploy API operations CI uses, authenticated with an API key in
  * the `x-api-key` header:
+ * - `GET /api/settings.getDokployVersion` answers the release of Dokploy as
+ *   a JSON string, such as `"v0.31.9"`.
  * - `POST /api/application.deploy` queues a deployment. Dokploy creates the
  *   deployment record when its worker starts the job, with the title and
  *   description given here.
@@ -21,6 +23,7 @@ export interface DokployDeployment {
 }
 
 export interface DokployApi {
+	version(): Promise<string>;
 	deploy(applicationId: string, title: string, description: string): Promise<void>;
 	deployments(applicationId: string): Promise<DokployDeployment[]>;
 }
@@ -61,6 +64,19 @@ export class DokployClient implements DokployApi {
 			'content-type': 'application/json',
 			'x-api-key': this.#apiKey,
 		};
+	}
+
+	async version(): Promise<string> {
+		const body = await requestJson(
+			this.#fetch,
+			'Dokploy settings.getDokployVersion',
+			new URL('api/settings.getDokployVersion', this.#baseUrl),
+			{ method: 'GET', headers: this.#headers() },
+		);
+		if (typeof body !== 'string') {
+			throw new HttpError('Dokploy settings.getDokployVersion did not return a version', 200);
+		}
+		return body;
 	}
 
 	async deploy(applicationId: string, title: string, description: string): Promise<void> {

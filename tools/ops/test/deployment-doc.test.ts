@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { APPLICATIONS, POLL_INTERVAL_MS } from '../src/deploy/applications.ts';
+import { formatDokployVersion, MINIMUM_DOKPLOY_VERSION } from '../src/deploy/dokploy-version.ts';
 import { REDIRECT_RULES } from '../src/redirects.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -224,6 +226,21 @@ describe('DEPLOYMENT.md', () => {
 		for (const [name, value] of image) {
 			expect(example.get(name), `${name} in apps/directus/.env.example`).toBe(value);
 		}
+	});
+
+	it('gives the Dokploy release, the polling interval and the timeouts of the deploy job', () => {
+		const prose = (heading: string) => section(deployment, heading).replace(/\s+/g, ' ');
+		const minimum = formatDokployVersion(MINIMUM_DOKPLOY_VERSION);
+		expect(prose('Services')).toContain(`on Dokploy ${minimum} or later`);
+		const releaseFlow = prose('Release flow');
+		expect(releaseFlow).toContain(`when Dokploy is older than ${minimum}`);
+		expect(releaseFlow).toContain(`From release ${minimum}, Dokploy deploys`);
+		expect(releaseFlow).toContain(`every ${String(POLL_INTERVAL_MS / 1000)} seconds`);
+		const [directus, web] = APPLICATIONS;
+		expect(directus?.service).toBe('jonathan-about-directus');
+		expect(releaseFlow).toContain(
+			`for at most ${String((directus?.timeoutMs ?? 0) / 60_000)} minutes for Directus and ${String((web?.timeoutMs ?? 0) / 60_000)} minutes for the website`,
+		);
 	});
 
 	it('gives a History Change trigger only to tags that fire once per event', () => {

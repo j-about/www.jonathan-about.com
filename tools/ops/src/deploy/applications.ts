@@ -1,7 +1,15 @@
 /**
  * The Dokploy applications that CI deploys, in deployment order: Directus
- * first, so that the website only ever runs against a Directus that already
- * serves the schema it expects.
+ * first, and the website only once Dokploy reports the Directus deployment as
+ * done. With the Dokploy release CI requires (`dokploy-version.ts`), `done`
+ * means that Swarm has completed the update of a service that had a running
+ * container: the new Directus is healthy, so it has configured the schema and
+ * seeded within its 300-second start period, and it ran through the 30-second
+ * monitor period without failing. A Directus release that Swarm rolls back
+ * ends as `error`, and the website is not deployed. Dokploy does not wait
+ * when the service has no running container, as on its first deployment: it
+ * then reports `done` once Swarm has scheduled the new container
+ * (`DEPLOYMENT.md`, "Release flow").
  */
 
 export type ServiceName = 'jonathan-about-directus' | 'jonathan-about-web';
@@ -15,7 +23,10 @@ export interface Application {
 	readonly environmentUrl: string;
 	/** Paths whose changes alter the application's Docker image. */
 	readonly buildInputs: readonly string[];
-	/** How long CI waits for Dokploy to report the deployment as finished. */
+	/**
+	 * How long CI waits for Dokploy to report the deployment as finished: the
+	 * queue, the image build and Dokploy's wait for the Swarm update.
+	 */
 	readonly timeoutMs: number;
 }
 

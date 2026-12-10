@@ -6,6 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { APPLICATIONS, type Application } from '../src/deploy/applications.ts';
 import { ConfigError, type DeployConfig, readConfig } from '../src/deploy/config.ts';
 import { type DokployApi, DokployClient, type DokployDeployment } from '../src/deploy/dokploy.ts';
+import {
+	dokployVersionProblem,
+	MINIMUM_DOKPLOY_VERSION,
+	parseDokployVersion,
+} from '../src/deploy/dokploy-version.ts';
 import { GitCli, type GitHistory } from '../src/deploy/git.ts';
 import { type DeploymentStatus, type GitHubApi, GitHubClient } from '../src/deploy/github.ts';
 import { HttpError } from '../src/deploy/http.ts';
@@ -141,15 +146,23 @@ interface Recorded {
 	readonly created: { sha: string; environment: string }[];
 	readonly triggered: { applicationId: string; title: string; description: string }[];
 	readonly messages: string[];
+	versionReads: number;
 }
 
 function harness(options: {
 	lastSuccessful?: Record<string, string | null>;
 	dokployStatuses?: Record<string, readonly string[]>;
-	failures?: Partial<Record<'deployments' | 'deploy', HttpError>>;
+	dokployVersion?: string;
+	failures?: Partial<Record<'deployments' | 'deploy' | 'version', HttpError>>;
 	git?: Partial<GitHistory>;
 }) {
-	const recorded: Recorded = { statuses: [], created: [], triggered: [], messages: [] };
+	const recorded: Recorded = {
+		statuses: [],
+		created: [],
+		triggered: [],
+		messages: [],
+		versionReads: 0,
+	};
 	let clock = 0;
 	let nextId = 1;
 	const polls = new Map<string, number>();
@@ -166,6 +179,13 @@ function harness(options: {
 		},
 	};
 	const dokploy: DokployApi = {
+		version: async () => {
+			recorded.versionReads += 1;
+			if (options.failures?.version !== undefined) {
+				throw options.failures.version;
+			}
+			return options.dokployVersion ?? 'v0.31.9';
+		},
 		deploy: async (applicationId, title, description) => {
 			if (options.failures?.deploy !== undefined) {
 				throw options.failures.deploy;
@@ -252,6 +272,63 @@ describe('deployChangedApplications', () => {
 			[2, 'success'],
 		]);
 		expect(recorded.statuses[0]?.status.logUrl).toBe(config.runUrl);
+		expect(recorded.versionReads).toBe(1);
+		expect(recorded.messages[1]).toBe('Dokploy 0.31.9');
+	});
+
+	it('deploys nothing with a Dokploy release that reports done before the new container serves', async () => {
+		const { recorded, dependencies } = harness({ dokployVersion: 'v0.31.7' });
+		const outcomes = await deployChangedApplications(readyConfig(), dependencies);
+		expect(outcomes).toEqual([
+			{
+				service: 'jonathan-about-directus',
+				result: 'failed',
+				detail:
+					'Dokploy 0.31.7 is older than 0.31.8: it reports a deployment as done before Swarm has started the new container; update Dokploy to 0.31.8 or later',
+			},
+			{
+				service: 'jonathan-about-web',
+				result: 'not attempted',
+				detail: 'jonathan-about-directus failed',
+			},
+		]);
+		expect(recorded.triggered).toEqual([]);
+		expect(recorded.created).toEqual([]);
+		expect(recorded.messages.at(-1)).toMatch(/^error: jonathan-about-directus: Dokploy 0\.31\.7/);
+	});
+
+	it('deploys nothing when the Dokploy version cannot be read', async () => {
+		const { recorded, dependencies } = harness({
+			failures: {
+				version: new HttpError('Dokploy settings.getDokployVersion failed with HTTP 401', 401),
+			},
+		});
+		const outcomes = await deployChangedApplications(readyConfig(), dependencies);
+		expect(outcomes.map((outcome) => outcome.result)).toEqual(['failed', 'not attempted']);
+		expect(outcomes[0]?.detail).toBe(
+			'Could not read the Dokploy version: Dokploy settings.getDokployVersion failed with HTTP 401',
+		);
+		expect(recorded.triggered).toEqual([]);
+		expect(recorded.created).toEqual([]);
+	});
+
+	it('checks the Dokploy version before the first application it deploys, and only then', async () => {
+		const webOnly = harness({
+			dokployVersion: 'v0.31.7',
+			lastSuccessful: { 'jonathan-about-directus': OLD_SHA, 'jonathan-about-web': OLD_SHA },
+			git: { changed: (_from, _to, paths) => paths.includes('apps/web') },
+		});
+		const outcomes = await deployChangedApplications(readyConfig(), webOnly.dependencies);
+		expect(outcomes.map((outcome) => outcome.result)).toEqual(['skipped', 'failed']);
+		expect(webOnly.recorded.triggered).toEqual([]);
+
+		const nothing = harness({
+			dokployVersion: 'v0.31.7',
+			lastSuccessful: { 'jonathan-about-directus': SHA, 'jonathan-about-web': SHA },
+		});
+		const skipped = await deployChangedApplications(readyConfig(), nothing.dependencies);
+		expect(skipped.map((outcome) => outcome.result)).toEqual(['skipped', 'skipped']);
+		expect(nothing.recorded.versionReads).toBe(0);
 	});
 
 	it('deploys only the applications whose build inputs changed', async () => {
@@ -325,7 +402,54 @@ function header(call: Call | undefined, name: string): string | null {
 	return new Headers(call?.init.headers).get(name);
 }
 
+describe('dokployVersionProblem', () => {
+	it('accepts 0.31.8 and every later release', () => {
+		expect(MINIMUM_DOKPLOY_VERSION).toEqual({ major: 0, minor: 31, patch: 8 });
+		for (const version of [
+			'v0.31.8',
+			'0.31.8',
+			'v0.31.10',
+			'v0.32.0',
+			'v1.0.0',
+			'v0.32.0-canary.1',
+		]) {
+			expect(dokployVersionProblem(version)).toBeNull();
+		}
+	});
+
+	it('refuses earlier releases and answers that are not a release number', () => {
+		expect(dokployVersionProblem('v0.31.7')).toMatch(/^Dokploy 0\.31\.7 is older than 0\.31\.8/);
+		expect(dokployVersionProblem('v0.30.12')).toMatch(/^Dokploy 0\.30\.12 is older/);
+		expect(dokployVersionProblem('v0.9.99')).toMatch(/^Dokploy 0\.9\.99 is older/);
+		expect(dokployVersionProblem('canary')).toBe(
+			'Dokploy reported the version "canary", which is not a release number',
+		);
+		expect(dokployVersionProblem('x'.repeat(100))).toBe(
+			`Dokploy reported the version "${'x'.repeat(40)}", which is not a release number`,
+		);
+	});
+
+	it('reads the release number Dokploy reports', () => {
+		expect(parseDokployVersion('v0.31.9')).toEqual({ major: 0, minor: 31, patch: 9 });
+		for (const text of ['v0.31', '0.31.9.1', 'v01.31.9', ' v0.31.9', '']) {
+			expect(parseDokployVersion(text)).toBeNull();
+		}
+	});
+});
+
 describe('DokployClient', () => {
+	it('reads the Dokploy version with the API key header', async () => {
+		const { fetch, calls } = fakeFetch([Response.json('v0.31.9'), Response.json({ version: 1 })]);
+		const client = new DokployClient(new URL('https://dokploy.example.com/panel/'), API_KEY, fetch);
+		expect(await client.version()).toBe('v0.31.9');
+		expect(calls[0]?.url).toBe('https://dokploy.example.com/panel/api/settings.getDokployVersion');
+		expect(calls[0]?.init.method).toBe('GET');
+		expect(header(calls[0], 'x-api-key')).toBe(API_KEY);
+		await expect(client.version()).rejects.toThrow(
+			'Dokploy settings.getDokployVersion did not return a version',
+		);
+	});
+
 	it('requests a deployment with the API key header and the run marker', async () => {
 		const { fetch, calls } = fakeFetch([new Response('{}')]);
 		const client = new DokployClient(new URL('https://dokploy.example.com/panel'), API_KEY, fetch);

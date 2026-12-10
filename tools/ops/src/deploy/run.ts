@@ -1,15 +1,18 @@
 /**
  * Deploys, in order, each application whose Docker build inputs changed since
- * its last successful deployment. For each one, a GitHub deployment records
- * the attempt; Dokploy builds and starts the image; CI polls Dokploy until it
- * reports the deployment as done, failed or cancelled, or until the
- * application's timeout. Once an application fails, the following ones are not
- * deployed.
+ * its last successful deployment. Before the first of them, it reads the
+ * Dokploy version and deploys nothing when Dokploy is older than the release
+ * `dokploy-version.ts` requires. For each application, a GitHub deployment
+ * records the attempt; Dokploy builds the image, updates the Swarm service
+ * and waits for Swarm to finish the update; CI polls Dokploy until it reports
+ * the deployment as done, failed or cancelled, or until the application's
+ * timeout. Once an application fails, the following ones are not deployed.
  */
 
 import { APPLICATIONS, type Application, POLL_INTERVAL_MS } from './applications.ts';
 import type { DeployConfig } from './config.ts';
 import type { DokployApi } from './dokploy.ts';
+import { dokployVersionProblem } from './dokploy-version.ts';
 import type { GitHistory } from './git.ts';
 import type { DeploymentStatus, GitHubApi } from './github.ts';
 import { HttpError } from './http.ts';
@@ -123,6 +126,22 @@ async function waitForDokploy(
 	}
 }
 
+/** Why CI must not deploy with this Dokploy, or null when it may. */
+async function checkDokployVersion(dependencies: DeployDependencies): Promise<string | null> {
+	let version: string;
+	try {
+		version = await dependencies.dokploy.version();
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return `Could not read the Dokploy version: ${message}`;
+	}
+	const problem = dokployVersionProblem(version);
+	if (problem === null) {
+		dependencies.reporter.info(`Dokploy ${version.replace(/^v/, '')}`);
+	}
+	return problem;
+}
+
 async function setStatusSafely(
 	dependencies: DeployDependencies,
 	deploymentId: number,
@@ -203,6 +222,7 @@ export async function deployChangedApplications(
 ): Promise<Outcome[]> {
 	const outcomes: Outcome[] = [];
 	let failure: string | null = null;
+	let versionChecked = false;
 	for (const application of dependencies.applications ?? APPLICATIONS) {
 		if (failure !== null) {
 			outcomes.push({
@@ -219,7 +239,12 @@ export async function deployChangedApplications(
 			outcomes.push({ service: application.service, result: 'skipped', detail: plan.reason });
 			continue;
 		}
-		const outcome = await deployApplication(config, dependencies, application);
+		const versionProblem = versionChecked ? null : await checkDokployVersion(dependencies);
+		versionChecked = true;
+		const outcome: Outcome =
+			versionProblem === null
+				? await deployApplication(config, dependencies, application)
+				: { service: application.service, result: 'failed', detail: versionProblem };
 		outcomes.push(outcome);
 		if (outcome.result === 'failed') {
 			dependencies.reporter.error(`${application.service}: ${outcome.detail}`);

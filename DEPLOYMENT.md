@@ -18,10 +18,11 @@ listed here matches the contract.
 
 ## Services
 
-One Dokploy project, `jonathan-about`, with one environment, `production`, and three services of
-one replica each. The names below are the names requested at creation; Dokploy may add a suffix to
-an `appName`, and a service's internal hostname is its actual `appName`. Wherever this file writes
-an internal hostname (`DB_HOST`, `DIRECTUS_INTERNAL_URL`, `REVALIDATE_URL`), use the actual one.
+One Dokploy project, `jonathan-about`, on Dokploy 0.31.8 or later (the deploy job checks it; see
+[Release flow](#release-flow)), with one environment, `production`, and three services of one
+replica each. The names below are the names requested at creation; Dokploy may add a suffix to an
+`appName`, and a service's internal hostname is its actual `appName`. Wherever this file writes an
+internal hostname (`DB_HOST`, `DIRECTUS_INTERNAL_URL`, `REVALIDATE_URL`), use the actual one.
 
 | Name                      | Kind                       | Source                                                   | Internal port | Liveness                            |
 | ------------------------- | -------------------------- | -------------------------------------------------------- | ------------- | ----------------------------------- |
@@ -146,10 +147,18 @@ Rollback config:
 ```
 
 With `start-first`, Swarm starts the new container while the old one keeps serving, and stops the
-old one once the new one is healthy. A new container that is not healthy at the end of the start
-period, or that fails within 30 seconds after, rolls the service back to the previous image. The
-startup lock makes the two containers of a release run their configuration and seed one after the
-other.
+old one once the new one is healthy (until then, `docker service ps` shows the new task as
+`Starting`). A new container that exits, or is not healthy at the end of the start period, fails the
+update, and the rollback removes it while the old container keeps serving: a configuration or seed
+that fails ends there, since the container exits before it writes its marker. A container that fails
+within the 30-second monitor period also triggers the rollback, but the old container has stopped by
+then, and Dokploy names every build of an application `<appName>:latest`, so the image of the
+previous release can no longer be started: the rollback starts the new image again. Swarm behaves so
+with Docker 29 in Swarm mode, when the service's image tag is moved to a new build as Dokploy moves
+it. In both cases Dokploy reports the deployment as `error` ([Release flow](#release-flow)). To
+return to the previous release after such a rollback, revert the commit on `master`, and CI deploys
+the revert. The startup lock makes the two containers of a release run their configuration and seed
+one after the other.
 
 ## `jonathan-about-web`
 
@@ -202,7 +211,9 @@ Health check:
 }
 ```
 
-Update config and rollback config: the same JSON objects as for Directus.
+Update config and rollback config: the same JSON objects as for Directus, with the same effect: a
+new container that exits or is not healthy within its start period is removed while the old one
+keeps serving, and a rollback after the old one has stopped starts the new image again.
 
 ## Environment variables
 
@@ -358,22 +369,54 @@ When every job has passed, the `deploy` job runs `node tools/ops/src/deploy/cli.
    since that commit: its app directory, `packages/`, `package.json`, `pnpm-lock.yaml`,
    `pnpm-workspace.yaml`, `tsconfig.base.json` and `.dockerignore`. A commit older than the deployed
    one is never deployed.
-3. It creates a GitHub deployment, then calls `POST ${DOKPLOY_URL}/api/application.deploy` with the
+3. Before the first application it deploys, it reads
+   `GET ${DOKPLOY_URL}/api/settings.getDokployVersion`, and stops with an error, deploying nothing,
+   when Dokploy is older than 0.31.8 or does not give its version.
+4. It creates a GitHub deployment, then calls `POST ${DOKPLOY_URL}/api/application.deploy` with the
    header `x-api-key` and a description unique to the workflow run attempt.
-4. It reads `GET ${DOKPLOY_URL}/api/deployment.all?applicationId=…` every 10 seconds until the
+5. It reads `GET ${DOKPLOY_URL}/api/deployment.all?applicationId=…` every 10 seconds until the
    Dokploy deployment with that description is `done`, `error` or `cancelled`, for at most
-   30 minutes for Directus and 20 minutes for the website. These timeouts cover the image build
-   on the server, the queue, and Directus's 300-second start period.
-5. It marks the GitHub deployment `success` only when Dokploy reports `done`; otherwise `failure`
+   30 minutes for Directus and 20 minutes for the website. These timeouts cover the queue, the
+   image build on the server and Dokploy's wait for the Swarm update, at most 10 minutes.
+6. It marks the GitHub deployment `success` only when Dokploy reports `done`; otherwise `failure`
    (Dokploy reported `error` or `cancelled`) or `error` (timeout, API error). The website is
    deployed only after Directus succeeded or did not need a deployment.
 
 Two deploy jobs never run at once (concurrency group `deploy-production`). Dokploy's deployment
 log stays in Dokploy: the CI log, which is public, shows only statuses.
 
-Dokploy reports a deployment as `done` once it has built the image and updated the Swarm service.
-Swarm then replaces the container with the `start-first` order and rolls back on a failed health
-check, as configured in the Swarm settings above.
+From release 0.31.8, Dokploy deploys an application whose Swarm service has a running container by
+updating the service, then waiting for Swarm to finish the update (`mechanizeDockerContainer` in
+Dokploy's `packages/server/src/utils/builders/index.ts`, which calls `waitForSwarmServiceUpdate`
+from `packages/server/src/utils/docker/swarm-update.ts`). It reports the deployment as `done` once
+Swarm has completed the update: the new container is healthy, the old one is stopped, and the
+30-second monitor period has passed without a failure. It reports `error` when Swarm pauses the
+update or rolls it back, and when the update has not finished within 10 minutes (Dokploy's limit
+with these update and rollback configs and one replica); the deployment's log in Dokploy then gives
+Swarm's message and the last failure of the new container. For Directus, `done` therefore covers
+the whole start period, configuration and seed included: the website is deployed only once the
+new Directus serves, and a Directus release that fails or is rolled back ends the deploy job
+before the website. Earlier Dokploy releases report `done` as soon as the service is updated,
+before the new container starts, which is why CI checks the version.
+
+Dokploy does not wait when the service has no running container, as on its first deployment: it
+then reports `done` once Swarm has scheduled the new container. Hence the order of
+[Services](#services): deploy the website for the first time once Directus is healthy.
+
+Between the Directus and the website deployments, the website's previous release reads the new
+Directus, and a website deployed before Directus is healthy gets no answer from it. The website
+handles both cases as follows:
+
+- It reads every field (`*`) of the singletons and of most collections, so a field the schema lacks
+  is absent from the answer and the website treats it as empty. It names the fields it reads of
+  `skill_groups`, `skills` and the share images, and Directus refuses (`403`) a request that names
+  a field or a collection it does not know.
+- A request that Directus refuses or fails fails its resource: content already cached keeps being
+  served, the pages that need a resource that is not cached answer 503 with `Retry-After: 30` (the
+  static 503 page when the resource is the layout), and the website asks Directus again at most
+  every five seconds.
+- Content cached before a Directus release is served until it is five minutes old and reloaded:
+  the startup of a Directus release triggers no cache invalidation.
 
 ### Repository settings
 
