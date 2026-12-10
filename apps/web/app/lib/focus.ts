@@ -8,7 +8,8 @@
  *   screen: a command printed from a button of the log, the output split
  *   again after a resize, a zoom, a font or a style change, Page Down. The
  *   block takes focus for that moment only (`tabindex="-1"` until it loses
- *   focus), so that Tab continues from the screen shown.
+ *   focus), so that Tab continues from the screen shown. The screen of an
+ *   entry reached with Back or Forward follows the rule below instead.
  * - A link to a fragment of the page (the table of contents of `/legal`),
  *   followed on the client (`app/lib/fragment-links.ts`), moves focus to the
  *   fragment's target once its screen is shown or it is scrolled into view
@@ -19,10 +20,11 @@
  *   target and leaves focus where the browser puts it.
  * - Back and Forward within a page restore the screen or the place of the
  *   entry, and some browsers then move focus to the fragment's target, or to
- *   the document when it does not take focus. Once the place is restored,
- *   focus that the visitor cannot see (on the document, on a hidden screen,
- *   off the display) moves to the fragment's target if it is on the display,
- *   and otherwise to the first block on the display (`keepFocusOnDisplay`).
+ *   the document when it does not take focus. Once the place is restored (as
+ *   the screen is shown, or once the page has scrolled back to it), focus
+ *   that the visitor cannot see (on the document, on a hidden screen, off
+ *   the display) moves to the fragment's target if it is on the display, and
+ *   otherwise to the first block on the display (`keepFocusOnDisplay`).
  * - A control that disappears when it is used first hands focus on
  *   (`handFocus`, `handFocusFrom`): a completion candidate to the command
  *   field; a button of the log whose command empties the output (`clear`) or

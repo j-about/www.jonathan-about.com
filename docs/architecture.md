@@ -879,8 +879,9 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   display when zooming up to 400 %, and the place of a page scrolled away from it; the target of a
   link of the contents of `/legal` at 1280x800, at 320x568 and when the page scrolls, also for the
   link the address names and for one link after another, focus on the display after Back and
-  Forward, and focus left to the browser on a page loaded at a fragment), the command line (the log
-  in the page before the first command, focus back in the field after a completion candidate), sound
+  Forward, on the section of the entry's fragment or on the first block shown when the page is
+  split, and focus left to the browser on a page loaded at a fragment), the command line (the log in
+  the page before the first command, focus back in the field after a completion candidate), sound
   (no audio context before an interaction, one context across pages, suspended while hidden, the
   stored preference), consent with fake IDs set through the Directus API and both services stubbed
   with Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and

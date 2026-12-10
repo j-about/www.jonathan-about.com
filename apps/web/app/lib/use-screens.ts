@@ -32,11 +32,13 @@
  * page at one (React Router pushes or replaces the location; links to a
  * fragment of the output are followed by `app/lib/fragment-links.ts`), the
  * fragment's target takes focus once it is shown, on its screen or scrolled
- * into view. The location the document was loaded at and a location reached
- * with Back or Forward (a pop) do not move focus to the target; after Back or
- * Forward within the page, once the place of the entry is restored, focus
- * that the visitor cannot see moves back onto the display
- * (`keepFocusOnDisplay`, `app/lib/focus.ts`).
+ * into view. The location the document was loaded at leaves focus where the
+ * browser puts it. After Back or Forward within the page (a pop), once the
+ * place of the entry is restored (as its screen is shown, or once the page
+ * has scrolled back to it), focus that the visitor cannot see moves to the
+ * fragment's target if it is on the display, and otherwise to the first
+ * block on the display (`keepFocusOnDisplay`, `app/lib/focus.ts`); focus the
+ * visitor can see stays where it is.
  *
  * The screen of a new page comes from the location React Router shows,
  * which a navigation changes once the next page's data has arrived; the
@@ -140,6 +142,20 @@ function blockIndexOf(blocks: readonly HTMLElement[], element: Element | null): 
 	return block instanceof HTMLElement ? blocks.indexOf(block) : -1;
 }
 
+/**
+ * How showing a screen keeps focus on the display: `screen` moves focus that
+ * is on a hidden screen to the first block of the screen shown
+ * (`keepFocusOnScreen`); `display`, after Back or Forward within the page,
+ * moves focus that the visitor cannot see, on the document too, to
+ * `preferred` (the fragment's target) when it is shown, and otherwise to the
+ * first block shown (`keepFocusOnDisplay`).
+ */
+type FocusRule =
+	| { readonly kind: 'screen' }
+	| { readonly kind: 'display'; readonly preferred: HTMLElement | null };
+
+const SCREEN_RULE: FocusRule = { kind: 'screen' };
+
 /** An element that a split of a page that scrolls keeps in the window, and its top there. */
 interface ScrollHold {
 	readonly element: Element;
@@ -184,6 +200,8 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const navigationRef = useRef<NavigationType>(navigationType);
 	/** Key and path of the location shown last, `null` before the first. */
 	const lastShownRef = useRef<{ readonly key: string; readonly pathname: string } | null>(null);
+	/** Whether the location shown was reached with Back or Forward within the page shown before. */
+	const popWithinPageRef = useRef(false);
 	const [state, setState] = useState<ScreensState>(INITIAL_STATE);
 	const planRef = useRef<ScreenPlan>({ mode: 'fit', screens: [{ start: 0, end: 0 }] });
 	const blocksRef = useRef<HTMLElement[]>([]);
@@ -198,6 +216,13 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const changesRef = useRef<LayoutChanges | null>(null);
 
 	useLayoutEffect(() => {
+		const previous = lastShownRef.current;
+		popWithinPageRef.current =
+			navigationType === NavigationType.Pop &&
+			previous !== null &&
+			previous.key !== location.key &&
+			previous.pathname === location.pathname;
+		lastShownRef.current = { key: location.key, pathname: location.pathname };
 		shownRef.current = location;
 		navigationRef.current = navigationType;
 	}, [location, navigationType]);
@@ -216,8 +241,8 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				: null;
 	}, []);
 
-	/** Shows screen `index` of the split; returns whether the screen changed. */
-	const present = useCallback((index: number): boolean => {
+	/** Shows screen `index` of the split and applies `focus`; returns whether the screen changed. */
+	const present = useCallback((index: number, focus: FocusRule): boolean => {
 		const plan = planRef.current;
 		const element = outputRef.current;
 		if (plan.mode === 'scroll' || element === null) {
@@ -233,7 +258,11 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		showScreen(element, blocksRef.current, screen);
 		element.scrollTop = 0;
 		changesRef.current?.watchEnd(element, blocksRef.current[screen.end - 1] ?? null);
-		keepFocusOnScreen(element);
+		if (focus.kind === 'display') {
+			keepFocusOnDisplay(element, focus.preferred);
+		} else {
+			keepFocusOnScreen(element);
+		}
 		setState({ position: next + 1, count: plan.screens.length, mode: 'fit' });
 		replacePageParameter(shownRef.current, next + 1);
 		return changed;
@@ -241,7 +270,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 
 	const show = useCallback(
 		(index: number): boolean => {
-			const changed = present(index);
+			const changed = present(index, SCREEN_RULE);
 			const plan = planRef.current;
 			if (plan.mode === 'fit') {
 				anchorRef.current = blocksRef.current[plan.screens[indexRef.current]?.start ?? 0] ?? null;
@@ -355,7 +384,12 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 					anchor?.scrollIntoView();
 				}
 			} else {
-				present(anchorBlock === -1 ? indexRef.current : Math.max(0, screenOf(plan, anchorBlock)));
+				present(
+					anchorBlock === -1 ? indexRef.current : Math.max(0, screenOf(plan, anchorBlock)),
+					wanted === 'address' && popWithinPageRef.current
+						? { kind: 'display', preferred: fragment }
+						: SCREEN_RULE,
+				);
 			}
 			if (
 				fragment !== null &&
@@ -404,18 +438,11 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 
 	// Back and Forward within the page: once every layout effect has run, the place of the entry
 	// included (`app/lib/scroll.ts`), focus that the visitor cannot see moves back onto the display.
+	// When the page is split, the screen shown has already applied the same rule.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new location only.
 	useEffect(() => {
-		const previous = lastShownRef.current;
-		lastShownRef.current = { key: location.key, pathname: location.pathname };
 		const element = outputRef.current;
-		if (
-			previous === null ||
-			previous.key === location.key ||
-			previous.pathname !== location.pathname ||
-			navigationType !== NavigationType.Pop ||
-			element === null
-		) {
+		if (!popWithinPageRef.current || element === null) {
 			return;
 		}
 		keepFocusOnDisplay(element, fragmentTarget(element, location.hash));

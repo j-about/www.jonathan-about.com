@@ -134,9 +134,10 @@ tests check, and the manual checks with screen readers that the automated tests 
   the arrow keys scrolling it, and never stopping on its art, also without JavaScript; no Tab stop
   on a logo that does not scroll), the links of the contents of `/legal` (focus on their section at
   1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
-  link after another, nothing announced; focus on the display after Back and Forward), and the intro
-  and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at
-  any moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
+  link after another, nothing announced; focus on the display after Back and Forward, on the section
+  of the entry's fragment or the first block shown when the page is split), and the intro and
+  `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any
+  moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
   announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
