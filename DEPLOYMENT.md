@@ -279,8 +279,9 @@ Dokploy).
 
 Credentials of the configuration and seed: none in the environment. The startup runtime gives the
 `Configuration sync` service account (no e-mail, no password, administrator access through its own
-policy) a random token that exists only while a container starts, through the database connection,
-and suspends the account again afterwards. It takes a Studio seat only during a start; see
+policy) a random token that exists only while a container starts, through the database connection.
+At the end of the start the account suspends itself through the Directus users API, and the
+database connection makes sure it is suspended. It takes a Studio seat only during a start; see
 [`docs/architecture.md`](./docs/architecture.md#service-account-and-studio-seats). `site-reader`,
 authenticated by `SITE_READER_TOKEN`, can read the website collections and files and takes no
 Studio seat.
