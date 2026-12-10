@@ -6,7 +6,7 @@
  *   2. the service account is prepared and the Directus server is started;
  *   3. once Directus answers on `/server/ping`, the versioned configuration is
  *      applied and the content seed imported, with a token that only exists
- *      for this startup;
+ *      for this startup, and the service account is suspended again;
  *   4. the ready marker is written; the image's health check requires it.
  * Any failure stops the server and exits with a non-zero status, so that
  * Docker Swarm rolls the release back. Afterwards the process stays in the
@@ -40,8 +40,8 @@ import { createLogger, errorFields, type Logger } from './log.ts';
 import { seed } from './seed.ts';
 import {
 	activateServiceAccount,
-	deactivateServiceAccount,
 	ensureServiceAccount,
+	suspendServiceAccount,
 } from './service-account.ts';
 
 /** File whose presence tells the health check that configuration and seed succeeded. */
@@ -98,10 +98,10 @@ async function configureAndSeed(
 	environment: RuntimeEnvironment,
 ): Promise<void> {
 	const token = await activateServiceAccount(database);
+	const client: AdminClient = createDirectus<ContentSchema>(directusUrl)
+		.with(staticToken(token))
+		.with(rest());
 	try {
-		const client: AdminClient = createDirectus<ContentSchema>(directusUrl)
-			.with(staticToken(token))
-			.with(rest());
 		await applyConfiguration({
 			client,
 			token,
@@ -118,7 +118,7 @@ async function configureAndSeed(
 			logger: logger.child({ step: 'seed' }),
 		});
 	} finally {
-		await deactivateServiceAccount(database);
+		await suspendServiceAccount({ api: client, database, logger });
 	}
 }
 

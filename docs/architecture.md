@@ -95,7 +95,8 @@ Every container start runs the same sequence, in `apps/directus/src/runtime/star
    marked without being imported. The `site-reader` user is created or updated on every start with
    the token of `SITE_READER_TOKEN`; the administrator account gets the French Studio interface
    once.
-8. **Ready.** The lock is released and the ready marker written.
+8. **Ready.** The service account is suspended again (see below), the lock is released and the
+   ready marker written.
 
 Any failure stops the server and exits with a non-zero status, which makes Docker Swarm roll the
 release back. The startup logs one JSON record per line, with the same `level`, `time` and `msg`
@@ -148,8 +149,10 @@ never signs in with `ADMIN_PASSWORD`. It keeps a dedicated user, `Configuration 
 (`e0d543a1-5398-407d-8755-a16957039123`), without e-mail, password or role, whose administrator
 access comes from the `Configuration sync` policy attached directly to the user. Outside startup
 the user is `suspended` and has no token, so it cannot authenticate. During startup the runtime
-gives it a fresh random token and the `active` status through SQL, and takes both away in a
-`finally` block once the configuration and the seed are done.
+gives it a fresh random token and the `active` status through SQL. Once the configuration and the
+seed are done or have failed (a `finally` block), the account suspends itself and revokes its
+token through the users API (`PATCH /users/<id>`), the last request made with that token; an SQL
+update then makes sure the account is suspended and without token, even when that request failed.
 
 The policy is part of the versioned configuration; the user and its access row are not, because
 Environment Sync leaves access rows attached to users untouched, in pull and in mirror push alike.
@@ -158,6 +161,22 @@ The Core tier allows three Studio seats: active users whose policies grant admin
 access. Jonathan's administrator account uses one. `site-reader` uses none (its policy grants
 neither). The service account counts only while a container starts, which leaves one seat free
 even during a start-first release.
+
+Directus keeps in memory the number of seats it reports on its licence page (`GET /license`). The
+licence check of the requests made during a start counts the active service account, and Directus
+counts again only after a user update that changes the number of seats and sets an active status or
+a role, or after a user is created or deleted, not when a user is merely suspended. The suspension
+request therefore also sets the account's role, which stays none, so that the reported number is
+back to one when the start ends. Directus drops the number it kept inside the transaction of that
+request, just before the commit. Docker Swarm adds a container with a health check to the service's
+load balancer and DNS only once the container is healthy, and the image's health check requires the
+ready marker, written after the suspension: no request but the runtime's own reaches a starting
+container, so none can count the account again in between. With Docker Compose outside Swarm, a
+request sent to a restarting container in the milliseconds before that commit could still count it.
+When the suspension request fails, the runtime logs a warning, and the page can report two seats
+until the next start or a system cache clear. Each container keeps its own number: a container that
+serves requests while another one starts can count the other's service account, and reports two
+seats until it stops, which a start-first release does once the new container is healthy.
 
 ## Versioned configuration
 

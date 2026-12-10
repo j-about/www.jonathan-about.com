@@ -149,6 +149,26 @@ async function adminToken(stack: Stack, container: string): Promise<string> {
 	return ((await response.json()) as { data: { access_token: string } }).data.access_token;
 }
 
+/**
+ * Studio seats in use, as Directus reports them on its licence page
+ * (`GET /license`), after a request of the website: its read of the pages,
+ * with the read token, goes through the licence check that counts the seats.
+ */
+async function reportedSeats(stack: Stack, container: string, token: string): Promise<number> {
+	const pages = await readItems(
+		stack,
+		container,
+		'/items/pages?fields=id',
+		stack.secrets.siteReaderToken,
+	);
+	expect(pages.status).toBe(200);
+	const response = await fetch(`${await stack.baseUrl(container)}/license`, {
+		headers: { authorization: `Bearer ${token}` },
+	});
+	expect(response.status).toBe(200);
+	return ((await response.json()) as { data: { usage: { seats: number } } }).data.usage.seats;
+}
+
 /** Polls `read` until it returns true or `timeoutMs` has elapsed, and returns its last result. */
 async function eventually(read: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
 	const deadline = Date.now() + timeoutMs;
@@ -217,6 +237,10 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 			).toBe(403);
 
 			const token = await adminToken(stack, container);
+			expect(
+				await reportedSeats(stack, container, token),
+				'the suspended service account no longer takes a seat once the start is over',
+			).toBe(1);
 			const update = await fetch(`${await stack.baseUrl(container)}/items/profile`, {
 				method: 'PATCH',
 				headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -377,6 +401,10 @@ describe('first boot, then restart without ADMIN_PASSWORD', () => {
 				'Edited in the Studio',
 			]);
 			expect(await stack.sql('SELECT count(*) FROM contact_links')).toEqual(linkCount);
+			expect(
+				await reportedSeats(stack, container, await adminToken(stack, container)),
+				'the service account no longer takes a seat once the restart is over',
+			).toBe(1);
 
 			await stack.stop(container);
 			await expectNoSecretInLogs(stack, container);
