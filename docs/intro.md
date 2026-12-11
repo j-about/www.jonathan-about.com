@@ -234,8 +234,12 @@ accepts at most 17 characters in `title_text` (`INTRO_TITLE_MAX_CHARACTERS` of
 14.6 px, and 18 characters, 35 cells, would make them 13.7 px. `test/title-limit.test.ts` reads that
 limit from the versioned schema and checks it with `computeLayout`. A profile name of more than 17
 characters, which stands for an empty `title_text`, is not refused: the Studio's intro preview warns
-about it ([content model](./content-model.md#intro_settings)). The still version sets the name at
-3.4 % of the width (16 to 40 px), or smaller when its line would take more than 90 % of the width.
+about it ([content model](./content-model.md#intro_settings)). The still version sets the name on
+one line at 3.4 % of the width (16 to 40 px), or smaller when its line would take more than 90 % of
+the width. Each word is an inline block in a line that may wrap: when user styles add the WCAG text
+spacing and the line no longer fits the width, it wraps between words first and, inside a word wider
+than the screen, between letters, so no letter leaves the screen (`e2e/still-title.spec.ts` in the
+harness, `apps/web/e2e/intro.spec.ts` in every browser).
 
 ## Hidden tab
 
@@ -507,7 +511,7 @@ pnpm --filter @jonathan-about/intro typecheck
 # Development harness on http://127.0.0.1:4318/
 pnpm --filter @jonathan-about/intro harness
 #   ?renderer=webgl|canvas2d|reduced-motion  ?fps  ?seed=<integer>  ?autostart=0
-#   ?clock=manual  ?capture  ?webgl=0  ?perf  ?sound=real
+#   ?clock=manual  ?capture  ?webgl=0  ?perf  ?sound=real  ?title=<text>
 
 # Browser tests (Chromium only; they start the harness, and write the screenshots and measurements)
 CHROMIUM_EXECUTABLE_PATH=/path/to/chrome pnpm --filter @jonathan-about/intro test:browser
@@ -527,14 +531,15 @@ capture.
 | `frame-times.spec.ts` | Frame-time baseline with 4× CPU slowdown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `preparation.spec.ts` | Long tasks, gaps between animation frames and keydown durations while the glyphs are prepared, with 4× CPU slowdown; in the median start without input, frames under 100 ms apart from the first yield of the preparation.                                                                                                                                                                                                                                                                                                                                                                           |
 | `engine.spec.ts`      | Sound cues (hum once, ticks, one crackle per cut, the dive crackle, no `powerOn` or `stopHum`); skip; the WebGL context lost when a run ends; nothing drawn or played while hidden and wall time on return; Canvas 2D without WebGL and after a lost context; a WebGL preparation that yields to the event loop more than twice, in slices under 150 ms with 4× CPU slowdown, and uploads the atlas once; a skip at the first or the fifth yield of the WebGL or the Canvas 2D preparation that stops it without an error; Canvas 2D after a context lost or a failure during the WebGL preparation. |
+| `still-title.spec.ts` | The still name at 320 × 568 for the seed title and the longest one-word and two-word titles the Studio accepts: on one line, and with the WCAG text spacing every letter on the screen, in reading order.                                                                                                                                                                                                                                                                                                                                                                                            |
 
 This project runs in Chromium only: the screenshots and the frame-rate measurements are Chromium's
 by definition, and the measurements slow the CPU through the Chrome DevTools Protocol. Firefox and
 WebKit play the intro in the website's browser tests (`apps/web/e2e/intro.spec.ts`), which run in
 the six projects of the website (Chromium, Firefox and WebKit, desktop and phone): the intro under
-`Skip intro`, the still version with reduced motion, Canvas 2D without WebGL (an init script makes
-every canvas refuse WebGL), nothing drawn and audio suspended while the tab is hidden, the chunks
-loaded at idle, and `replay`.
+`Skip intro`, the still version with reduced motion, its name whole at 320 × 568 with and without
+the WCAG text spacing, Canvas 2D without WebGL (an init script makes every canvas refuse WebGL),
+nothing drawn and audio suspended while the tab is hidden, the chunks loaded at idle, and `replay`.
 
 The browser tests run one at a time and take about six minutes in the Playwright image. The
 screenshot spec rewrites the committed images; review any difference by eye before committing it.

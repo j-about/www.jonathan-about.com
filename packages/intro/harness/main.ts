@@ -10,7 +10,8 @@
  * - `capture`: hides the page underneath and keeps the WebGL drawing buffer, for pixel reads;
  * - `webgl=0`: makes every WebGL context request fail, as on a browser without WebGL;
  * - `perf`: records the duration of every frame;
- * - `sound=real`: plays the cues with the Web Audio sound engine (after Connect); the cue log stays empty.
+ * - `sound=real`: plays the cues with the Web Audio sound engine (after Connect); the cue log stays empty;
+ * - `title=<text>`: the name of phase 3 instead of the fixture's.
  *
  * `window.introHarness` exposes the state and controls the end-to-end tests use.
  */
@@ -54,6 +55,8 @@ const manualClock = params.get('clock') === 'manual';
 const capture = params.has('capture');
 const perf = params.has('perf');
 const realSound = params.get('sound') === 'real';
+const titleParam = params.get('title');
+const content = titleParam === null ? SEED_CONTENT : { ...SEED_CONTENT, title: titleParam };
 const reducedMotion =
 	forcedRenderer === 'reduced-motion' ||
 	(forcedRenderer === undefined && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -148,7 +151,7 @@ const harness: IntroHarness = {
 		engine = createIntroEngine(
 			{
 				container,
-				content: SEED_CONTENT,
+				content,
 				reducedMotion,
 				sound: soundEngine,
 				seed,

@@ -3,6 +3,12 @@
  * the terminal face, the name centred, then the boot messages at the cursor
  * position, one line each. Nothing moves, blinks or fades; the content only
  * changes at the times of the still schedule.
+ *
+ * The name is one line at the spacing of the face. When user styles space
+ * its letters and words further (WCAG text spacing) and the line no longer
+ * fits the width, it wraps: each word is an inline block, so lines break
+ * between words first, and inside a word wider than the screen, between its
+ * letters.
  */
 import { advanceEm, terminalFont } from '@jonathan-about/fonts';
 import { cssRgb, paletteRgb } from '../../colors.ts';
@@ -18,11 +24,17 @@ import type { ReducedMotionState } from '../../sequencer/reduced-motion.ts';
 /** Font size of the name when it fits: 3.4 % of the screen width, from 16 to 40 CSS px. */
 const STILL_TITLE_FONT_SIZE = 'clamp(16px, 3.4vw, 40px)';
 
+/** Empty cells between two words of the name. */
+const WORD_GAP = ' '.repeat(TITLE_WORD_GAP_CELLS);
+
+/** A word of the name with one empty cell between its letters, in a monospace face. */
+export function spacedWord(word: string): string {
+	return Array.from(word).join(' '.repeat(TITLE_LETTER_GAP_CELLS));
+}
+
 /** The name with one empty cell between letters and three between words, in a monospace face. */
 export function spacedTitle(words: readonly string[]): string {
-	const letterGap = ' '.repeat(TITLE_LETTER_GAP_CELLS);
-	const wordGap = ' '.repeat(TITLE_WORD_GAP_CELLS);
-	return words.map((word) => Array.from(word).join(letterGap)).join(wordGap);
+	return words.map(spacedWord).join(WORD_GAP);
 }
 
 /**
@@ -59,7 +71,15 @@ export class ReducedMotionRenderer {
 		});
 
 		this.#title = doc.createElement('div');
-		this.#title.textContent = spacedTitle(resolved.titleWords);
+		resolved.titleWords.forEach((word, index) => {
+			if (index > 0) {
+				this.#title.append(WORD_GAP);
+			}
+			const block = doc.createElement('span');
+			block.textContent = spacedWord(word);
+			block.style.display = 'inline-block';
+			this.#title.append(block);
+		});
 		Object.assign(this.#title.style, {
 			position: 'absolute',
 			left: '0',
@@ -67,7 +87,7 @@ export class ReducedMotionRenderer {
 			top: '50%',
 			transform: 'translateY(-50%)',
 			textAlign: 'center',
-			whiteSpace: 'pre',
+			whiteSpace: 'pre-wrap',
 			fontSize: stillTitleFontSize(resolved.titleWords),
 			lineHeight: '1.6',
 		});

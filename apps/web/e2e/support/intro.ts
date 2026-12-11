@@ -62,6 +62,50 @@ export function introLayer(page: Page): Locator {
 	return introStage(page).locator(':scope > canvas, :scope > div');
 }
 
+/** Where a letter of the still version's name is drawn, in CSS pixels from the top left of the viewport. */
+export interface LetterBox {
+	readonly letter: string;
+	readonly left: number;
+	readonly right: number;
+	readonly top: number;
+	readonly bottom: number;
+}
+
+/**
+ * Waits for the still version, then reads the letters of its name (the first
+ * block of its layer) and where each is drawn, in the order of the text.
+ */
+export function stillNameLetters(page: Page): Promise<readonly LetterBox[]> {
+	return introStage(page)
+		.locator(':scope > div > div')
+		.first()
+		.evaluate((name) => {
+			const letters: LetterBox[] = [];
+			const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+			for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+				const text = node.textContent ?? '';
+				for (let index = 0; index < text.length; index += 1) {
+					const letter = text.charAt(index);
+					if (letter.trim() === '') {
+						continue;
+					}
+					const range = document.createRange();
+					range.setStart(node, index);
+					range.setEnd(node, index + 1);
+					const box = range.getBoundingClientRect();
+					letters.push({
+						letter,
+						left: box.left,
+						right: box.right,
+						top: box.top,
+						bottom: box.bottom,
+					});
+				}
+			}
+			return letters;
+		});
+}
+
 /** Script chunks of the intro engine and of three.js, loaded on demand. */
 export const INTRO_CHUNK = /\/assets\/(intro|three)-[^/]+\.js$/;
 

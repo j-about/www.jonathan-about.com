@@ -1,3 +1,4 @@
+import { SMALLEST_VIEWPORT } from '@jonathan-about/shared/terminal';
 import type { Page } from '@playwright/test';
 import { audioStates, recordAudioContexts, setHidden } from './support/audio.ts';
 import { expect, test } from './support/fixtures.ts';
@@ -12,6 +13,7 @@ import {
 	recordCspViolations,
 	recordIntroChunkRequests,
 	skipButton,
+	stillNameLetters,
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import {
@@ -21,6 +23,7 @@ import {
 	pagePrompt,
 	runCommand,
 	statusBar,
+	TEXT_SPACING_CSS,
 	waitForTerminal,
 } from './support/terminal.ts';
 
@@ -341,6 +344,52 @@ test.describe('intro', () => {
 			await expectPageRevealed(page);
 		}
 		await expect(page).toHaveURL('/contact');
+	});
+
+	test.describe('still version on the smallest screen', () => {
+		test.use({ viewport: SMALLEST_VIEWPORT });
+
+		for (const spacing of [false, true]) {
+			const label = spacing ? 'with text spacing' : 'at the spacing of the face';
+			test(`shows every letter of the name on screen ${label}`, async ({ page }) => {
+				await page.emulateMedia({ reducedMotion: 'reduce' });
+				await page.goto('/');
+				await waitForTerminal(page);
+				if (spacing) {
+					await page.addStyleTag({ content: TEXT_SPACING_CSS });
+				}
+				await page.keyboard.press('Enter');
+				const letters = await stillNameLetters(page);
+				await page.keyboard.press('Escape');
+				await expectPageRevealed(page);
+
+				expect(letters.map((box) => box.letter).join(''), 'every letter of the name').toBe(
+					SEED.fullName.toUpperCase().replaceAll(/\s/gu, ''),
+				);
+				letters.forEach((box, index) => {
+					const where = `letter ${index + 1} (${box.letter})`;
+					expect(box.right - box.left, `${where} has a width`).toBeGreaterThan(0);
+					expect(box.left, `${where} from the left edge`).toBeGreaterThanOrEqual(0);
+					expect(box.right, `${where} to the right edge`).toBeLessThanOrEqual(
+						SMALLEST_VIEWPORT.width,
+					);
+					expect(box.top, `${where} from the top`).toBeGreaterThanOrEqual(0);
+					expect(box.bottom, `${where} to the bottom`).toBeLessThanOrEqual(
+						SMALLEST_VIEWPORT.height,
+					);
+					const previous = letters[index - 1];
+					if (previous !== undefined) {
+						const sameLine = Math.round(box.top) === Math.round(previous.top);
+						const after = sameLine ? box.left >= previous.right : box.top >= previous.bottom;
+						expect(after, `${where} after the letter before it`).toBe(true);
+					}
+				});
+				if (!spacing) {
+					const lines = new Set(letters.map((box) => Math.round(box.top))).size;
+					expect(lines, 'the name on one line').toBe(1);
+				}
+			});
+		}
 	});
 
 	test('without WebGL the intro draws with Canvas 2D', async ({ page }) => {
