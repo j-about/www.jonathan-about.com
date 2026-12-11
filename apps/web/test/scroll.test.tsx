@@ -4,7 +4,12 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { BrowserRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createdByBrowser, keyHistoryEntries, keyHistoryEntry } from '../app/lib/scroll.ts';
+import {
+	createdByBrowser,
+	keyHistoryEntries,
+	keyHistoryEntry,
+	useScrollRestoration,
+} from '../app/lib/scroll.ts';
 
 afterEach(() => {
 	cleanup();
@@ -149,5 +154,33 @@ describe('keyHistoryEntries', () => {
 		} finally {
 			stop();
 		}
+	});
+});
+
+describe('useScrollRestoration', () => {
+	function Restoration(): ReactNode {
+		useScrollRestoration();
+		return null;
+	}
+
+	it("turns the browser's own restoration off on the entry shown and on every entry the browser reports", () => {
+		window.history.replaceState(null, '', '/legal');
+		window.history.scrollRestoration = 'auto';
+		render(
+			<BrowserRouter>
+				<Restoration />
+			</BrowserRouter>,
+		);
+		expect(window.history.scrollRestoration, 'the entry shown').toBe('manual');
+		window.history.pushState(null, '', '/legal#terms');
+		expect(window.history.scrollRestoration, 'a new entry takes it from the entry shown').toBe(
+			'manual',
+		);
+		// A fragment typed in the address bar: WebKit gives the entry it creates its own restoration.
+		window.history.scrollRestoration = 'auto';
+		act(() => {
+			window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+		});
+		expect(window.history.scrollRestoration, 'the entry the browser has created').toBe('manual');
 	});
 });

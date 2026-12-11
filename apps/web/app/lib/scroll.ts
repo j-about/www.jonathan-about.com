@@ -13,7 +13,12 @@
  * The first location shown only returns to its recorded position, if any:
  * the browser has already placed a fresh document. The browser's own
  * restoration is turned off while the document is shown, and on again when
- * it is hidden, so that leaving the site restores as usual.
+ * it is hidden, so that leaving the site restores as usual. The browser keeps
+ * it for each entry: an entry that the router pushes takes it from the entry
+ * shown, and each entry the browser reports with `popstate` gets it turned
+ * off too, since WebKit gives an entry it creates for a fragment its own
+ * restoration, which would otherwise take the page back to the fragment after
+ * Back or Forward has returned it to its place.
  *
  * React Router keys every history entry it creates, but reads an entry the
  * browser creates as `default` when its state has no key: the entry a
@@ -157,7 +162,10 @@ export function useScrollRestoration(): void {
 	}, [location.key, location.hash]);
 
 	useEffect(() => {
-		window.history.scrollRestoration = 'manual';
+		const turnOff = (): void => {
+			window.history.scrollRestoration = 'manual';
+		};
+		turnOff();
 		const record = (): void => {
 			if (shownKey.current !== null) {
 				positions.current ??= readPositions();
@@ -173,14 +181,16 @@ export function useScrollRestoration(): void {
 		};
 		const show = (event: PageTransitionEvent): void => {
 			if (event.persisted) {
-				window.history.scrollRestoration = 'manual';
+				turnOff();
 			}
 		};
 		window.addEventListener('scroll', record, { passive: true });
+		window.addEventListener('popstate', turnOff);
 		window.addEventListener('pagehide', hide);
 		window.addEventListener('pageshow', show);
 		return () => {
 			window.removeEventListener('scroll', record);
+			window.removeEventListener('popstate', turnOff);
 			window.removeEventListener('pagehide', hide);
 			window.removeEventListener('pageshow', show);
 		};
