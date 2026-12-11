@@ -17,7 +17,12 @@
  *   browser focuses a fragment's target only when it takes focus, and
  *   otherwise moves focus to the document. The target takes focus until it
  *   loses it, as a block does. A page loaded with a fragment shows its
- *   target and leaves focus where the browser puts it.
+ *   target and leaves focus where the browser puts it, the document
+ *   included. When that page scrolls instead of being split, focus on an
+ *   element that the scroll to the target takes off the display (where Tab
+ *   had moved it, or where the inline script of `<head>` gave it back, in
+ *   `app/lib/start.ts`) moves to the target, or to the first block on the
+ *   display (`keepFocusedElementOnDisplay`).
  * - Back and Forward within a page restore the screen or the place of the
  *   entry, and some browsers then move focus to the fragment's target, or to
  *   the document when it does not take focus. Once the place is restored (as
@@ -158,6 +163,18 @@ function seen(element: Element): boolean {
 }
 
 /**
+ * Moves focus to `preferred` when it is on the display, and otherwise to the
+ * first block of `output` on the display.
+ */
+function focusOnDisplay(output: HTMLElement, preferred: HTMLElement | null): void {
+	const target =
+		preferred !== null && seen(preferred) ? preferred : outputBlocks(output).find(seen);
+	if (target !== undefined) {
+		focusUntilBlur(target);
+	}
+}
+
+/**
  * Moves focus that the visitor cannot see, on the document or on an element
  * of `output` that is hidden or off the display, to `preferred` when it is
  * on the display, and otherwise to the first block of `output` on the
@@ -167,13 +184,24 @@ export function keepFocusOnDisplay(output: HTMLElement, preferred: HTMLElement |
 	const active = document.activeElement;
 	const lost =
 		active === null || active === document.body || (output.contains(active) && !seen(active));
-	if (!lost) {
-		return;
+	if (lost) {
+		focusOnDisplay(output, preferred);
 	}
-	const target =
-		preferred !== null && seen(preferred) ? preferred : outputBlocks(output).find(seen);
-	if (target !== undefined) {
-		focusUntilBlur(target);
+}
+
+/**
+ * Moves focus that is on an element of the page the visitor cannot see, on
+ * a hidden screen or off the display, to `preferred` when it is on the
+ * display, and otherwise to the first block of `output` on the display.
+ * Focus on the document stays there.
+ */
+export function keepFocusedElementOnDisplay(
+	output: HTMLElement,
+	preferred: HTMLElement | null,
+): void {
+	const active = document.activeElement;
+	if (active !== null && active !== document.body && !seen(active)) {
+		focusOnDisplay(output, preferred);
 	}
 }
 

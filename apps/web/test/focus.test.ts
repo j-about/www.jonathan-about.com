@@ -5,6 +5,7 @@ import {
 	focusUntilBlur,
 	handFocus,
 	handFocusFrom,
+	keepFocusedElementOnDisplay,
 	keepFocusOnDisplay,
 	keepFocusOnScreen,
 	onDisplay,
@@ -301,6 +302,36 @@ describe('keepFocusOnDisplay', () => {
 		blocks[1]?.focus();
 		keepFocusOnDisplay(output, section);
 		expect(document.activeElement).toBe(blocks[1]);
+	});
+});
+
+describe('keepFocusedElementOnDisplay', () => {
+	it('moves focus on an element of the page off the display to the element preferred', () => {
+		const { output, section, field } = scrolledOutput();
+		vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -500, 100, 20));
+		field.focus();
+		keepFocusedElementOnDisplay(output, section);
+		expect(document.activeElement).toBe(section);
+		expect(section.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('moves focus off the display to the first block on the display when the element preferred is not on it', () => {
+		const { output, blocks, section } = scrolledOutput();
+		const link = output.querySelector('a');
+		link?.focus();
+		vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -400, 100, 20));
+		keepFocusedElementOnDisplay(output, section);
+		expect(document.activeElement).toBe(blocks[1]);
+	});
+
+	it('leaves focus on the document, and focus the visitor can see', () => {
+		const { output, section, field } = scrolledOutput();
+		keepFocusedElementOnDisplay(output, section);
+		expect(document.activeElement).toBe(document.body);
+		vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 300, 100, 20));
+		field.focus();
+		keepFocusedElementOnDisplay(output, section);
+		expect(document.activeElement).toBe(field);
 	});
 });
 
