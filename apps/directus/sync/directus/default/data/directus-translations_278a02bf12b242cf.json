@@ -396,7 +396,7 @@
       "id": "478ee401-8071-4acf-af85-d1dccf6408c0",
       "key": "ja_note_profile_full_name",
       "language": "en-US",
-      "value": "Shown on the home page and in the intro (in capitals)."
+      "value": "Shown on the home page and in the intro (in capitals, on a single line). Beyond 17 characters, spaces included, the letters of the intro become too small on the smallest phones: then enter a shorter title in Intro, Title field."
     },
     {
       "id": "48550414-f223-47a4-82a2-a4afcd1f8f80",
@@ -705,6 +705,12 @@
       "value": "Leave empty to load neither Google Tag Manager nor Cookiebot. The site loads Tag Manager before the visitor decides, with the four Consent Mode v2 types denied by default, and Tag Manager fires a tag whatever the visitor's choice unless the tag requires additional consent. So set up every tag of the container: in Advanced Settings, Consent Settings, choose Require additional consent for tag to fire, with analytics_storage for a statistics tag (Google tag, Google Analytics 4 events) and ad_storage, ad_user_data and ad_personalization for a marketing tag; then fire the tag on a Custom Event trigger with the event name cookie_consent_update, which Cookiebot sends once the visitor has decided, instead of All Pages. The site changes pages without reloading them: give the Google tag the firing option Once per page, and a tag that must fire on every page the firing option Once per event and a History Change trigger as well. Do not add a Cookiebot template to the container: the site already loads Cookiebot. Details and checks: DEPLOYMENT.md, steps 4 and 7."
     },
     {
+      "id": "7f6f885e-0caf-4669-adb1-35242c576324",
+      "key": "ja_validation_intro_settings_title_text",
+      "language": "en-US",
+      "value": "Write at most 17 characters, spaces included: the intro shows the title on a single line, and its letters must keep a size of at least 14 px on a phone 320 px wide."
+    },
+    {
       "id": "805525c1-14f9-47f7-82cd-504d3c501902",
       "key": "ja_validation_intro_settings_phase6_last_lock_ms",
       "language": "fr-FR",
@@ -918,7 +924,7 @@
       "id": "b0fe7b3b-db25-42d9-92e6-c92a85ee40db",
       "key": "ja_note_profile_full_name",
       "language": "fr-FR",
-      "value": "Affiché sur l’accueil et dans l’intro (en capitales)."
+      "value": "Affiché sur l’accueil et dans l’intro (en capitales, sur une seule ligne). Au-delà de 17 caractères, espaces compris, les lettres de l’intro deviennent trop petites sur les plus petits téléphones : saisissez alors un titre plus court dans Intro, champ Titre."
     },
     {
       "id": "b14eeb4b-fffb-497c-996f-eaccce031442",
@@ -1128,7 +1134,7 @@
       "id": "ce394b9b-c9fd-4463-9c73-c3108fe5092b",
       "key": "ja_note_intro_settings_title_text",
       "language": "fr-FR",
-      "value": "Nom affiché en phase 3. Vide : le nom du profil en capitales."
+      "value": "Nom affiché en phase 3, sur une seule ligne : 17 caractères au plus, espaces compris, pour que ses lettres restent lisibles sur les plus petits téléphones. Vide : le nom du profil en capitales ; s’il dépasse 17 caractères, saisissez ici une forme plus courte."
     },
     {
       "id": "ce58b63d-b5ff-480e-a024-d94bc08c894c",
@@ -1225,6 +1231,12 @@
       "key": "ja_validation_intro_settings_phase3_letters_in_end_ms",
       "language": "fr-FR",
       "value": "Saisissez un nombre entier de millisecondes entre 0 et 120000."
+    },
+    {
+      "id": "e083012e-566d-4300-a331-d925d51ecec6",
+      "key": "ja_validation_intro_settings_title_text",
+      "language": "fr-FR",
+      "value": "Écrivez 17 caractères au plus, espaces compris : l’intro affiche le titre sur une seule ligne, et ses lettres doivent garder une taille de 14 px au moins sur un téléphone de 320 px de large."
     },
     {
       "id": "e2b2f59d-3afe-4877-9c66-45b1f5483743",
@@ -1368,7 +1380,7 @@
       "id": "feed1456-ae7f-4dbf-95ff-176f0ea5e2cf",
       "key": "ja_note_intro_settings_title_text",
       "language": "en-US",
-      "value": "Name shown in phase 3. Empty: the profile name in capitals."
+      "value": "Name shown in phase 3, on a single line: 17 characters at most, spaces included, so that its letters stay readable on the smallest phones. Empty: the profile name in capitals; if it is longer than 17 characters, enter a shorter form here."
     }
   ]
 }

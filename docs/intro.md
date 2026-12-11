@@ -228,9 +228,14 @@ between letters and three between words (`titleCells` in `src/content.ts`, `layo
 at that pitch, and the letters then sit on rain cells (20.5 CSS px on the 1280 × 720 window).
 Otherwise the pitch shrinks until the line takes 90 % of the width, and the em size of the letters
 follows: with the seed name, 27 cells, the pitch is 13 px on the 390 × 844 phone and 10.7 px at
-320 × 568, where the letters are 17.8 px, above the 14 px of the smallest boot messages. The still
-version sets the name at 3.4 % of the width (16 to 40 px), or smaller when its line would take more
-than 90 % of the width.
+320 × 568, where the letters are 17.8 px, above the 14 px of the smallest boot messages. The Studio
+accepts at most 17 characters in `title_text` (`INTRO_TITLE_MAX_CHARACTERS` of
+`@jonathan-about/shared/intro`), which make at most 33 cells: at 320 × 568 their letters are
+14.6 px, and 18 characters, 35 cells, would make them 13.7 px. `test/title-limit.test.ts` reads that
+limit from the versioned schema and checks it with `computeLayout`. A profile name of more than 17
+characters, which stands for an empty `title_text`, is not refused: the Studio's intro preview warns
+about it ([content model](./content-model.md#intro_settings)). The still version sets the name at
+3.4 % of the width (16 to 40 px), or smaller when its line would take more than 90 % of the width.
 
 ## Hidden tab
 

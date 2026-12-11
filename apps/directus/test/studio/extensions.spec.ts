@@ -287,6 +287,63 @@ test('intro-validation refuses a boot message out of range, with the French mess
 	expect(after).toEqual(before);
 });
 
+/** Longest intro title the Studio accepts (17 characters), and one character more. */
+const LONGEST_TITLE = 'JONATHAN ABOUT DE';
+const TOO_LONG_TITLE = 'JONATHAN ABOUT DEV';
+
+test('intro settings refuse a title too long for the smallest phones, with the French message', async ({
+	page,
+}) => {
+	await signInWithLanguage(page, 'fr-FR');
+	const before = recordOf(
+		await apiData(page, '/items/intro_settings?fields=title_text'),
+		'The intro settings',
+	);
+	expect(before).toEqual({ title_text: null });
+	await openItem(page, '/admin/content/intro_settings');
+	const title = page.locator('[data-field="title_text"] input');
+	const warning = page.getByTestId('intro-preview-title-length');
+	const save = page.locator('header').getByRole('button', { name: 'Enregistrer' });
+	try {
+		await title.fill(TOO_LONG_TITLE);
+		await expect(warning).toContainText('Le titre compte 18 caractères.');
+		await save.click();
+		const notice = page.locator('.validation-errors');
+		await expect(notice).toContainText('Titre');
+		await expect(notice).toContainText(
+			'Écrivez 17 caractères au plus, espaces compris : l’intro affiche le titre sur une seule ligne',
+		);
+		await notice.scrollIntoViewIfNeeded();
+		await screenshot(page, 'intro-settings-title-refused-fr');
+		expect(
+			recordOf(
+				await apiData(page, '/items/intro_settings?fields=title_text'),
+				'The intro settings',
+			),
+		).toEqual(before);
+
+		await title.fill(LONGEST_TITLE);
+		await expect(warning).toHaveCount(0);
+		const saved = page.waitForResponse(
+			(answer) =>
+				answer.request().method() === 'PATCH' && answer.url().includes('/items/intro_settings'),
+		);
+		await save.click();
+		expect((await saved).ok()).toBe(true);
+		expect(
+			recordOf(
+				await apiData(page, '/items/intro_settings?fields=title_text'),
+				'The intro settings',
+			),
+		).toEqual({ title_text: LONGEST_TITLE });
+	} finally {
+		await apiPatch(page, '/items/intro_settings', before);
+	}
+	expect(
+		recordOf(await apiData(page, '/items/intro_settings?fields=title_text'), 'The intro settings'),
+	).toEqual(before);
+});
+
 interface ListedEducation {
 	readonly id: number;
 	readonly sort: number | null;

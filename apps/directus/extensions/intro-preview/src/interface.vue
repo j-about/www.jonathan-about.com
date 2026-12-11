@@ -7,17 +7,21 @@
  * The timeline comes from `computeIntroTimeline`; when it refuses the values,
  * a notice words the problem of its error in the Studio language instead of
  * the preview. An empty Title field stands for the profile name in capitals,
- * read with the Studio's API client. With reduced motion, the screen shows the
- * title and every boot message at once.
+ * read with the Studio's API client. A title longer than the intro can set on
+ * one line on the smallest phones gets a warning that says how to shorten it.
+ * With reduced motion, the screen shows the title and every boot message at
+ * once.
  */
 import { useApi } from '@directus/extensions-sdk';
 import { advanceEm, terminalFont } from '@jonathan-about/fonts';
 import {
 	computeIntroTimeline,
+	INTRO_TITLE_MAX_CHARACTERS,
 	type IntroTimeline,
 	IntroTimingError,
 	type IntroTimingProblem,
 	introTimingFromContent,
+	introTitleLength,
 } from '@jonathan-about/shared/intro';
 import {
 	terminalStyle,
@@ -97,6 +101,9 @@ const timelineResult = computed((): TimelineResult => {
 		throw error;
 	}
 });
+
+const titleLength = computed(() => (title.value === null ? 0 : introTitleLength(title.value)));
+const titleTooLong = computed(() => titleLength.value > INTRO_TITLE_MAX_CHARACTERS);
 
 const cells = computed(() => (title.value === null ? [] : titleCells(title.value)));
 const letterCount = computed(() => cells.value.filter((cell) => cell.kind === 'letter').length);
@@ -263,6 +270,16 @@ const summaryRows = computed(() => {
 			>
 				<template #title>{{ messages.timingErrorTitle }}</template>
 				{{ timingError }}
+			</v-notice>
+			<v-notice
+				v-if="titleTooLong"
+				type="warning"
+				multiline
+				indent-content
+				data-testid="intro-preview-title-length"
+			>
+				<template #title>{{ messages.titleTooLongTitle }}</template>
+				{{ messages.titleTooLong(titleText === null ? 'profile' : 'field', titleLength) }}
 			</v-notice>
 			<v-notice
 				v-if="profileFailed"

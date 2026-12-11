@@ -40,7 +40,7 @@ export interface Education {
 export interface IntroSettings {
 	/** ID */
 	id: number;
-	/** Title. Name shown in phase 3. Empty: the profile name in capitals. */
+	/** Title. Name shown in phase 3, on a single line: 17 characters at most, spaces included, so that its letters stay readable on the smallest phones. Empty: the profile name in capitals; if it is longer than 17 characters, enter a shorter form here. */
 	title_text: string | null;
 	/** Traced number. Number traced in phase 6. Empty: the profile phone in international format. */
 	traced_number: string | null;
@@ -140,7 +140,7 @@ export interface Page {
 export interface Profile {
 	/** ID */
 	id: number;
-	/** Full name. Shown on the home page and in the intro (in capitals). */
+	/** Full name. Shown on the home page and in the intro (in capitals, on a single line). Beyond 17 characters, spaces included, the letters of the intro become too small on the smallest phones: then enter a shorter title in Intro, Title field. */
 	full_name: string;
 	/** Job title. Shown under your name. */
 	job_title: string;

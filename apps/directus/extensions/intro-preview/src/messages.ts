@@ -1,5 +1,10 @@
 /** Strings of the intro-preview interface, in the languages of the Studio. */
-import type { IntroTimingProblem, IntroTimingValue } from '@jonathan-about/shared/intro';
+import {
+	INTRO_TITLE_MAX_CHARACTERS,
+	type IntroTimingProblem,
+	type IntroTimingValue,
+} from '@jonathan-about/shared/intro';
+import { NARROW_FONT_SIZE_PX, SMALLEST_VIEWPORT } from '@jonathan-about/shared/terminal';
 import type { Catalogue } from '@jonathan-about/studio';
 import {
 	type BootMessageKey,
@@ -10,6 +15,9 @@ import {
 } from './form.ts';
 
 type IssueField = Extract<FormIssue, { kind: 'missing' }>['field'];
+
+/** Where the previewed title comes from: the Title field, or the profile name when it is empty. */
+export type TitleSource = 'field' | 'profile';
 
 export interface IntroPreviewMessages {
 	readonly caption: string;
@@ -39,6 +47,9 @@ export interface IntroPreviewMessages {
 	readonly profileFailedTitle: string;
 	readonly profileFailedBody: string;
 	readonly titleLabel: string;
+	readonly titleTooLongTitle: string;
+	/** Why a title of `length` characters is too long for the smallest phones, and how to shorten it. */
+	readonly titleTooLong: (source: TitleSource, length: number) => string;
 	readonly fontError: string;
 	readonly titleFromField: string;
 	readonly titleFromProfile: string;
@@ -52,6 +63,9 @@ export interface IntroPreviewMessages {
 }
 
 const NBSP = '\u00a0';
+const MAX = INTRO_TITLE_MAX_CHARACTERS;
+const LETTER_PX = NARROW_FONT_SIZE_PX;
+const PHONE_WIDTH_PX = SMALLEST_VIEWPORT.width;
 
 const englishFields: Readonly<Record<IssueField, string>> = {
 	phase1_duration_ms: 'Phase 1 duration',
@@ -194,6 +208,13 @@ const english: IntroPreviewMessages = {
 	profileFailedTitle: 'The profile name could not be read',
 	profileFailedBody: 'Enter a title in the Title field to preview it.',
 	titleLabel: 'Title:',
+	titleTooLongTitle: 'The title is too long for the smallest phones',
+	titleTooLong: (source, length) => {
+		const reason = `The intro shows it on a single line, so beyond ${MAX} characters, spaces included, its letters are smaller than ${LETTER_PX} px on a phone ${PHONE_WIDTH_PX} px wide.`;
+		return source === 'field'
+			? `The title has ${length} characters. ${reason} Shorten it to ${MAX} characters at most.`
+			: `The title is the profile name in capitals, which has ${length} characters. ${reason} Enter a title of ${MAX} characters at most in the Title field.`;
+	},
 	fontError:
 		'The terminal face could not be loaded, so the preview uses a fallback monospace face.',
 	titleFromField: 'from the Title field',
@@ -253,6 +274,13 @@ const french: IntroPreviewMessages = {
 	profileFailedTitle: 'Le nom du profil n’a pas pu être lu',
 	profileFailedBody: 'Saisissez un titre dans le champ Titre pour le prévisualiser.',
 	titleLabel: `Titre${NBSP}:`,
+	titleTooLongTitle: 'Le titre est trop long pour les plus petits téléphones',
+	titleTooLong: (source, length) => {
+		const reason = `L’intro l’affiche sur une seule ligne${NBSP}: au-delà de ${MAX} caractères, espaces compris, ses lettres font moins de ${LETTER_PX} px sur un téléphone de ${PHONE_WIDTH_PX} px de large.`;
+		return source === 'field'
+			? `Le titre compte ${length} caractères. ${reason} Raccourcissez-le à ${MAX} caractères au plus.`
+			: `Le titre est le nom du profil en capitales, qui compte ${length} caractères. ${reason} Saisissez un titre de ${MAX} caractères au plus dans le champ Titre.`;
+	},
 	fontError: `La police du terminal n’a pas pu être chargée${NBSP}: l’aperçu utilise une police à chasse fixe de secours.`,
 	titleFromField: 'du champ Titre',
 	titleFromProfile: 'nom du profil en capitales, le champ Titre étant vide',
