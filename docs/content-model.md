@@ -21,18 +21,20 @@ Conventions:
   its operation, the policy and role descriptions and the project descriptor (`Contenu du site`) are
   written in French. The administrator account gets the French interface at its first startup.
 - Lengths are maximum numbers of characters, chosen to fit the terminal layout at the smallest
-  supported viewport (320 × 568 CSS px), which has room for 36 columns of 14 px terminal text
-  (`SMALLEST_VIEWPORT_COLUMNS` of `@jonathan-about/shared/terminal`). Button labels, which the
-  website keeps on one line, fit in them with what it draws around them: 24 columns at most in the
-  menu (`command_label` in brackets), 30 in the status bar (the sound toggle: `ui_sound`, `: ` and
-  `ui_sound_on` or `ui_sound_off`, in brackets), 32 for `ui_skip_intro` and 36 on the gate's
-  connect row, which holds the block cursor and the gap after it (`GATE_CURSOR_COLUMNS`, 2 columns)
-  before `ui_gate_connect` in brackets: its validation keeps it to 30 characters
-  (`GATE_CONNECT_MAX_LENGTH`). `apps/directus/test/unit/terminal-lengths.test.ts` checks these
-  sums against the schema. Under WCAG text spacing, a label wider than its row wraps inside its
-  button. The completions of the command line wrap like other texts (`cd projects/<slug>`). The
-  command field's placeholder is set in a 16 px font on one line: its validation keeps it to 24
-  characters, which fit that width with WCAG text spacing.
+  supported viewport (320 × 568 CSS px), which has room for 36 columns of 14 px terminal text on the
+  gate and on a page split into screens, where no scroll bar takes from its width
+  (`SMALLEST_VIEWPORT_COLUMNS` of `@jonathan-about/shared/terminal`), and for 34 beside a classic
+  scroll bar of 15 px, where the page scrolls as a document. Button labels, which the website keeps
+  on one line, fit in them with what it draws around them: 24 columns at most in the menu
+  (`command_label` in brackets), 30 in the status bar (the sound toggle: `ui_sound`, `: ` and
+  `ui_sound_on` or `ui_sound_off`, in brackets), 32 for `ui_skip_intro` and 36 on the gate's connect
+  row, which holds the block cursor and the gap after it (`GATE_CURSOR_COLUMNS`, 2 columns) before
+  `ui_gate_connect` in brackets: its validation keeps it to 30 characters
+  (`GATE_CONNECT_MAX_LENGTH`). `apps/directus/test/unit/terminal-lengths.test.ts` checks these sums
+  against the schema. Under WCAG text spacing, a label wider than its row wraps inside its button.
+  The completions of the command line wrap like other texts (`cd projects/<slug>`). The command
+  field's placeholder is set in a 16 px font on one line: its validation keeps it to 24 characters,
+  which fit that width with WCAG text spacing.
 - Validation patterns are checked by the Studio when an item is saved; the content seed is checked
   against the same rules by `apps/directus/test/unit/seed-content.test.ts`.
 

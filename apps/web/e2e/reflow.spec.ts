@@ -3,7 +3,9 @@
  * page, laid out by the application, laid out by the inline script of
  * `<head>` when the application cannot start, and without JavaScript, nothing
  * scrolls sideways and nothing passes the edges of the window's column
- * (WCAG 1.4.10 and 1.4.12).
+ * (WCAG 1.4.10 and 1.4.12). And the width an ASCII logo of
+ * `SMALLEST_VIEWPORT_COLUMNS` columns has there, on a page split into screens
+ * and on a page that scrolls as a document.
  *
  * Chromium runs with classic scroll bars (Playwright hides them by default):
  * where the page scrolls as a document, its scroll bar takes 15 px of the
@@ -11,9 +13,15 @@
  * which take no width; Chromium does too with the phone's emulation.
  */
 
-import { SMALLEST_VIEWPORT } from '@jonathan-about/shared/terminal';
+import {
+	NARROW_FONT_SIZE_PX,
+	NARROW_GUTTER_PX,
+	SMALLEST_VIEWPORT,
+	SMALLEST_VIEWPORT_COLUMNS,
+} from '@jonathan-about/shared/terminal';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
+import { SEED } from './support/seed.ts';
 import { failClientEntry, serveWithStyle, startFailed } from './support/start.ts';
 import {
 	CONTENT_PATHS,
@@ -168,5 +176,100 @@ test.describe('reflow under text spacing at 320x568', () => {
 			}
 			expectClassicScrollBars(browserName, isMobile, scrollBars);
 		});
+	});
+});
+
+/** The page of a project with an ASCII logo. */
+function logoPath(): string {
+	const project = SEED.projects.find((candidate) => candidate.asciiLogo !== null);
+	if (project === undefined) {
+		throw new Error('the seed has no project with a logo');
+	}
+	return `/projects/${project.slug}`;
+}
+
+/** Rows of the drawing on a page laid out without the application: the page scrolls then. */
+const DOCUMENT_LOGO_ROWS = 18;
+
+/** How wide an ASCII logo is drawn, and the room it has. */
+interface LogoWidth {
+	readonly fontSize: number;
+	/** Width of the drawing's glyphs. */
+	readonly width: number;
+	readonly boxWidth: number;
+	/** By how many pixels the box's scroll area is wider than the box: what it scrolls. */
+	readonly scrolls: number;
+	/** Width the window's scroll bar takes. */
+	readonly scrollBar: number;
+}
+
+/** Draws `rows` rows of `columns` columns as the logo and measures it. */
+async function drawLogo(page: Page, columns: number, rows: number): Promise<LogoWidth> {
+	await page.locator('.ascii-logo pre').evaluate(
+		(art, size) => {
+			art.textContent = Array.from({ length: size.rows }, () => '#'.repeat(size.columns)).join(
+				'\n',
+			);
+			art.style.setProperty('--ascii-columns', String(size.columns));
+			art.style.setProperty('--ascii-rows', String(size.rows));
+		},
+		{ columns, rows },
+	);
+	await nextFrames(page);
+	return page.locator('.ascii-logo').evaluate((box) => {
+		const art = box.querySelector('pre');
+		if (art === null) {
+			throw new Error('the logo has no art');
+		}
+		const drawing = document.createRange();
+		drawing.selectNodeContents(art);
+		return {
+			fontSize: Number.parseFloat(getComputedStyle(art).fontSize),
+			width: drawing.getBoundingClientRect().width,
+			boxWidth: box.getBoundingClientRect().width,
+			scrolls: box.scrollWidth - box.clientWidth,
+			scrollBar: window.innerWidth - document.documentElement.clientWidth,
+		};
+	});
+}
+
+test.describe(`an ASCII logo of ${SMALLEST_VIEWPORT_COLUMNS} columns at 320x568`, () => {
+	test('is drawn at the text size on a page split into screens, which shows no scroll bar', async ({
+		page,
+	}) => {
+		await page.goto(logoPath());
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'fit');
+		const logo = await drawLogo(page, SMALLEST_VIEWPORT_COLUMNS, 1);
+		expect(logo.scrollBar, 'no scroll bar beside a split page').toBe(0);
+		expect(logo.boxWidth, 'the box between the gutters').toBe(
+			SMALLEST_VIEWPORT.width - 2 * NARROW_GUTTER_PX,
+		);
+		expect(logo.fontSize, 'drawn at the text size').toBe(NARROW_FONT_SIZE_PX);
+		expect(logo.width, 'the drawing within its box').toBeLessThanOrEqual(logo.boxWidth);
+	});
+
+	test('is drawn whole on a page that scrolls as a document, smaller beside a classic scroll bar', async ({
+		page,
+		browserName,
+		isMobile,
+	}) => {
+		await failClientEntry(page);
+		await page.goto(logoPath());
+		await expect.poll(() => startFailed(page)).toBe(true);
+		const logo = await drawLogo(page, SMALLEST_VIEWPORT_COLUMNS, DOCUMENT_LOGO_ROWS);
+		expect(logo.boxWidth, 'the box between the gutters, beside the scroll bar').toBe(
+			SMALLEST_VIEWPORT.width - logo.scrollBar - 2 * NARROW_GUTTER_PX,
+		);
+		expect(logo.scrolls, 'nothing to scroll in the box').toBeLessThanOrEqual(0);
+		expect(logo.width, 'the drawing within its box').toBeLessThanOrEqual(logo.boxWidth);
+		if (logo.scrollBar > 0) {
+			expect(logo.fontSize, 'drawn smaller beside the scroll bar').toBeLessThan(
+				NARROW_FONT_SIZE_PX,
+			);
+		} else {
+			expect(logo.fontSize, 'drawn at the text size').toBe(NARROW_FONT_SIZE_PX);
+		}
+		expectClassicScrollBars(browserName, isMobile, [logo.scrollBar]);
 	});
 });

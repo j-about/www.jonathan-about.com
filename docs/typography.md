@@ -114,12 +114,22 @@ Measured in Chromium through `fonts.css` (`deviceScaleFactor: 1`): the advance i
 345 px at 16 px, 302 px at 14 px.
 
 The text is 16 px (`TERMINAL_FONT_SIZE_PX`), and 14 px (`NARROW_FONT_SIZE_PX`) in windows at most
-26rem wide, where the gutters are 8 px (`NARROW_GUTTER_PX`). The output area shows no scroll bar, so
-on the smallest supported viewport, 320 px wide, the text has 304 px on every platform: 36 columns
-(`SMALLEST_VIEWPORT_COLUMNS`, from `@jonathan-about/shared/terminal`), counted at 0.6 em a column
-(`COLUMN_WIDTH_EM`, the advance rounded up, with which the style sheet sizes ASCII logos). An ASCII
-logo of 36 columns is drawn at 14 px there, and a wider one smaller
-(`apps/web/e2e/screens.spec.ts`).
+26rem wide, where the gutters are 8 px (`NARROW_GUTTER_PX`). On the smallest supported viewport, 320
+px wide, a page split into screens neither scrolls nor shows a scroll bar in its output area, so its
+text has 304 px on every platform: 36 columns (`SMALLEST_VIEWPORT_COLUMNS`, from
+`@jonathan-about/shared/terminal`), counted at 0.6 em a column (`COLUMN_WIDTH_EM`, the advance
+rounded up, with which the style sheet sizes ASCII logos). An ASCII logo of 36 columns is drawn at
+14 px there, and a wider one smaller (`apps/web/e2e/screens.spec.ts`). The Studio warns about a logo
+wider than these 36 columns ([`extensions.md`](./extensions.md#ascii-art)).
+
+A page that scrolls as a document (without JavaScript, when the website's script cannot start, or
+when splitting stops) has the window's scroll bar. An overlay scroll bar, which phones draw, takes
+no width; a classic one, which some desktop platforms draw beside the page, takes its width from the
+text: 15 px in Chromium on Linux, which leaves 289 px on a 320 px viewport, 34 columns of 14 px. A
+logo of 35 or 36 columns is drawn smaller there, about 13.8 px and 13.4 px, the whole drawing within
+the output (`apps/web/e2e/reflow.spec.ts`); where user styles make the drawing wider than its size
+allows and nothing corrects it, its box scrolls it and takes keyboard focus
+(`apps/web/e2e/start.spec.ts`).
 
 ## Rain
 
