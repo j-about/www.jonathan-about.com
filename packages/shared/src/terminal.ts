@@ -39,6 +39,23 @@ export const SMALLEST_VIEWPORT_COLUMNS = Math.floor(
 	(SMALLEST_VIEWPORT.width - 2 * NARROW_GUTTER_PX) / (NARROW_FONT_SIZE_PX * COLUMN_WIDTH_EM),
 );
 
+/** Columns of the brackets the website draws around a button label: `[ ` and ` ]`. */
+export const BUTTON_BRACKET_COLUMNS = 4;
+
+/**
+ * Columns of the gate's connect row before its button: the block cursor, one
+ * column wide, and the gap of one column after it.
+ */
+export const GATE_CURSOR_COLUMNS = 2;
+
+/**
+ * Longest label of the gate's connect button (`ui_gate_connect`), in
+ * characters: the row holds the cursor, the gap after it and the label in
+ * brackets on one line of the smallest viewport.
+ */
+export const GATE_CONNECT_MAX_LENGTH =
+	SMALLEST_VIEWPORT_COLUMNS - GATE_CURSOR_COLUMNS - BUTTON_BRACKET_COLUMNS;
+
 /**
  * Tab stops of terminal text, in columns: a tab moves the text to the next
  * multiple of this width. The website and the Studio previews render tabs

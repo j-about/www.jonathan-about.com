@@ -115,6 +115,22 @@ export async function updateProfileField(
 	expect(response.status()).toBe(200);
 }
 
+/** Updates one text field of an item of a list, which triggers the cache invalidation flow. */
+export async function updateListItemField(
+	request: APIRequestContext,
+	authorization: Record<string, string>,
+	collection: string,
+	id: number,
+	field: string,
+	value: string,
+): Promise<void> {
+	const response = await request.patch(
+		`${stackEnvironment().directusUrl}/items/${collection}/${id}`,
+		{ headers: authorization, data: { [field]: value } },
+	);
+	expect(response.status()).toBe(200);
+}
+
 /** One item of a list, as `readListOrder` reads it. */
 export interface ListItem {
 	readonly id: number;

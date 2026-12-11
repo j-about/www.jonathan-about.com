@@ -23,11 +23,16 @@ Conventions:
 - Lengths are maximum numbers of characters, chosen to fit the terminal layout at the smallest
   supported viewport (320 × 568 CSS px), which has room for 36 columns of 14 px terminal text
   (`SMALLEST_VIEWPORT_COLUMNS` of `@jonathan-about/shared/terminal`). Button labels, which the
-  website keeps on one line, fit in them: 24 columns at most in the menu (`command_label` in
-  brackets), 30 in the status bar (the sound toggle, with `ui_sound` and `ui_sound_off`) and 36 on
-  the gate (`ui_gate_connect` in brackets). The completions of the command line wrap like other
-  texts (`cd projects/<slug>`). The command field's placeholder is set in a 16 px font on one line:
-  its validation keeps it to 24 characters, which fit that width with WCAG text spacing.
+  website keeps on one line, fit in them with what it draws around them: 24 columns at most in the
+  menu (`command_label` in brackets), 30 in the status bar (the sound toggle: `ui_sound`, `: ` and
+  `ui_sound_on` or `ui_sound_off`, in brackets), 32 for `ui_skip_intro` and 36 on the gate's
+  connect row, which holds the block cursor and the gap after it (`GATE_CURSOR_COLUMNS`, 2 columns)
+  before `ui_gate_connect` in brackets: its validation keeps it to 30 characters
+  (`GATE_CONNECT_MAX_LENGTH`). `apps/directus/test/unit/terminal-lengths.test.ts` checks these
+  sums against the schema. Under WCAG text spacing, a label wider than its row wraps inside its
+  button. The completions of the command line wrap like other texts (`cd projects/<slug>`). The
+  command field's placeholder is set in a 16 px font on one line: its validation keeps it to 24
+  characters, which fit that width with WCAG text spacing.
 - Validation patterns are checked by the Studio when an item is saved; the content seed is checked
   against the same rules by `apps/directus/test/unit/seed-content.test.ts`.
 
@@ -67,7 +72,7 @@ The form is divided into four groups (presentation fields without data): `group_
 | SEO       | `default_description`    | string(160)  | yes      |                                                | Multi-line input.                                                   |
 | SEO       | `default_share_image`    | file (image) | no       | JPEG, PNG or WebP, ≤ 5 MB                      | Served through the `share` preset (1200 × 630).                     |
 | SEO       | `x_creator`              | string(16)   | yes      | `^@[A-Za-z0-9_]{1,15}$`                        | `twitter:creator`.                                                  |
-| Interface | `ui_gate_connect`        | string(32)   | yes      |                                                | Gate button label (`Click to connect`).                             |
+| Interface | `ui_gate_connect`        | string(32)   | yes      | at most 30 characters                          | Gate button label (`Click to connect`).                             |
 | Interface | `ui_skip_intro`          | string(32)   | yes      |                                                | `Skip intro`                                                        |
 | Interface | `ui_skip_link`           | string(40)   | yes      |                                                | Skip link (`Skip to content`).                                      |
 | Interface | `ui_screen_announcement` | string(60)   | yes      | contains `{position}` and `{count}`            | Announced on a screen change (`Screen {position} of {count}`).      |

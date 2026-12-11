@@ -1012,7 +1012,7 @@
         "group": "group_interface",
         "hidden": false,
         "interface": "input",
-        "note": null,
+        "note": "$t:ja_note_site_settings_ui_gate_connect",
         "options": {
           "trim": true
         },
@@ -1031,8 +1031,16 @@
             "translation": "Bouton de connexion"
           }
         ],
-        "validation": null,
-        "validation_message": null,
+        "validation": {
+          "_and": [
+            {
+              "ui_gate_connect": {
+                "_regex": "^.{1,30}$"
+              }
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_site_settings_ui_gate_connect",
         "width": "half"
       },
       "schema": {

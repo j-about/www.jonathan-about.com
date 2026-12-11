@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	artColumns,
+	BUTTON_BRACKET_COLUMNS,
 	COLUMN_WIDTH_EM,
 	drawnArt,
+	GATE_CONNECT_MAX_LENGTH,
+	GATE_CURSOR_COLUMNS,
 	lineColumns,
 	NARROW_FONT_SIZE_PX,
 	NARROW_GUTTER_PX,
@@ -91,5 +94,14 @@ describe('SMALLEST_VIEWPORT_COLUMNS', () => {
 		expect(SMALLEST_VIEWPORT_COLUMNS).toBe(36);
 		expect(SMALLEST_VIEWPORT_COLUMNS * column).toBeLessThanOrEqual(room);
 		expect((SMALLEST_VIEWPORT_COLUMNS + 1) * column).toBeGreaterThan(room);
+	});
+});
+
+describe('GATE_CONNECT_MAX_LENGTH', () => {
+	it('leaves the cursor, its gap and the brackets room on the 36 columns: 30 characters', () => {
+		expect(GATE_CONNECT_MAX_LENGTH).toBe(30);
+		expect(GATE_CURSOR_COLUMNS + BUTTON_BRACKET_COLUMNS + GATE_CONNECT_MAX_LENGTH).toBe(
+			SMALLEST_VIEWPORT_COLUMNS,
+		);
 	});
 });

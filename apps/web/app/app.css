@@ -468,7 +468,13 @@ code::after {
 	overflow: visible;
 }
 
-/* Buttons: menu entries, status bar controls. */
+/*
+ * Buttons: menu entries, status bar controls, the gate's buttons. A label
+ * stays on one line wherever its row has room for it, which the maximum
+ * lengths of the content model leave on the smallest viewport, and wraps
+ * where it would be wider than its row: under user text spacing, or a
+ * completion longer than a narrow window's line.
+ */
 
 .button {
 	display: inline-block;
@@ -482,7 +488,7 @@ code::after {
 	text-decoration: none;
 	line-height: max(1.5em, 24px);
 	text-shadow: inherit;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 	cursor: pointer;
 }
 
@@ -569,13 +575,11 @@ code::after {
 }
 
 /*
- * A candidate wraps where it would be wider than the console: `cd projects/`
- * and a project's slug, which can be longer than a narrow window's line.
+ * A candidate that wraps (`cd projects/` and a project's slug can be longer
+ * than a narrow window's line) starts its lines at the same column.
  */
 
 .completion {
-	white-space: normal;
-	overflow-wrap: anywhere;
 	text-align: start;
 }
 
@@ -759,6 +763,14 @@ html[data-gate][data-intro-reveal] .terminal {
 	inset: 0;
 }
 
+/*
+ * The connect row holds the block cursor and the gap after it,
+ * `GATE_CURSOR_COLUMNS` (2) columns, then the label in brackets, which
+ * `ui_gate_connect` keeps to `GATE_CONNECT_MAX_LENGTH` (30) characters: the
+ * row holds on one line of the smallest viewport
+ * (`@jonathan-about/shared/terminal`). The cursor never shrinks.
+ */
+
 .gate-connect {
 	position: absolute;
 	inset: 0;
@@ -771,6 +783,7 @@ html[data-gate][data-intro-reveal] .terminal {
 
 .gate-cursor {
 	display: inline-block;
+	flex: none;
 	width: 1ch;
 	height: 1.2em;
 	background-color: var(--colour-cursor);
