@@ -8,17 +8,36 @@
 export const SMALLEST_VIEWPORT = { width: 320, height: 568 } as const;
 
 /**
- * Columns of terminal text available on the smallest viewport. Content wider
- * than this (an ASCII logo, for example) is scaled down on that viewport.
- */
-export const SMALLEST_VIEWPORT_COLUMNS = 36;
-
-/**
- * Font size of terminal text, ASCII logos included, in CSS pixels, on every
- * viewport wide enough for its lines. On narrower viewports the website sets
- * the text smaller so that SMALLEST_VIEWPORT_COLUMNS columns still fit.
+ * Font size of terminal text, ASCII logos included, in CSS pixels, on
+ * viewports wider than 26rem. Narrower viewports have NARROW_FONT_SIZE_PX.
  */
 export const TERMINAL_FONT_SIZE_PX = 16;
+
+/** Font size of terminal text on viewports at most 26rem wide, in CSS pixels. */
+export const NARROW_FONT_SIZE_PX = 14;
+
+/**
+ * Space between each side of a viewport at most 26rem wide and the terminal
+ * text (the website's `--gutter`), in CSS pixels.
+ */
+export const NARROW_GUTTER_PX = 8;
+
+/**
+ * Width of a column of terminal text, as a multiple of the font size, with
+ * which the website's stylesheet sizes ASCII logos: the advance of the
+ * terminal face, 0.599609375 em, rounded up.
+ */
+export const COLUMN_WIDTH_EM = 0.6;
+
+/**
+ * Columns of terminal text on the smallest viewport: those that fit between
+ * its gutters at NARROW_FONT_SIZE_PX. No scroll bar takes from that width, as
+ * the website's output area shows none. ASCII art wider than this is drawn
+ * smaller than the text on that viewport.
+ */
+export const SMALLEST_VIEWPORT_COLUMNS = Math.floor(
+	(SMALLEST_VIEWPORT.width - 2 * NARROW_GUTTER_PX) / (NARROW_FONT_SIZE_PX * COLUMN_WIDTH_EM),
+);
 
 /**
  * Tab stops of terminal text, in columns: a tab moves the text to the next

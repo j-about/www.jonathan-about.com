@@ -276,9 +276,10 @@ before the style sheet has loaded: the window is then `data-screens="pending"`, 
 split, with the screen asked for meanwhile, once the style sheet applies. The blocks of the other
 screens are visually hidden, positioned out of the flow but still in the accessibility tree, so a
 screen reader reads the whole page; when focus moves to something on another screen, that screen is
-shown. The server renders the same layout, so the split moves nothing on the first screen. While the
-client measures, the output area has no scroll bar, as once split, and a screen ends below the
-bottom margin of its last block, so a shown screen never scrolls.
+shown. The server renders the same layout, so the split moves nothing on the first screen. The
+output area is as wide while the client measures as once split, as it never shows a scroll bar
+(below), and a screen ends below the bottom margin of its last block, so a shown screen never
+scrolls.
 
 The split is computed again, at the next frame, on every change that can change the fit
 (`app/lib/layout-changes.ts`): the size of the window, of the output area or of a shown block; a
@@ -293,7 +294,9 @@ user text-spacing overrides), splitting stops: the window gets `data-screens="sc
 scrolls vertically, to the fragment's target on a new page; when the page is split again, the
 focused element stays on the display if it was there, and otherwise the block at the top of the
 window stays in place. Until the split, the output area scrolls on its own, so nothing is ever
-clipped.
+clipped. It shows no scroll bar: a split output does not overflow, and a scroll bar that a platform
+draws beside the content would take its width from the text, which is therefore as wide on every
+platform (36 columns on a 320 px screen, `SMALLEST_VIEWPORT_COLUMNS`).
 
 **Start.** Every document runs a nonced inline script in `<head>`, before the stylesheet
 (`START_SCRIPT`, `app/lib/start.ts`), which lays the page out as without scripting when the
