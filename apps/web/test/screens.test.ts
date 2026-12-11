@@ -115,10 +115,27 @@ describe('planScreens', () => {
 		]);
 	});
 
-	it('accepts a laid out overflow of one pixel, from rounded scroll sizes', () => {
-		expect(planScreens(stack([24, 24]), 100, () => 1)).toEqual({
+	it('splits for any overflow, a fraction of a pixel included', () => {
+		// The second block ends at 72.5 in an area 72 high: both would read 73 once rounded.
+		expect(planScreens(stack([24, 24.5]), 72)).toEqual({
+			mode: 'fit',
+			screens: [
+				{ start: 0, end: 1 },
+				{ start: 1, end: 2 },
+			],
+		});
+		expect(planScreens(stack([24, 24]), 72)).toEqual({
 			mode: 'fit',
 			screens: [{ start: 0, end: 2 }],
+		});
+		expect(
+			planScreens(stack([24, 24]), 100, (screen) => (screen.end - screen.start > 1 ? 0.5 : 0)),
+		).toEqual({
+			mode: 'fit',
+			screens: [
+				{ start: 0, end: 1 },
+				{ start: 1, end: 2 },
+			],
 		});
 	});
 

@@ -63,7 +63,7 @@ import {
 	useState,
 } from 'react';
 import { NavigationType, useLocation, useNavigationType } from 'react-router';
-import { fitArt, reachScrollingArt } from './art-fit.ts';
+import { fitArt, fitArtWidth, reachScrollingArt } from './art-fit.ts';
 import {
 	focusUntilBlur,
 	keepFocusedElementOnDisplay,
@@ -81,6 +81,7 @@ import {
 	HIDDEN_ATTRIBUTE,
 	measureBlocks,
 	outputBlocks,
+	outputHeight,
 	outputOverflow,
 	pageAddress,
 	parsePageParameter,
@@ -331,7 +332,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 					changes?.recordSize(block);
 				}
 			};
-			const plan = planScreens(boxes, element.clientHeight, (screen) => {
+			const plan = planScreens(boxes, outputHeight(element), (screen) => {
 				showScreen(element, blocks, screen);
 				return outputOverflow(element);
 			});
@@ -340,6 +341,10 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				recordBlocks();
 			}
 			terminal.setAttribute(SCREENS_ATTRIBUTE, plan.mode);
+			if (plan.mode === 'scroll') {
+				// A scroll bar beside the document can make the output narrower than measured.
+				fitArtWidth(blocks);
+			}
 			reachScrollingArt(blocks);
 			if (plan.mode === 'scroll') {
 				recordBlocks();

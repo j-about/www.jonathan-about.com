@@ -17,6 +17,15 @@
  * - When a group of blocks does not fit on a screen on its own (large zoom,
  *   very small screens, user text-spacing overrides), the page is not split:
  *   it scrolls vertically and nothing is ever clipped.
+ *
+ * Layout places boxes at fractions of a pixel, while `clientHeight` and
+ * `scrollHeight` round to whole pixels: an output area 356.5 px high reads
+ * 357, and so does content that reaches 357 px, which the browser still lets
+ * the area scroll by 0.5 px, and then makes a Tab stop (Chromium, Firefox).
+ * Every measure of the split is therefore taken from the boxes themselves
+ * (`getBoundingClientRect`), fractions included, and compared without
+ * tolerance: a screen fits when its content ends at the bottom of the area or
+ * above it.
  */
 
 /** Vertical extent of a block, relative to the output area's content. */
@@ -53,12 +62,6 @@ export const TERMINAL_CLASS = 'terminal';
  */
 export const SCREENS_ATTRIBUTE = 'data-screens';
 
-/** Tolerance of measurements, in CSS pixels, for sub-pixel layout. */
-const EPSILON = 0.5;
-
-/** Overflow a shown screen may have, in CSS pixels: scroll sizes are rounded to whole pixels. */
-export const OVERFLOW_TOLERANCE = 1;
-
 /** Attribute of a block or container hidden because it is on another screen. */
 export const HIDDEN_ATTRIBUTE = 'data-screen-hidden';
 
@@ -76,7 +79,7 @@ function groupBlocks(blocks: readonly BlockBox[]): Screen[] {
 			continue;
 		}
 		const previous = blocks[index - 1];
-		const sameRow = index > start && block.top < bottom - EPSILON;
+		const sameRow = index > start && block.top < bottom;
 		const keptWithPrevious = previous?.keepWithNext === true;
 		if (index > start && !sameRow && !keptWithPrevious) {
 			groups.push({ start, end: index });
@@ -148,18 +151,18 @@ export function planScreens(
 		if (firstGroup === undefined || top === undefined) {
 			break;
 		}
-		if (bottomOf(blocks, firstGroup) - top > available + EPSILON) {
+		if (bottomOf(blocks, firstGroup) - top > available) {
 			return { mode: 'scroll' };
 		}
 		let last = first;
 		for (let next = groups[last + 1]; next !== undefined; next = groups[last + 1]) {
-			if (bottomOf(blocks, next) - top > available + EPSILON) {
+			if (bottomOf(blocks, next) - top > available) {
 				break;
 			}
 			last += 1;
 		}
 		let screen = { start: firstGroup.start, end: groups[last]?.end ?? firstGroup.end };
-		while (overflowOf(screen) > OVERFLOW_TOLERANCE) {
+		while (overflowOf(screen) > 0) {
 			if (last === first) {
 				return { mode: 'scroll' };
 			}
@@ -251,12 +254,69 @@ export function showAllBlocks(output: HTMLElement): void {
 	}
 }
 
+/** A length of a computed style in CSS pixels, 0 when it is not one. */
+function pixels(value: string): number {
+	const length = Number.parseFloat(value);
+	return Number.isFinite(length) ? length : 0;
+}
+
+/**
+ * Height of the area of `output` that shows its content, in CSS pixels, with
+ * its fraction of a pixel: the height of its box less its borders. The output
+ * shows no scroll bar.
+ */
+export function outputHeight(output: HTMLElement): number {
+	const style = getComputedStyle(output);
+	return (
+		output.getBoundingClientRect().height -
+		pixels(style.borderTopWidth) -
+		pixels(style.borderBottomWidth)
+	);
+}
+
+/** Skips the blocks and containers of the other screens, and what they hold. */
+const SHOWN_ELEMENTS: NodeFilter = {
+	acceptNode: (node) =>
+		node instanceof Element && node.hasAttribute(HIDDEN_ATTRIBUTE)
+			? NodeFilter.FILTER_REJECT
+			: NodeFilter.FILTER_ACCEPT,
+};
+
+/**
+ * Bottom, in the coordinates of the window, of the margin box of `element`,
+ * or `null` when it has no box. The bottom margin of an inline box takes no
+ * room, and that of a block's last child collapses through the block: its
+ * own margin box shows it.
+ */
+function marginBoxBottom(element: Element): number | null {
+	if (element.getClientRects().length === 0) {
+		return null;
+	}
+	const style = getComputedStyle(element);
+	const margin = style.display === 'inline' ? 0 : Math.max(0, pixels(style.marginBottom));
+	return element.getBoundingClientRect().bottom + margin;
+}
+
 /**
  * By how many pixels the content of `output` is taller than the output: what
- * a shown screen would scroll. Scroll sizes are whole pixels.
+ * a shown screen would scroll, fractions of a pixel included. The content
+ * reaches the lowest bottom margin of the elements shown, and the output's
+ * bottom padding comes after it. The rounded scroll sizes count too, for
+ * what no element's box shows: they say the content is taller only when it
+ * is, as rounding never puts a smaller length above a larger one.
  */
 export function outputOverflow(output: HTMLElement): number {
-	return Math.max(0, output.scrollHeight - output.clientHeight);
+	const style = getComputedStyle(output);
+	const end = output.getBoundingClientRect().bottom - pixels(style.borderBottomWidth);
+	let bottom = Number.NEGATIVE_INFINITY;
+	const walker = document.createTreeWalker(output, NodeFilter.SHOW_ELEMENT, SHOWN_ELEMENTS);
+	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+		if (node instanceof Element) {
+			bottom = Math.max(bottom, marginBoxBottom(node) ?? bottom);
+		}
+	}
+	const rounded = output.scrollHeight - output.clientHeight;
+	return Math.max(0, bottom + pixels(style.paddingBottom) - end, rounded);
 }
 
 /** Positions of `blocks` relative to the top of `output`'s content; every block must be shown. */

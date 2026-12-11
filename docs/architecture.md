@@ -278,8 +278,12 @@ screens are visually hidden, positioned out of the flow but still in the accessi
 screen reader reads the whole page; when focus moves to something on another screen, that screen is
 shown. The server renders the same layout, so the split moves nothing on the first screen. The
 output area is as wide while the client measures as once split, as it never shows a scroll bar
-(below), and a screen ends below the bottom margin of its last block, so a shown screen never
-scrolls.
+(below). Layout places boxes at fractions of a pixel while the scroll sizes round to whole pixels:
+an output area 356.5 px high reads 357, as does content that reaches 357 px, which the browser still
+scrolls by half a pixel, and Chromium and Firefox then make the output a Tab stop. The client
+therefore takes every measure from the boxes, fractions included, and a screen fits only when its
+content, down to the lowest bottom margin of its elements, ends at the bottom of the output area or
+above it, without tolerance, so a shown screen never scrolls.
 
 The split is computed again, at the next frame, on every change that can change the fit
 (`app/lib/layout-changes.ts`): the size of the window, of the output area or of a shown block; a
@@ -372,15 +376,20 @@ reaching the next stop every `TAB_SIZE` columns, as the browser draws it) and to
 output area less its heading and the blank line under it (its rows `ASCII_ART_LINE_HEIGHT` times the
 font size apart), so the project page fits its screens from the first paint, down to 320x568 on a
 touch screen. For the height it never shrinks below half the text size; the page then scrolls. When
-user styles widen the columns, heighten the rows or the heading, the client measures the logo before
-splitting and gives the style sheet the measured values (`app/lib/art-fit.ts`), so the logo is never
-clipped. Without scripting, or on a page laid out without the application, nothing measures it: its
-box, the image named after the project (`role="img"`), scrolls the art sideways, while the art,
-hidden from assistive technologies, neither clips nor scrolls nor takes focus. The server renders
-the box in the Tab order (`tabindex="0"`), since WebKit lets the keyboard scroll only a box that
-takes focus, so the keyboard reaches and scrolls it in every browser. Once the output is split, the
-client keeps the box in the Tab order only while it scrolls (`reachScrollingArt`), and the start
-script's `showPage` puts it back there when the page is laid out without the application.
+user styles widen the columns, heighten the rows or the heading, or when the browser's rounding to
+its layout unit (font sizes and advances to 1/60 px in Firefox, line boxes to 1/64 px in Chromium)
+leaves the drawing a fraction of a pixel past its room, the client measures the logo before
+splitting and gives the style sheet the measured values, then takes room off its width or height
+while rounding still leaves it past (`app/lib/art-fit.ts`), so the logo is never clipped and its box
+never scrolls by a fraction of a pixel. When the page scrolls instead of being split, the client
+fits the width again: a scroll bar beside the document can make the output narrower. Without
+scripting, or on a page laid out without the application, nothing measures it: its box, the image
+named after the project (`role="img"`), scrolls the art sideways, while the art, hidden from
+assistive technologies, neither clips nor scrolls nor takes focus. The server renders the box in the
+Tab order (`tabindex="0"`), since WebKit lets the keyboard scroll only a box that takes focus, so
+the keyboard reaches and scrolls it in every browser. Once the output is split, the client keeps the
+box in the Tab order only while it scrolls (`reachScrollingArt`), and the start script's `showPage`
+puts it back there when the page is laid out without the application.
 
 Screens are changed with the status bar's previous and next buttons, Page Up and Page Down, and the
 arrow keys when focus is not in a text field. The visible screen is `?page=n` in the address (absent
