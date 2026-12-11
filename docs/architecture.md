@@ -536,8 +536,8 @@ else follows:
   off), focus moves to the main area and the page title is announced, once. A skip unlocks the sound
   engine as connecting does, from the gate as during the intro and when replayed from the gate's
   script, so the hum starts at once when the skip is the visitor's first interaction, unless it is
-  Escape, which browsers do not count as one: the hum then starts with the next click or key press
-  that the browser counts as an activation ([`sound.md`](./sound.md#autoplay)).
+  Escape, which browsers do not count as one: the hum then starts with the next click, tap or key
+  press that the browser counts as an activation ([`sound.md`](./sound.md#autoplay)).
   A page opened while the gate or the intro covers the terminal (browser Back during a replay) is
   neither focused nor announced until then (`TerminalFrame`, `app/components/Terminal.tsx`). With
   reduced motion the engine gets `reducedMotion: true` and plays its 3-second still version; `?fps`
@@ -567,16 +567,18 @@ cannot make an intro are logged and leave the website without one.
 ### Sound
 
 The sound engine of `@jonathan-about/sound` is created once per document (`app/lib/sound.ts`), so
-the hum survives client-side navigation. Any click or key press unlocks it, and so do connecting and
-skipping, also when replayed from the gate's script; nothing plays before. On a page shown without
-the gate, the hum is requested at hydration and starts with the first interaction, so after a reload
-it resumes on the next click or key press. Audio is suspended while the tab is hidden, and with
-reduced motion only the thump and the hum play. The sound toggle (in the gate and in the status bar,
-which every page has, the 503 and 500 pages included) is a button with `aria-pressed`, labelled by
-`ui_sound` and followed by a visible `ui_sound_on` or `ui_sound_off`, which the `sound` command also
-prints; on a page shown without the layout its labels are those of `app/lib/static-labels.ts`. The
-choice is stored in `localStorage` (`ja:sound`, on by default). The server renders the default state
-and the client corrects it after hydration.
+the hum survives client-side navigation. Any click, tap or key press unlocks it, a pointer press at
+the event that carries the browser's user activation (`pointerdown` for a mouse, `pointerup` for
+touch and pen, [`sound.md`](./sound.md#autoplay)), and so do connecting and skipping, also when
+replayed from the gate's script; nothing plays before. On a page shown without the gate, the hum is
+requested at hydration and starts with the first interaction, so after a reload it resumes on the
+next click, tap or key press. Audio is suspended while the tab is hidden, and with reduced motion
+only the thump and the hum play. The sound toggle (in the gate and in the status bar, which every
+page has, the 503 and 500 pages included) is a button with `aria-pressed`, labelled by `ui_sound`
+and followed by a visible `ui_sound_on` or `ui_sound_off`, which the `sound` command also prints; on
+a page shown without the layout its labels are those of `app/lib/static-labels.ts`. The choice is
+stored in `localStorage` (`ja:sound`, on by default). The server renders the default state and the
+client corrects it after hydration.
 
 ### Consent and analytics
 
@@ -844,8 +846,9 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   (render errors before and after the response starts, crawlers, the timeout, clients that go away),
   the error handler of the web application, the logged paths (no secret wherever a path puts it,
   nothing after the preview prefix, nothing written on the console), precompressed static files, the
-  server-only import guard) and the component tests of the page outputs and the terminal (Vitest,
-  happy-dom).
+  server-only import guard, the sound controller (audio unlocked at the pointer event that activates
+  the page, `pointerdown` for a mouse and `pointerup` for a touch or a pen, and on every key press))
+  and the component tests of the page outputs and the terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -906,8 +909,10 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   when the page is split, and focus left to the browser on a page loaded at a fragment), the command
   line (the log in the page before the first command, focus back in the field after a completion
   candidate), sound (no audio context before an interaction, one context across pages, suspended
-  while hidden, the stored preference, the hum running after `Skip intro` or Escape before and after
-  the application starts, the power-on thump of a double click on connect, and no context when
+  while hidden, the stored preference, the hum resumed after a reload by the next click or key and,
+  on the touch screens of the phone projects, by the first tap on the page or on a menu link, with
+  nothing run in the page before the tap, the hum running after `Skip intro` or Escape before and
+  after the application starts, the power-on thump of a double click on connect, and no context when
   skipping with sound off), consent with fake IDs set through the Directus API and both services
   stubbed with Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link,
   button and field of every screen of every page, the 404 page and the log, 24 px with a mouse at

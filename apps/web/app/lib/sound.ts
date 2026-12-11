@@ -3,11 +3,13 @@
  * it, created once per page load in the browser and kept across client-side
  * navigation, so the audio context and the hum survive page changes.
  *
- * - Any click or key press unlocks audio, and so do connecting and skipping
- *   (`app/lib/experience.tsx`); nothing plays before the first one. Browsers
- *   do not count Escape as an activation: when it is the first interaction,
- *   audio starts with the next click or key press that the browser counts as
- *   one (docs/sound.md, "Autoplay").
+ * - Any click, tap or key press unlocks audio, and so do connecting and
+ *   skipping (`app/lib/experience.tsx`); nothing plays before the first one.
+ *   A press of a pointer unlocks it at the event that carries the browser's
+ *   user activation (`activatesAudio`). Browsers do not count Escape as an
+ *   activation: when it is the first interaction, audio starts with the next
+ *   click, tap or key press that the browser counts as one (docs/sound.md,
+ *   "Autoplay").
  * - Audio is suspended while the tab is hidden.
  * - With reduced motion, the engine plays the thump and the hum only.
  * - The on/off preference is stored under `ja:sound` (on by default) and
@@ -41,6 +43,17 @@ export function prefersReducedMotion(): boolean {
 	return typeof window !== 'undefined' && window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
+/**
+ * Whether `event` is the event of a pointer press that carries the browser's
+ * user activation, during which a page may start audio. HTML's
+ * activation-triggering input events include `pointerdown` for a mouse and
+ * `pointerup` for any other pointer: a tap or a pen press activates the page
+ * once it is released, as Chromium, Firefox and WebKit do for a tap.
+ */
+export function activatesAudio(event: Pick<PointerEvent, 'type' | 'pointerType'>): boolean {
+	return event.pointerType === 'mouse' ? event.type === 'pointerdown' : event.type === 'pointerup';
+}
+
 let controller: SoundController | null = null;
 
 function createController(): SoundController {
@@ -55,7 +68,13 @@ function createController(): SoundController {
 	const unlock = (): void => {
 		void engine.unlock();
 	};
-	document.addEventListener('pointerdown', unlock, { capture: true });
+	const unlockOnPress = (event: PointerEvent): void => {
+		if (activatesAudio(event)) {
+			unlock();
+		}
+	};
+	document.addEventListener('pointerdown', unlockOnPress, { capture: true });
+	document.addEventListener('pointerup', unlockOnPress, { capture: true });
 	document.addEventListener('keydown', unlock, { capture: true });
 	document.addEventListener('visibilitychange', () => {
 		engine.setSuspended(document.hidden);

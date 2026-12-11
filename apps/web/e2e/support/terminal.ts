@@ -89,6 +89,70 @@ export async function waitForTerminal(page: Page): Promise<void> {
 	await expect(page.locator('.terminal')).toHaveAttribute('data-screens', /^(fit|scroll)$/);
 }
 
+/** What a page opened by `openUntouched` logs once its terminal is laid out. */
+const TERMINAL_LAID_OUT = 'e2e: the terminal is laid out';
+
+/**
+ * Opens `path` and waits until the application has hydrated and split the
+ * output into screens, as `waitForTerminal` does, without running anything in
+ * the page: Playwright's evaluations and locator queries give the page user
+ * activation, in Chromium, Firefox and WebKit alike, which a test of what the
+ * visitor's own first input does must not. The page logs a message once its
+ * terminal is laid out.
+ */
+export async function openUntouched(page: Page, path: string): Promise<void> {
+	await page.addInitScript((message) => {
+		const observer = new MutationObserver(() => {
+			const mode = document.querySelector('.terminal')?.getAttribute('data-screens');
+			if (mode === 'fit' || mode === 'scroll') {
+				observer.disconnect();
+				// biome-ignore lint/suspicious/noConsole: a console message reaches the test without the test running anything in the page.
+				console.debug(message);
+			}
+		});
+		observer.observe(document, {
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['data-screens'],
+		});
+	}, TERMINAL_LAID_OUT);
+	const laidOut = page.waitForEvent('console', {
+		predicate: (message) => message.text() === TERMINAL_LAID_OUT,
+	});
+	await page.goto(path);
+	await laidOut;
+}
+
+/** A point of the viewport, in CSS pixels. */
+export interface Point {
+	readonly x: number;
+	readonly y: number;
+}
+
+/**
+ * The centre of the element `locate` finds on the page at `path`, measured in
+ * another page of the same browser context, so that a page opened with
+ * `openUntouched` can be tapped there without being queried.
+ */
+export async function centreOn(
+	page: Page,
+	path: string,
+	locate: (page: Page) => Locator,
+): Promise<Point> {
+	const measuring = await page.context().newPage();
+	try {
+		await measuring.goto(path);
+		await waitForTerminal(measuring);
+		const box = await locate(measuring).boundingBox();
+		if (box === null) {
+			throw new Error(`nothing to measure on ${path}`);
+		}
+		return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	} finally {
+		await measuring.close();
+	}
+}
+
 /** Types `command` in the command line and runs it. */
 export async function runCommand(page: Page, command: string): Promise<void> {
 	const input = commandInput(page);

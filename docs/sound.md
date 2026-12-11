@@ -49,9 +49,17 @@ const sound = createSoundEngine({
 	reducedMotion: motion.matches,
 });
 
-// Any click or key press unlocks audio; the calls are idempotent and cheap.
+// Any click, tap or key press unlocks audio; the calls are idempotent and cheap. A pointer press
+// unlocks it at the event that carries the browser's user activation (see "Autoplay"):
+// `pointerdown` for a mouse, `pointerup` for touch and pen.
 const unlock = () => void sound.unlock();
-document.addEventListener('pointerdown', unlock, { capture: true });
+const unlockOnPress = (event: PointerEvent) => {
+	if (event.pointerType === 'mouse' ? event.type === 'pointerdown' : event.type === 'pointerup') {
+		unlock();
+	}
+};
+document.addEventListener('pointerdown', unlockOnPress, { capture: true });
+document.addEventListener('pointerup', unlockOnPress, { capture: true });
 document.addEventListener('keydown', unlock, { capture: true });
 
 // On a page loaded directly (no intro), or when the intro is skipped or ends:
@@ -78,7 +86,7 @@ module, calls `unlock()` and `powerOn()` again before it plays the intro, which 
 calls. Skipping (`skip`: `Skip intro` or Escape, on the gate and during the intro) calls `unlock()`
 too, then `startHum()` as the page shows. A connect or skip made before the website's script has
 started is recorded by the gate's inline script and replayed once the script runs, outside the
-visitor's click or key press: whether audio starts then is up to the browser (see "Autoplay"
+visitor's click, tap or key press: whether audio starts then is up to the browser (see "Autoplay"
 below). The preference is only known in the browser: the toggle's pressed state must be rendered
 after hydration (or from a value the server already knows), so that server and client markup
 agree.
@@ -86,11 +94,17 @@ agree.
 ### Autoplay
 
 Browsers start an `AudioContext` only once the visitor has interacted with the page, and each
-decides when that is. A context created or resumed during a click or key press that the browser
-counts as an activation starts in all three engines. Escape never counts (HTML's
-activation-triggering input events exclude it), nor, in Chromium and Firefox, does a modifier key
-pressed alone. Outside the click or key press (a connect or skip replayed once the website's script
-runs), the engines differ:
+decides when that is. A context created or resumed during a click, tap or key press that the browser
+counts as an activation starts in all three engines. HTML's activation-triggering input events are
+`keydown` (except Escape and the browser's reserved shortcuts), `mousedown`, `pointerdown` of a
+mouse, `pointerup` of any other pointer, and `touchend`: a mouse press activates the page as it goes
+down, a tap or a pen press once it is released. Chromium, Firefox and WebKit give a tap no
+activation at its `pointerdown` (nor at `touchstart`) and give it one from its `pointerup`, before
+its `click`; a touch that scrolls the page ends in `pointercancel` and activates nothing (Chromium).
+Chromium already counts a pen at its `pointerdown`, and the activation lasts through its
+`pointerup`. Escape never counts, nor, in Chromium and Firefox, does a modifier key pressed alone
+(WebKit counts Shift alone). Outside the click, tap or key press (a connect or skip replayed once
+the website's script runs), the engines differ:
 
 | Engine   | Policy                                                                                                              | A context created or resumed after a click or key press, outside it |
 | -------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -100,14 +114,19 @@ runs), the engines differ:
 
 These are the behaviours of Chromium 158.0.8127.88, Firefox 159.0 and WebKit 27.2 run by Playwright
 1.65.2, measured with contexts created in a `fetch` callback 300 ms to 6 s after a click (WebKit:
-started up to 4.7 s after it, not from 5.3 s) and in a module script that runs 6 s after it. Where
-a browser refuses to start the context, its `resume()` stays pending (it does not reject) and the
-context does not run: nothing plays, the hum included. Its state stays `suspended` in Chromium and
-Firefox, as their autoplay policies describe; in WebKit it turns `interrupted` as soon as a node is
-connected to its output, as the engine's master chain is when the context is created (a context
-with nothing connected stays `suspended`). The website calls `unlock()` on every click and key
-press (`apps/web/app/lib/sound.ts`), so the next one that counts as an activation resumes the
-context, and the hum, already requested, starts then.
+started up to 4.7 s after it, not from 5.3 s) and in a module script that runs 6 s after it. The
+events that carry the activation were measured with the same browsers and real input (Playwright's
+mouse, touch screen and keyboard; a pen through Chromium's DevTools protocol), reading
+`navigator.userActivation` in a listener of each event. Where a browser refuses to start the
+context, its `resume()` stays pending (it does not reject) and the context does not run: nothing
+plays, the hum included. Its state stays `suspended` in Chromium and Firefox, as their autoplay
+policies describe; in WebKit it turns `interrupted` as soon as a node is connected to its output, as
+the engine's master chain is when the context is created (a context with nothing connected stays
+`suspended`). The website calls `unlock()` on every key press and on every press of a pointer, at
+the event that carries its activation by HTML's list: `pointerdown` for a mouse, `pointerup` for
+touch and pen (`apps/web/app/lib/sound.ts`). So the next click, tap or key press that counts as an
+activation resumes the context, and the hum, already requested, starts then; a tap does not create
+the context at its `pointerdown`, where it could not start.
 
 The engine cannot see a refusal: it reads the page's transient activation
 (`navigator.userActivation.isActive`) each time it calls `resume()`. One-shot sounds requested
@@ -122,11 +141,11 @@ context runs. Where the browser does not expose `navigator.userActivation`, ever
 requested with transient activation. So:
 
 - Escape as the visitor's very first interaction skips the intro but starts no audio; the hum
-  starts with their next click or key press (other than Escape, or, in Chromium and Firefox, a
-  modifier key pressed alone).
+  starts with their next click, tap or key press (other than Escape, or, in Chromium and Firefox,
+  a modifier key pressed alone).
 - In WebKit, a connect or skip recorded before the website's script has started, and replayed
-  more than 5 s after the click or key press, plays nothing (no thump, no intro sounds, no hum)
-  until the next click or key press other than Escape.
+  more than 5 s after the click, tap or key press, plays nothing (no thump, no intro sounds, no
+  hum) until the next click, tap or key press other than Escape.
 
 ### Lifecycle
 

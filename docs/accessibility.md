@@ -89,14 +89,16 @@ tests check, and the manual checks with screen readers that the automated tests 
   and keeps the box a Tab stop only while it scrolls.
 - **Motion and sound.** With `prefers-reduced-motion: reduce`, page changes show at once, the gate's
   cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven times
-  (under five seconds). Nothing plays before the first click or key press; the hum then plays until
-  the sound toggle, present on the gate and in the status bar of every page (the 503 and 500 pages
-  included), turns it off. Connecting and skipping count as that first interaction, also when made
-  before the website's script has started, except Escape: browsers do not let a page start audio on
-  it, so after an Escape that is the first interaction the hum starts with the next click or key
-  press that the browser counts as an activation (not Escape, nor, in Chrome and Firefox, a modifier
-  key pressed alone). In Safari (WebKit), a connect or skip made before the website's script has
-  started and applied more than 5 s later plays no sound until the next such click or key press
+  (under five seconds). Nothing plays before the first click, tap or key press; the hum then plays
+  until the sound toggle, present on the gate and in the status bar of every page (the 503 and 500
+  pages included), turns it off. After a reload, the hum resumes on the first click, tap or key
+  press: a tap or a pen press unlocks audio as it is released, when browsers count it as an
+  activation. Connecting and skipping count as that first interaction, also when made before the
+  website's script has started, except Escape: browsers do not let a page start audio on it, so
+  after an Escape that is the first interaction the hum starts with the next click, tap or key press
+  that the browser counts as an activation (not Escape, nor, in Chrome and Firefox, a modifier key
+  pressed alone). In Safari (WebKit), a connect or skip made before the website's script has started
+  and applied more than 5 s later plays no sound until the next such click, tap or key press
   ([`sound.md`](./sound.md#autoplay)).
 - **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels. The page is
   split again whenever its layout changes (zoom, window size, fonts, user styles such as
