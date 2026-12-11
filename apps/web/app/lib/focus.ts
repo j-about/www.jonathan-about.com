@@ -23,6 +23,12 @@
  *   had moved it, or where the inline script of `<head>` gave it back, in
  *   `app/lib/start.ts`) moves to the target, or to the first block on the
  *   display (`keepFocusedElementOnDisplay`).
+ * - Until the first split, the output scrolls on its own, and a browser can
+ *   let Tab focus it, as Firefox does for an element that scrolls. Once the
+ *   page is split or the window scrolls, it no longer scrolls, and the
+ *   browser would move focus on it to the document: focus moves to the
+ *   fragment's target if it is on the display, and otherwise to the first
+ *   block on the display (`keepFocusOffOutput`).
  * - Back and Forward within a page restore the screen or the place of the
  *   entry, and some browsers then move focus to the fragment's target, or to
  *   the document when it does not take focus. Once the place is restored (as
@@ -201,6 +207,17 @@ export function keepFocusedElementOnDisplay(
 ): void {
 	const active = document.activeElement;
 	if (active !== null && active !== document.body && !seen(active)) {
+		focusOnDisplay(output, preferred);
+	}
+}
+
+/**
+ * Moves focus on `output` itself, which no longer scrolls once the page is
+ * split or the window scrolls, to `preferred` when it is on the display, and
+ * otherwise to the first block of `output` on the display.
+ */
+export function keepFocusOffOutput(output: HTMLElement, preferred: HTMLElement | null): void {
+	if (document.activeElement === output) {
 		focusOnDisplay(output, preferred);
 	}
 }

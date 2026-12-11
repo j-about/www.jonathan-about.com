@@ -515,3 +515,43 @@ test.describe('focus after a link to a fragment of the page', () => {
 		await expect(target).not.toHaveAttribute('tabindex');
 	});
 });
+
+test.describe('focus on the output before the page is split', () => {
+	// Until the first split the output scrolls on its own: Firefox lets Tab focus it after the
+	// skip link, where Chromium and WebKit go on to the first link of the output. Once the page is
+	// split or scrolls, the output no longer scrolls.
+	const windows = [
+		{ name: '1280x800', viewport: { width: 1280, height: 800 }, mode: 'fit' },
+		{
+			name: '640x360, where /legal scrolls',
+			viewport: { width: 640, height: 360 },
+			mode: 'scroll',
+		},
+	];
+	for (const { name, viewport, mode } of windows) {
+		test(`focus that Tab moved before the page was split stays on the display once it is, at ${name}`, async ({
+			page,
+			browserName,
+		}) => {
+			await page.setViewportSize(viewport);
+			const release = await holdClientEntry(page);
+			await page.goto('/legal', { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(() => {
+				const element = document.querySelector('[data-output]');
+				return element !== null && element.scrollHeight > element.clientHeight;
+			});
+			await page.keyboard.press('Tab');
+			await page.keyboard.press('Tab');
+			expect(
+				await page.evaluate(() => document.activeElement?.matches('[data-output]') === true),
+				'Tab reached the output',
+			).toBe(browserName === 'firefox');
+			release();
+			await page.waitForLoadState('load');
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+			await nextFrames(page);
+			await expectFocusOnDisplay(page, 'once the page is laid out');
+		});
+	}
+});

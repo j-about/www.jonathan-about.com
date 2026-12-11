@@ -352,13 +352,17 @@ browser clears as it scrolls to the target goes back to the element that had it,
 element is no longer on the display, to the target or the first block on the display (Start, above).
 When that page scrolls instead of being split, focus on an element that the scroll to the target
 takes off the display, such as the skip link at the top of the page, moves to the target, or to the
-first block on the display (`keepFocusedElementOnDisplay`). Back and Forward within a page show the
-screen of the entry or return to its place; focus the visitor cannot see then (on the document,
-where some browsers move it, on a hidden screen, off the display) moves to the fragment's target if
-it is on the display, and otherwise to the first block on the display (`keepFocusOnDisplay`). When
-the page scrolls instead of being split, a split (zoom, resize, fonts, styles) keeps the focused
-element on the display if it was there before the change that called for it, moved just enough to be
-inside the window; a page scrolled away from the focused element keeps its place.
+first block on the display (`keepFocusedElementOnDisplay`). Until the first split, the output
+scrolls on its own, and Firefox lets Tab focus it; once the page is split or scrolls, the output no
+longer does, and focus on it moves to the fragment's target if it is on the display, and otherwise
+to the first block on the display (`keepFocusOffOutput`), where the browser would move it to the
+document. Back and Forward within a page show the screen of the entry or return to its place; focus
+the visitor cannot see then (on the document, where some browsers move it, on a hidden screen, off
+the display) moves to the fragment's target if it is on the display, and otherwise to the first
+block on the display (`keepFocusOnDisplay`). When the page scrolls instead of being split, a split
+(zoom, resize, fonts, styles) keeps the focused element on the display if it was there before the
+change that called for it, moved just enough to be inside the window; a page scrolled away from the
+focused element keeps its place.
 
 **ASCII logo.** A project's logo (`app/components/AsciiLogo.tsx`) is drawn as `drawnArt` from
 `@jonathan-about/shared/terminal` gives it, without the whitespace at line ends and the blank lines
@@ -930,20 +934,22 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   Forward, on the section of the entry's fragment or on the first block shown when the page is
   split, and focus left to the browser on a page loaded at a fragment, and kept on the display once
   that page has loaded where Tab moved it before, or on its section when the page scrolls away from
-  it, also when the page is laid out before it has loaded), the command line (the log in the page
-  before the first command, focus back in the field after a completion candidate), sound (no audio
-  context before an interaction, one context across pages, suspended while hidden, the stored
-  preference, the hum resumed after a reload by the next click or key and, on the touch screens of
-  the phone projects, by the first tap on the page or on a menu link, with nothing run in the page
-  before the tap, the hum running after `Skip intro` or Escape before and after the application
-  starts, the power-on thump of a double click on connect, and no context when skipping with sound
-  off), consent with fake IDs set through the Directus API and both services stubbed with Playwright
-  routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every
-  screen of every page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px
-  on touch screens, also under WCAG text spacing), the colours of focus and of disabled buttons, and
-  axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page,
-  the gate, the intro and the transcript. The accessibility design and the manual checks with screen
-  readers are in [`accessibility.md`](./accessibility.md).
+  it, also when the page is laid out before it has loaded, and kept on the display once the page is
+  split or scrolls where Tab moved it before, the output itself included where Firefox lets Tab
+  focus it), the command line (the log in the page before the first command, focus back in the field
+  after a completion candidate), sound (no audio context before an interaction, one context across
+  pages, suspended while hidden, the stored preference, the hum resumed after a reload by the next
+  click or key and, on the touch screens of the phone projects, by the first tap on the page or on a
+  menu link, with nothing run in the page before the tap, the hum running after `Skip intro` or
+  Escape before and after the application starts, the power-on thump of a double click on connect,
+  and no context when skipping with sound off), consent with fake IDs set through the Directus API
+  and both services stubbed with Playwright routing, keyboard use, target sizes
+  (`e2e/targets.spec.ts`: every link, button and field of every screen of every page, the 404 page
+  and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px on touch screens, also under WCAG
+  text spacing), the colours of focus and of disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A
+  and AA rules and best practices) on every page, the 404 page, the gate, the intro and the
+  transcript. The accessibility design and the manual checks with screen readers are in
+  [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
