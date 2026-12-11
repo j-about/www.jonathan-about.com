@@ -206,14 +206,15 @@ tests check, and the manual checks with screen readers that the automated tests 
   version of the intro at 320x568 and finds every letter of the name inside the window, in reading
   order: on one line, and with WCAG text spacing wrapped. `e2e/labels.spec.ts` sets the longest
   labels Directus accepts, the gate's connect label (30 characters; it refuses 31), those of the
-  menu, the `[ help ]` button, the status bar and the gate's controls, and checks at 320x568, with
-  and without text spacing, each label whole inside its button and the window, on one line without
-  text spacing, the connect button's focus outline and the cursor inside the window, the cursor at
-  its width, and nothing scrolling sideways. `e2e/reflow.spec.ts` loads every page and the 404 page
-  at 320x568 under WCAG text spacing, laid out by the website's script, laid out without it when it
-  cannot start, and without JavaScript, with classic scroll bars in desktop Chromium, and checks
-  that neither the page nor the output scrolls sideways and that no box passes the edges of the main
-  area or of the console.
+  menu, the `[ help ]` button, the status bar, its cookie settings button included (shown with fake
+  tracking IDs, Cookiebot and Google Tag Manager stubbed), and the gate's controls, and checks at
+  320x568, with and without text spacing, each label whole inside its button and the window, on one
+  line without text spacing, the connect button's focus outline and the cursor inside the window,
+  the cursor at its width, and nothing scrolling sideways. `e2e/reflow.spec.ts` loads every page and
+  the 404 page at 320x568 under WCAG text spacing, laid out by the website's script, laid out
+  without it when it cannot start, and without JavaScript, with classic scroll bars in desktop
+  Chromium, and checks that neither the page nor the output scrolls sideways and that no box passes
+  the edges of the main area or of the console.
 - **Targets** (`e2e/targets.spec.ts`): every link, button and field of every screen of every page
   and of the 404 page, and of the log after `help`, an unknown command, `ls` and a completion, at
   least 24 px wide and high with a mouse at 320x568 and 1280x800, and 44 px on the touch screens of

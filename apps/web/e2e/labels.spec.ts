@@ -3,7 +3,9 @@
  * accepts, on the smallest viewport (320x568): each label shows whole inside
  * its button, the button inside the window, on one line without text spacing,
  * and nothing scrolls sideways with or without it (WCAG 1.4.10 and 1.4.12).
- * The labels are set through Directus and restored afterwards.
+ * The labels are set through Directus and restored afterwards. The status
+ * bar shows its cookie settings button with fake tracking IDs, the requests to
+ * Cookiebot and Google Tag Manager answered by stubs (`support/tracking.ts`).
  */
 
 import { GATE_CONNECT_MAX_LENGTH, SMALLEST_VIEWPORT } from '@jonathan-about/shared/terminal';
@@ -20,6 +22,13 @@ import { expect, test } from './support/fixtures.ts';
 import { waitForApplicationGate } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { nextFrames, TEXT_SPACING_CSS, waitForTerminal } from './support/terminal.ts';
+import {
+	FAKE_TRACKING,
+	renderedCookiebotId,
+	stubTracking,
+	TRACKING_FIELDS,
+	waitForTracking,
+} from './support/tracking.ts';
 
 /** Time a content change may take to reach the website. */
 const PROPAGATION_TIMEOUT_MS = 10_000;
@@ -42,6 +51,7 @@ const LONGEST_SETTINGS = {
 	ui_next: labelOf(16),
 	ui_replay: labelOf(16),
 	ui_legal: labelOf(16),
+	ui_cookie_settings: labelOf(24),
 	ui_help: labelOf(16),
 } as const;
 
@@ -146,7 +156,10 @@ async function applySpacing(page: Page, spacing: boolean): Promise<string> {
 	return 'with text spacing';
 }
 
-/** Reloads the page until, once it has started, the first element of each selector has its text. */
+/**
+ * Reloads the page until, once it has started, the first element of each
+ * selector has its text; an element the page does not show yet reads `null`.
+ */
 async function waitForTexts(
 	page: Page,
 	started: (page: Page) => Promise<void>,
@@ -161,7 +174,7 @@ async function waitForTexts(
 					await Promise.all(
 						Object.keys(expected).map(
 							async (selector) =>
-								[selector, await page.locator(selector).first().textContent()] as const,
+								[selector, (await page.locator(selector).allTextContents())[0] ?? null] as const,
 						),
 					),
 				);
@@ -260,16 +273,20 @@ test.describe('one-line labels at their maxima at 320x568', () => {
 		request,
 	}) => {
 		const authorization = await adminAuthorization(request);
-		const original = await readSiteSettings(request, authorization, Object.keys(LONGEST_SETTINGS));
+		const original = await readSiteSettings(request, authorization, [
+			...Object.keys(LONGEST_SETTINGS),
+			...TRACKING_FIELDS,
+		]);
 		const pages = await readListOrder(request, authorization, 'pages', 'command_label');
 		const menuPage = pages.find((entry) => entry.label === SEED.pages[0]?.command);
 		if (menuPage === undefined) {
 			throw new Error('the first page of the seed is not in Directus');
 		}
+		await stubTracking(page);
 		await page.goto('/');
 		await waitForTerminal(page);
 		try {
-			await updateSiteSettings(request, authorization, LONGEST_SETTINGS);
+			await updateSiteSettings(request, authorization, { ...LONGEST_SETTINGS, ...FAKE_TRACKING });
 			await updateListItemField(
 				request,
 				authorization,
@@ -281,6 +298,9 @@ test.describe('one-line labels at their maxima at 320x568', () => {
 			await waitForTexts(page, waitForTerminal, {
 				'.menu .button': bracketed(LONGEST_COMMAND),
 				'.help-button': bracketed(LONGEST_SETTINGS.ui_help),
+				'.status-bar [data-action="cookie-settings"]': bracketed(
+					LONGEST_SETTINGS.ui_cookie_settings,
+				),
 			});
 			for (const spacing of [false, true]) {
 				const condition = await applySpacing(page, spacing);
@@ -293,6 +313,7 @@ test.describe('one-line labels at their maxima at 320x568', () => {
 					LONGEST_SETTINGS.ui_next,
 					LONGEST_SETTINGS.ui_replay,
 					LONGEST_SETTINGS.ui_legal,
+					LONGEST_SETTINGS.ui_cookie_settings,
 					LONGEST_SETTINGS.ui_help,
 				]) {
 					expect(texts, `buttons of the terminal ${condition}`).toContain(bracketed(label));
@@ -328,6 +349,7 @@ test.describe('one-line labels at their maxima at 320x568', () => {
 				'command_label',
 				menuPage.label,
 			);
+			await waitForTracking(request, renderedCookiebotId(original));
 			await page.context().clearCookies();
 			await waitForTexts(page, waitForApplicationGate, {
 				'.gate-skip': SEED.labels.skipIntro,
