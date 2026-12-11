@@ -54,7 +54,13 @@ interface ScreenLayout {
 	readonly visibleBlocks: number;
 	/** Visible blocks that are not entirely inside the output area. */
 	readonly clipped: readonly string[];
+	/**
+	 * By how many pixels the content shown passes the bottom of the output
+	 * area, fractions included: the lowest bottom margin of its elements.
+	 */
 	readonly outputOverflow: number;
+	/** By how many pixels the output scrolls, where the browser tells (`scrollTopMax`, Firefox). */
+	readonly outputScrollRange: number | null;
 	readonly documentOverflowX: number;
 	readonly documentOverflowY: number;
 	readonly hiddenBlocks: number;
@@ -75,9 +81,27 @@ async function screenLayout(page: Page): Promise<ScreenLayout> {
 		const clipped = visible
 			.filter((block) => {
 				const box = block.getBoundingClientRect();
-				return box.top < area.top - 1 || box.bottom > area.bottom + 1;
+				return box.top < area.top || box.bottom > area.bottom;
 			})
 			.map((block) => (block.textContent ?? '').slice(0, 40));
+		const shown = [...output.querySelectorAll('*')].filter(
+			(element) =>
+				element.closest('[data-screen-hidden]') === null && element.getClientRects().length > 0,
+		);
+		const contentEnd = Math.max(
+			area.top,
+			...shown.map((element) => {
+				const style = getComputedStyle(element);
+				const margin = style.display === 'inline' ? 0 : Number.parseFloat(style.marginBottom);
+				return element.getBoundingClientRect().bottom + Math.max(0, margin);
+			}),
+		);
+		const outputStyle = getComputedStyle(output);
+		const end =
+			area.bottom -
+			Number.parseFloat(outputStyle.borderBottomWidth) -
+			Number.parseFloat(outputStyle.paddingBottom);
+		const scrollRange: unknown = Reflect.get(output, 'scrollTopMax');
 		const root = document.documentElement;
 		return {
 			mode: terminal?.getAttribute('data-screens') ?? null,
@@ -86,7 +110,8 @@ async function screenLayout(page: Page): Promise<ScreenLayout> {
 			page: new URL(window.location.href).searchParams.get('page'),
 			visibleBlocks: visible.length,
 			clipped,
-			outputOverflow: output.scrollHeight - output.clientHeight,
+			outputOverflow: Math.max(contentEnd - end, output.scrollHeight - output.clientHeight),
+			outputScrollRange: typeof scrollRange === 'number' ? scrollRange : null,
 			documentOverflowX: root.scrollWidth - root.clientWidth,
 			documentOverflowY: root.scrollHeight - root.clientHeight,
 			hiddenBlocks: blocks.length - visible.length,
@@ -125,8 +150,11 @@ async function expectScreen(page: Page, label: string): Promise<void> {
 	);
 	expect(layout.visibleBlocks, `${label}: shows blocks`).toBeGreaterThan(0);
 	expect(layout.clipped, `${label}: clipped blocks`).toEqual([]);
-	expect(layout.outputOverflow, `${label}: the output does not scroll`).toBeLessThanOrEqual(1);
-	expect(layout.documentOverflowY, `${label}: the page does not scroll`).toBeLessThanOrEqual(1);
+	expect(layout.outputOverflow, `${label}: the output does not scroll`).toBeLessThanOrEqual(0);
+	if (layout.outputScrollRange !== null) {
+		expect(layout.outputScrollRange, `${label}: the output scrolls by nothing`).toBe(0);
+	}
+	expect(layout.documentOverflowY, `${label}: the page does not scroll`).toBeLessThanOrEqual(0);
 }
 
 /** Holds the website's style sheet until `release` is called: the script runs first. */
@@ -374,6 +402,124 @@ test.describe('screens', () => {
 		expect(layout.position).toBe(layout.count);
 		await expect(page.getByRole('log')).toBeInViewport();
 	});
+});
+
+/** More Tab stops than the main area of a page has: Tab has gone round when it reaches this many. */
+const MAX_TAB_STOPS = 100;
+
+/** What Tab reaches in the main area of the page: the output itself, and logo boxes by name. */
+interface MainTabStops {
+	readonly output: number;
+	readonly logos: readonly string[];
+}
+
+/**
+ * Presses Tab from the skip link until focus reaches the console, after the
+ * main area. Focus on a block of another screen shows that screen.
+ */
+async function mainTabStops(page: Page): Promise<MainTabStops> {
+	await page.locator('.skip-link').focus();
+	let output = 0;
+	const logos: string[] = [];
+	for (let stops = 0; stops < MAX_TAB_STOPS; stops += 1) {
+		await page.keyboard.press('Tab');
+		const stop = await page.evaluate(() => {
+			const active = document.activeElement;
+			if (active === null || active === document.body || active.closest('.console') !== null) {
+				return null;
+			}
+			return {
+				output: active.matches('main > .output'),
+				logo: active.matches('.ascii-logo') ? (active.getAttribute('aria-label') ?? '') : null,
+			};
+		});
+		if (stop === null) {
+			return { output, logos };
+		}
+		output += stop.output ? 1 : 0;
+		if (stop.logo !== null) {
+			logos.push(stop.logo);
+		}
+	}
+	throw new Error('Tab never reached the console');
+}
+
+/** Shows screen `target` of the page with the status bar's previous and next buttons. */
+async function goToScreen(page: Page, target: number): Promise<void> {
+	const previous = statusBar(page).getByRole('button', { name: SEED.labels.previous });
+	const next = statusBar(page).getByRole('button', { name: SEED.labels.next });
+	const { count } = await screenLayout(page);
+	for (let moves = 0; moves < count; moves += 1) {
+		const { position } = await screenLayout(page);
+		if (position === target) {
+			return;
+		}
+		await (position < target ? next : previous).click();
+		await expect(pagerPosition(page)).not.toHaveText(`${position}/${count}`);
+	}
+	await expect(pagerPosition(page)).toHaveText(`${target}/${count}`);
+}
+
+/** Names of the logos shown whose drawing passes their box, by any fraction of a pixel. */
+async function wideLogos(page: Page): Promise<string[]> {
+	return page.evaluate(() =>
+		[...document.querySelectorAll<HTMLElement>('main > .output .ascii-logo')]
+			.filter((box) => {
+				const art = box.querySelector('pre');
+				if (art === null || box.closest('[data-screen-hidden]') !== null) {
+					return false;
+				}
+				const drawing = document.createRange();
+				drawing.selectNodeContents(art);
+				return drawing.getBoundingClientRect().right > art.getBoundingClientRect().right;
+			})
+			.map((box) => box.getAttribute('aria-label') ?? ''),
+	);
+}
+
+/*
+ * Layout places boxes at fractions of a pixel: a screen that passes the
+ * output by half a pixel, or a logo its box by a third, lets it scroll by
+ * that much, and Chromium and Firefox then make it a Tab stop. Each page is
+ * checked on every screen, with a mouse and on a touch screen (the projects),
+ * with and without text spacing.
+ */
+test.describe('Tab stops at 320x568', () => {
+	test.use({ viewport: SMALLEST_VIEWPORT });
+
+	for (const spacing of [false, true]) {
+		const condition = spacing ? 'with text spacing' : 'without text spacing';
+
+		test(`Tab reaches neither the output nor a logo, ${condition}: nothing that fits overflows`, async ({
+			page,
+		}) => {
+			test.slow();
+			for (const path of PATHS) {
+				const label = `${path} ${condition}`;
+				await page.goto(path);
+				await waitForTerminal(page);
+				if (spacing) {
+					await page.addStyleTag({ content: TEXT_SPACING_CSS });
+					await nextFrames(page);
+				}
+				const { mode, count } = await screenLayout(page);
+				for (let screen = 1; screen <= count; screen += 1) {
+					const where = `${label}, screen ${screen}/${count}`;
+					await goToScreen(page, screen);
+					if (mode === 'fit') {
+						await expectScreen(page, where);
+					} else {
+						expect(mode, `${label}: split or scrolls`).toBe('scroll');
+					}
+					expect(await wideLogos(page), `${where}: logos within their box`).toEqual([]);
+					expect(await mainTabStops(page), `${where}: Tab stops`).toEqual({
+						output: 0,
+						logos: [],
+					});
+				}
+			}
+		});
+	}
 });
 
 /** 1280x720 at 200 % zoom: /legal has a section too tall for a screen, in every browser. */

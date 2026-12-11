@@ -21,7 +21,7 @@
  * made.
  */
 
-import { HIDDEN_ATTRIBUTE, OVERFLOW_TOLERANCE } from './screens.ts';
+import { HIDDEN_ATTRIBUTE } from './screens.ts';
 
 /** Tolerance of size comparisons, in CSS pixels, for sub-pixel layout. */
 const SIZE_EPSILON = 0.5;
@@ -102,7 +102,7 @@ export function watchLayoutChanges(terminal: HTMLElement, onChange: () => void):
 			(entry) =>
 				entry.target === endBlock &&
 				entry.rootBounds !== null &&
-				entry.boundingClientRect.bottom - entry.rootBounds.bottom > OVERFLOW_TOLERANCE,
+				entry.boundingClientRect.bottom > entry.rootBounds.bottom,
 		);
 		if (overflows) {
 			onChange();

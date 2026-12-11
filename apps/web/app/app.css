@@ -413,11 +413,13 @@ code::after {
  * than the output, or taller than the output area with the rest of its group
  * (`--ascii-reserve`: its heading and the blank line under it). A column is
  * 0.6em wide (the advance of the terminal face) and a row is
- * `--ascii-line-height` high; the client gives measured values when user
- * styles change them (`app/lib/art-fit.ts`). For the height, the logo never
- * shrinks below half the text size: past that, it does not fit and the page
- * scrolls. The output area is the size container of a split page; otherwise
- * the height is the viewport's.
+ * `--ascii-line-height` high; when the drawing passes its room, which user
+ * styles and the browser's rounding to its layout unit cause, the client
+ * gives measured values and takes room off the width
+ * (`--ascii-inline-reserve`) or the height (`app/lib/art-fit.ts`). For the
+ * height, the logo never shrinks below half the text size: past that, it
+ * does not fit and the page scrolls. The output area is the size container of
+ * a split page; otherwise the height is the viewport's.
  */
 
 .ascii-logo {
@@ -425,7 +427,10 @@ code::after {
 }
 
 .ascii-logo pre {
-	--ascii-width-fit: calc(100cqi / (var(--ascii-columns, 80) * var(--ascii-column, 0.6)));
+	--ascii-width-fit: calc(
+		(100cqi - var(--ascii-inline-reserve, 0px)) /
+		(var(--ascii-columns, 80) * var(--ascii-column, 0.6))
+	);
 	--ascii-room: calc(100cqb - var(--ascii-reserve, 2 * var(--line)));
 	--ascii-height: calc(var(--ascii-rows, 1) * var(--ascii-row, var(--ascii-line-height, 1.15)));
 	font-size: min(1em, var(--ascii-width-fit), max(0.5em, var(--ascii-room) / var(--ascii-height)));

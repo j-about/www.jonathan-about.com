@@ -172,14 +172,16 @@ tests check, and the manual checks with screen readers that the automated tests 
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
-  commands on screens that fit; a project page at 320x568 that fits its screens without layout
-  shift, its logo whole with text spacing (on its screen with a mouse; on a page that scrolls on the
-  touch screens, whose 44 px targets leave the output too little room), and its logo scrolling whole
-  in its box, the art never clipped, when the website's script cannot start and without JavaScript
-  (`e2e/start.spec.ts`); the command field as wide as its placeholder and the `[ help ]` button
-  inside the window at the six sizes, with and without text spacing. `e2e/command-line.spec.ts` sets
-  the longest placeholder Directus accepts (24 characters; it refuses 25) and checks the same at
-  320x568.
+  commands on screens that fit; every screen of every page at 320x568, with and without text
+  spacing, ending at the bottom of the output area or above it, to the fraction of a pixel, with Tab
+  reaching neither the output nor a logo, whose drawing stays within its box; a project page at
+  320x568 that fits its screens without layout shift, its logo whole with text spacing (on its
+  screen with a mouse; on a page that scrolls on the touch screens, whose 44 px targets leave the
+  output too little room), and its logo scrolling whole in its box, the art never clipped, when the
+  website's script cannot start and without JavaScript (`e2e/start.spec.ts`); the command field as
+  wide as its placeholder and the `[ help ]` button inside the window at the six sizes, with and
+  without text spacing. `e2e/command-line.spec.ts` sets the longest placeholder Directus accepts (24
+  characters; it refuses 25) and checks the same at 320x568.
 - **Targets** (`e2e/targets.spec.ts`): every link, button and field of every screen of every page
   and of the 404 page, and of the log after `help`, an unknown command, `ls` and a completion, at
   least 24 px wide and high with a mouse at 320x568 and 1280x800, and 44 px on the touch screens of
