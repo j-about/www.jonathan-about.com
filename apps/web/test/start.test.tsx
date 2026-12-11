@@ -226,8 +226,11 @@ describe('START_SCRIPT', () => {
 		expect(shown()).toEqual(waiting());
 	});
 
-	it('lays the page out once, and leaves focus where it is', () => {
+	it('lays the page out once, and leaves focus where it is on the display', () => {
 		const { entry, link, blocks } = renderPage();
+		for (const element of [link, ...blocks]) {
+			placeAt(element, 40, 60);
+		}
 		link.focus();
 		const scrolls = recordScrolls(blocks);
 		const onFail = vi.fn(window.jaStart?.onFail);
@@ -288,6 +291,105 @@ describe('START_SCRIPT', () => {
 		failToLoad(entry);
 		expect(shown()).toEqual(fallen());
 		expect(scrolls).toEqual([]);
+	});
+
+	it('moves focus off the output, which no longer scrolls, to the target of the fragment, until it loses it', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		const { entry, output, blocks, section } = renderPage();
+		for (const block of blocks) {
+			placeAt(block, 40, 60);
+		}
+		placeAt(section, 300, 600);
+		output.focus();
+		const scrolls = recordScrolls([section]);
+		const focus = vi.spyOn(section, 'focus');
+		failToLoad(entry);
+		expect(shown()).toEqual({ ...fallen(), focus: section });
+		expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+		expect(scrolls, 'scrolled to the top of the window').toEqual([
+			{ element: 'section', layout: 'scroll' },
+		]);
+		expect(section.getAttribute('tabindex'), 'while it has focus').toBe('-1');
+		section.blur();
+		expect(section.hasAttribute('tabindex'), 'once it has lost focus').toBe(false);
+	});
+
+	it('moves focus off the output to the block it keeps at the top, and else to the first block on the display', () => {
+		const { entry, output, blocks } = renderPage();
+		const [heading, paragraph, section] = blocks;
+		if (heading === undefined || paragraph === undefined || section === undefined) {
+			throw new Error('the page has three blocks');
+		}
+		placeAt(output, 50, 700);
+		placeAt(heading, 60, 100);
+		placeAt(paragraph, 120, 160);
+		placeAt(section, 180, 600);
+		output.focus();
+		failToLoad(entry);
+		expect(shown(), 'from the top of the output').toEqual({ ...fallen(), focus: heading });
+		heading.blur();
+		retireStartScript();
+		runInlineScript(START_SCRIPT);
+		Object.defineProperty(output, 'scrollTop', { value: 40, configurable: true });
+		placeAt(heading, 10, 50);
+		recordScrolls(blocks);
+		output.focus();
+		failToLoad(entry);
+		expect(shown(), 'from a scrolled output').toEqual({ ...fallen(), focus: paragraph });
+	});
+
+	it('moves focus off the output to the first block on the display, and to the target once the page has loaded and scrolled to it', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+		const { entry, output, blocks, section } = renderPage();
+		const [heading] = blocks;
+		if (heading === undefined) {
+			throw new Error('the page has three blocks');
+		}
+		placeAt(heading, 40, 60);
+		placeAt(section, 900, 1000);
+		vi.spyOn(section, 'scrollIntoView').mockImplementation(() => {
+			placeAt(heading, -100, -80);
+			placeAt(section, 0, 200);
+		});
+		output.focus();
+		failToLoad(entry);
+		expect(shown(), 'before the load event').toEqual({ ...fallen(), focus: heading });
+		window.dispatchEvent(new Event('load'));
+		expect(shown()).toEqual({ ...fallen(), focus: section });
+		expect(heading.hasAttribute('tabindex'), 'once it has lost focus').toBe(false);
+	});
+
+	it('moves focus that the scroll to the target takes off the display to the target', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		const { entry, link, section } = renderPage();
+		placeAt(link, 300, 320);
+		placeAt(section, 400, 600);
+		vi.spyOn(section, 'scrollIntoView').mockImplementation(() => {
+			placeAt(link, -100, -80);
+			placeAt(section, 0, 200);
+		});
+		link.focus();
+		failToLoad(entry);
+		expect(shown()).toEqual({ ...fallen(), focus: section });
+		expect(section.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('does so once the document has loaded, when it fails before', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+		const { entry, link, section } = renderPage();
+		placeAt(link, 300, 320);
+		placeAt(section, 400, 600);
+		vi.spyOn(section, 'scrollIntoView').mockImplementation(() => {
+			placeAt(link, -100, -80);
+			placeAt(section, 0, 200);
+		});
+		link.focus();
+		failToLoad(entry);
+		expect(shown(), 'before the load event').toEqual({ ...fallen(), focus: link });
+		window.dispatchEvent(new Event('load'));
+		expect(shown()).toEqual({ ...fallen(), focus: section });
 	});
 
 	it('puts the ASCII logos back in the Tab order, as the server renders them', () => {
@@ -488,6 +590,32 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		expect(document.activeElement).toBe(heading);
 		expect(heading.getAttribute('tabindex')).toBe('-1');
 		expect(focusLink, 'which would show its screen').not.toHaveBeenCalled();
+	});
+
+	it('gives focus to the target of the fragment, and else to the first block on the display, when the element no longer takes focus', () => {
+		const targets: Record<string, string> = { [`#${SECTION_ID}`]: SECTION_ID, '': 'heading' };
+		for (const [hash, target] of Object.entries(targets)) {
+			window.location.hash = hash;
+			const { blocks, section } = renderShownPage();
+			const [heading] = blocks;
+			if (heading === undefined) {
+				throw new Error('the page has three blocks');
+			}
+			// A block focused until it loses focus: once it has, it no longer takes focus.
+			vi.spyOn(heading, 'focus').mockImplementation((options) => {
+				if (heading.hasAttribute('tabindex')) {
+					HTMLElement.prototype.focus.call(heading, options);
+				}
+			});
+			heading.tabIndex = -1;
+			heading.focus();
+			heading.removeAttribute('tabindex');
+			heading.blur();
+			load();
+			expect(document.activeElement, hash).toBe(target === SECTION_ID ? section : heading);
+			expect(document.activeElement?.getAttribute('tabindex'), hash).toBe('-1');
+			vi.restoreAllMocks();
+		}
 	});
 
 	it('gives focus to nothing else when nothing of the page is on the display', () => {

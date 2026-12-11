@@ -10,7 +10,9 @@ import { SEED } from './support/seed.ts';
 import { holdClientEntry, holdLoad } from './support/start.ts';
 import {
 	announcer,
+	expectFocusOnDisplay,
 	expectFocusVisible,
+	expectTabGoesOn,
 	nextFrames,
 	output,
 	pagerPosition,
@@ -19,28 +21,6 @@ import {
 	TEXT_SPACING_CSS,
 	waitForTerminal,
 } from './support/terminal.ts';
-
-/**
- * Waits until focus is on something the visitor can see: an element that is
- * not the document, not on a hidden screen, and inside the window.
- */
-async function expectFocusOnDisplay(page: Page, label: string): Promise<void> {
-	await expect
-		.poll(
-			() =>
-				page.evaluate(() => {
-					const active = document.activeElement;
-					return (
-						active !== null &&
-						active !== document.body &&
-						active.closest('[data-screen-hidden]') === null
-					);
-				}),
-			{ message: `${label}: focus is on an element of the screen shown` },
-		)
-		.toBe(true);
-	await expect(page.locator(':focus'), `${label}: focus is on the display`).toBeInViewport();
-}
 
 declare global {
 	interface Window {
@@ -500,6 +480,36 @@ test.describe('focus after a link to a fragment of the page', () => {
 			'on the section of the address, Tab having moved it off the display',
 		]).toContain(await focusOnceLoaded(page, mode, reached));
 	});
+
+	for (const { name, viewport } of windows.filter(({ mode }) => mode === 'fit')) {
+		test(`a page loaded at a fragment and split into screens before it has loaded keeps focus on the display after three Tabs, at ${name}`, async ({
+			page,
+		}) => {
+			// In Firefox the third Tab reaches a link of the contents, which the split puts on a hidden
+			// screen: the first block of the screen shown takes focus until it loses it, which it does
+			// when Firefox clears focus at the load event, and no longer takes focus then.
+			await page.setViewportSize(viewport);
+			await readLayoutWhenParsed(page);
+			const releaseLoad = await holdLoad(page);
+			const release = await holdClientEntry(page);
+			await page.goto(sectionAddress, { waitUntil: 'domcontentloaded' });
+			for (let tab = 0; tab < 3; tab += 1) {
+				await page.keyboard.press('Tab');
+			}
+			release();
+			await page.waitForFunction(() => window.jaStart?.started === true);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'fit');
+			await nextFrames(page);
+			expect(await page.evaluate(() => document.readyState), 'the page is still loading').not.toBe(
+				'complete',
+			);
+			releaseLoad();
+			await page.waitForLoadState('load');
+			await nextFrames(page);
+			await expectFocusOnDisplay(page, 'once the page has loaded');
+			await expectTabGoesOn(page, 'once the page has loaded');
+		});
+	}
 
 	test('a page loaded at a fragment shows its section and leaves focus to the browser', async ({
 		page,

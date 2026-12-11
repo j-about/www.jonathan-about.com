@@ -47,13 +47,14 @@ tests check, and the manual checks with screen readers that the automated tests 
   display. At an address with a fragment, browsers can clear focus as they scroll to its target,
   Chromium and WebKit once the page has been parsed and Firefox as late as the end of its loading:
   the website gives focus back, without scrolling, to the element that had it, where Tab or a click
-  before then had moved it, when that element is on the display once the page shows the section;
-  otherwise (the skip link, at the top of a page that scrolls to the section) focus moves to the
-  section if it is on the display, and else to the first block on the display. A click away from any
-  control leaves focus on the page. Until the page is first split, the output scrolls on its own,
-  and Firefox lets Tab focus it; once the page is split or scrolls, the output no longer does, and
-  focus on it moves to the section of the address if it is on the display, and otherwise to the
-  first block on the display, where the browser would leave it on the document.
+  before then had moved it, when that element still takes focus and is on the display once the page
+  shows the section; otherwise (the skip link, at the top of a page that scrolls to the section, or
+  a block that had focus only until it lost it) focus moves to the section if it is on the display,
+  and else to the first block on the display. A click away from any control leaves focus on the
+  page. Until the page is first split, the output scrolls on its own, and Firefox lets Tab focus it;
+  once the page is split or scrolls, the output no longer does, and focus on it moves to the section
+  of the address if it is on the display, and otherwise to the first block on the display, where the
+  browser would leave it on the document.
 - **Page changes.** Page changes in the browser announce the new title in the same live region.
   Focus moves to the main area, unless it is already in it (a menu link, which stays focused) or in
   the command line. The new page is in the document at once; the typing animation only reveals it.
@@ -92,7 +93,11 @@ tests check, and the manual checks with screen readers that the automated tests 
   without JavaScript: it is not split into screens and scrolls as a document, with Page Down and the
   other keys of the browser, from its top or from the target of the address's fragment, and the
   output never scrolls on its own, so the keyboard and screen readers reach all of it. Focus stays
-  where it was. A project's ASCII logo that user styles widen scrolls sideways in its box rather
+  where it was while the visitor can see it: focus on the output, which no longer scrolls, and focus
+  that the new layout or its scroll to the target of the fragment (or to the block that was at the
+  top of the output) takes off the display move to that section (or block) if it is on the display,
+  and otherwise to the first block on the display, where the browser would leave it on the document
+  or out of sight. A project's ASCII logo that user styles widen scrolls sideways in its box rather
   than clip, as without JavaScript. The box is the image named after the project; there it is a Tab
   stop in every browser, and the arrow keys scroll it, while the art, hidden from assistive
   technologies, never takes focus. Where the website's script runs, it fits the logo to its screen
@@ -157,25 +162,26 @@ tests check, and the manual checks with screen readers that the automated tests 
   focused on its main area, scrolling with Page Down and at the target of the address's fragment,
   when the website's script cannot start), a page without the gate whose script cannot start (Page
   Down from the main area scrolling the document, from its top or from the target of the address's
-  fragment, focus left where it was; Tab reaching the box of a project's ASCII logo that scrolls,
-  the arrow keys scrolling it, and never stopping on its art, also without JavaScript; no Tab stop
-  on a logo that does not scroll), the links of the contents of `/legal` (focus on their section at
+  fragment, focus left where it was, and focus that Tab moved before then kept on the display, the
+  next Tab going on from there; Tab reaching the box of a project's ASCII logo that scrolls, the
+  arrow keys scrolling it, and never stopping on its art, also without JavaScript; no Tab stop on a
+  logo that does not scroll), the links of the contents of `/legal` (focus on their section at
   1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
   link after another, nothing announced; focus on the display after Back and Forward, on the section
   of the entry's fragment or the first block shown when the page is split; focus kept on the display
   once the page has loaded, where Tab moved it before or on the section when the page scrolls away
-  from it, also when the page is laid out before it has loaded, and once the page is split or
-  scrolls, the output itself included where Firefox lets Tab focus it before then), the gate at a
-  fragment of `/legal` (connect focused from its first frame, also before the website's script has
-  started, and once the page has loaded, the page not scrolled; focus kept, once the page has
-  loaded, where Tab, a key that moves no focus or a click on a control left it before, and on the
-  page after a click on the gate away from its controls; a click on connect before then playing the
-  intro with focus on `Skip intro`; Escape, or Enter then Escape, showing the section with focus on
-  the main area), sound (the hum running after `Skip intro` or Escape, before and after the
-  website's script has started), and the intro and `replay` (focus on `Skip intro`, at least 24 px,
-  44 px on touch screens, and on top; Escape at any moment; a held Enter that does not press
-  `Skip intro`; focus on the main area and the title announced once at the end, also after a page
-  change under the intro).
+  from it, also when the page is laid out before it has loaded (after three Tabs when it is split),
+  and once the page is split or scrolls, the output itself included where Firefox lets Tab focus it
+  before then), the gate at a fragment of `/legal` (connect focused from its first frame, also
+  before the website's script has started, and once the page has loaded, the page not scrolled;
+  focus kept, once the page has loaded, where Tab, a key that moves no focus or a click on a control
+  left it before, and on the page after a click on the gate away from its controls; a click on
+  connect before then playing the intro with focus on `Skip intro`; Escape, or Enter then Escape,
+  showing the section with focus on the main area), sound (the hum running after `Skip intro` or
+  Escape, before and after the website's script has started), and the intro and `replay` (focus on
+  `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held
+  Enter that does not press `Skip intro`; focus on the main area and the title announced once at the
+  end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of

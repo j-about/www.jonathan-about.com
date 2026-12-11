@@ -202,3 +202,48 @@ export async function expectFocusVisible(page: Page, label: string): Promise<voi
 	expect(focus.hidden, `${label}: focus is not on a hidden screen`).toBe(false);
 	await expect(page.locator(':focus'), label).toBeInViewport({ ratio: 0.9 });
 }
+
+/**
+ * Waits until focus is on something the visitor can see: an element that is
+ * not the document, not on a hidden screen, and inside the window.
+ */
+export async function expectFocusOnDisplay(page: Page, label: string): Promise<void> {
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() => {
+					const active = document.activeElement;
+					return (
+						active !== null &&
+						active !== document.body &&
+						active.closest('[data-screen-hidden]') === null
+					);
+				}),
+			{ message: `${label}: focus is on an element of the screen shown` },
+		)
+		.toBe(true);
+	await expect(page.locator(':focus'), `${label}: focus is on the display`).toBeInViewport();
+}
+
+/**
+ * Presses Tab and expects focus to go on in reading order from the element
+ * that has it, to an element the visitor can see: one after it in the
+ * document, or inside it.
+ */
+export async function expectTabGoesOn(page: Page, label: string): Promise<void> {
+	const from = await page.evaluateHandle(() => document.activeElement);
+	await page.keyboard.press('Tab');
+	const onward = await from.evaluate((element) => {
+		const active = document.activeElement;
+		return (
+			element !== null &&
+			active !== null &&
+			active !== document.body &&
+			(element.compareDocumentPosition(active) &
+				(Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINED_BY)) !==
+				0
+		);
+	});
+	expect(onward, `${label}: Tab goes on from there`).toBe(true);
+	await expectFocusVisible(page, `${label}, after Tab`);
+}

@@ -49,7 +49,10 @@
  *   focus change and scroll, but not for a scroll while a split is due: the
  *   change that calls for the split has caused it.
  *
- * Focus moves without scrolling: what receives it is already in view.
+ * Focus moves without scrolling: what receives it is already in view. The
+ * inline script of `<head>` applies the same rule where it moves focus, as
+ * the page loads and when it lays the page out without the application
+ * (`app/lib/start.ts`).
  */
 
 import { HIDDEN_ATTRIBUTE, outputBlocks, START_ATTRIBUTE } from './screens.ts';

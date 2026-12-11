@@ -55,11 +55,16 @@ export async function failClientEntry(
 	});
 }
 
-/** Serves `code` as the client entry. */
-export async function replaceClientEntry(page: Page, code: string): Promise<void> {
-	await page.route(CLIENT_ENTRY, (route) =>
-		route.fulfill({ contentType: 'text/javascript', body: code }),
-	);
+/** Serves `code` as the client entry, once `held` has settled. */
+export async function replaceClientEntry(
+	page: Page,
+	code: string,
+	held: Promise<void> = Promise.resolve(),
+): Promise<void> {
+	await page.route(CLIENT_ENTRY, async (route) => {
+		await held;
+		await route.fulfill({ contentType: 'text/javascript', body: code });
+	});
 }
 
 /** Message of the error thrown by the client entry that fails while it evaluates. */
