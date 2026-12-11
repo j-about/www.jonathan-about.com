@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASCII_ART_BLOCK } from '../app/lib/art-fit.ts';
 import { CONTENT_ID } from '../app/lib/focus.ts';
 import { GATE_ATTRIBUTE, GATE_SCRIPT } from '../app/lib/gate.ts';
-import { SCREENS_ATTRIBUTE, TERMINAL_CLASS } from '../app/lib/screens.ts';
+import { HIDDEN_ATTRIBUTE, SCREENS_ATTRIBUTE, TERMINAL_CLASS } from '../app/lib/screens.ts';
 import {
 	ApplicationStart,
 	markApplicationStarted,
@@ -315,6 +315,7 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 		retireStartScript();
+		window.location.hash = '';
 		document.head.querySelectorAll('link[rel="modulepreload"]').forEach((link) => {
 			link.remove();
 		});
@@ -334,8 +335,21 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		vi.advanceTimersByTime(0);
 	}
 
+	/** The page of `renderPage`, its main area, blocks and link on the display. */
+	function renderShownPage(): RenderedPage & { readonly main: HTMLElement } {
+		const page = renderPage();
+		const main = page.terminal.querySelector('main');
+		if (main === null) {
+			throw new Error('the page has no main area');
+		}
+		for (const element of [main, page.link, ...page.blocks]) {
+			placeAt(element, 40, 60);
+		}
+		return { ...page, main };
+	}
+
 	it('gives focus back, without scrolling, to the element that had it, in a task queued from the load event', () => {
-		const { link } = renderPage();
+		const { link } = renderShownPage();
 		link.focus();
 		const focus = vi.spyOn(link, 'focus');
 		link.blur();
@@ -347,7 +361,7 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 	});
 
 	it('also when the browser has cleared it before the load event', () => {
-		const { link } = renderPage();
+		const { link } = renderShownPage();
 		link.focus();
 		link.blur();
 		press('Shift');
@@ -356,11 +370,7 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 	});
 
 	it('gives focus back to the element a press moved it to, cleared before the task of the press ends', () => {
-		const { link, terminal } = renderPage();
-		const main = terminal.querySelector('main');
-		if (main === null) {
-			throw new Error('the page has no main area');
-		}
+		const { link, main } = renderShownPage();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
 		link.focus();
 		link.blur();
@@ -374,7 +384,7 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 	});
 
 	it('gives focus back after a key that moves no focus, cleared before the task of the key press ends', () => {
-		const { link } = renderPage();
+		const { link } = renderShownPage();
 		link.focus();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
 		link.blur();
@@ -383,17 +393,16 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 	});
 
 	it('leaves focus where it is when something has it', () => {
-		const { link, terminal } = renderPage();
-		const main = terminal.querySelector('main');
+		const { link, main } = renderShownPage();
 		link.focus();
 		link.blur();
-		main?.focus();
+		main.focus();
 		load();
 		expect(document.activeElement).toBe(main);
 	});
 
 	it('leaves focus on the document when the visitor moved it there', () => {
-		const { link } = renderPage();
+		const { link } = renderShownPage();
 		link.focus();
 		document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
 		link.blur();
@@ -408,7 +417,7 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 	});
 
 	it('leaves focus on the document when the visitor pressed a pointer on it once the browser had cleared focus', () => {
-		const { link } = renderPage();
+		const { link } = renderShownPage();
 		link.focus();
 		link.blur();
 		vi.advanceTimersByTime(0);
@@ -419,7 +428,7 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 	});
 
 	it('focuses nothing that is no longer in the document, nor anything when nothing had focus', () => {
-		const { link } = renderPage();
+		const { link } = renderShownPage();
 		load();
 		expect(document.activeElement).toBe(document.body);
 		link.focus();
@@ -427,6 +436,70 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		link.remove();
 		load();
 		expect(document.activeElement).toBe(document.body);
+	});
+
+	it('gives focus to the target of the fragment, until it loses it, when the page has scrolled the element away from the display', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		const { link, blocks, section } = renderShownPage();
+		press('Tab', () => link.focus());
+		link.blur();
+		for (const block of blocks.slice(0, 2)) {
+			placeAt(block, -260, -200);
+		}
+		placeAt(link, -230, -210);
+		const focusLink = vi.spyOn(link, 'focus');
+		const focusSection = vi.spyOn(section, 'focus');
+		load();
+		expect(document.activeElement).toBe(section);
+		expect(focusLink).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+		expect(focusSection).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+		expect(section.getAttribute('tabindex'), 'while it has focus').toBe('-1');
+		section.blur();
+		expect(section.hasAttribute('tabindex'), 'once it has lost focus').toBe(false);
+	});
+
+	it('gives focus back to an element that is on the display only while it has focus, as a skip link', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		const { link, section } = renderShownPage();
+		vi.spyOn(link, 'getBoundingClientRect').mockImplementation(() =>
+			DOMRect.fromRect({ x: 0, y: document.activeElement === link ? 16 : -160, height: 24 }),
+		);
+		press('Tab', () => link.focus());
+		link.blur();
+		const focusSection = vi.spyOn(section, 'focus');
+		load();
+		expect(document.activeElement).toBe(link);
+		expect(focusSection).not.toHaveBeenCalled();
+	});
+
+	it('gives focus to the first block on the display, never to an element on a hidden screen, when the target of the fragment is not on the display either', () => {
+		window.location.hash = `#${SECTION_ID}`;
+		const { link, blocks, section } = renderShownPage();
+		const [heading, paragraph] = blocks;
+		if (heading === undefined || paragraph === undefined) {
+			throw new Error('the page has three blocks');
+		}
+		link.focus();
+		link.blur();
+		paragraph.setAttribute(HIDDEN_ATTRIBUTE, '');
+		section.setAttribute(HIDDEN_ATTRIBUTE, '');
+		const focusLink = vi.spyOn(link, 'focus');
+		load();
+		expect(document.activeElement).toBe(heading);
+		expect(heading.getAttribute('tabindex')).toBe('-1');
+		expect(focusLink, 'which would show its screen').not.toHaveBeenCalled();
+	});
+
+	it('gives focus to nothing else when nothing of the page is on the display', () => {
+		const { link, blocks } = renderShownPage();
+		link.focus();
+		link.blur();
+		for (const element of [link, ...blocks]) {
+			placeAt(element, 900, 920);
+		}
+		load();
+		expect(document.activeElement).toBe(link);
+		expect(blocks.filter((block) => block.hasAttribute('tabindex'))).toEqual([]);
 	});
 });
 

@@ -33,12 +33,15 @@
  * fragment of the output are followed by `app/lib/fragment-links.ts`), the
  * fragment's target takes focus once it is shown, on its screen or scrolled
  * into view. The location the document was loaded at leaves focus where the
- * browser puts it. After Back or Forward within the page (a pop), once the
- * place of the entry is restored (as its screen is shown, or once the page
- * has scrolled back to it), focus that the visitor cannot see moves to the
- * fragment's target if it is on the display, and otherwise to the first
- * block on the display (`keepFocusOnDisplay`, `app/lib/focus.ts`); focus the
- * visitor can see stays where it is.
+ * browser puts it; when the page scrolls, focus on an element that the
+ * scroll to the fragment's target takes off the display moves to the target,
+ * or to the first block on the display (`keepFocusedElementOnDisplay`).
+ * After Back or Forward within the page (a pop), once the place of the entry
+ * is restored (as its screen is shown, or once the page has scrolled back to
+ * it), focus that the visitor cannot see moves to the fragment's target if
+ * it is on the display, and otherwise to the first block on the display
+ * (`keepFocusOnDisplay`, `app/lib/focus.ts`); focus the visitor can see
+ * stays where it is.
  *
  * The screen of a new page comes from the location React Router shows,
  * which a navigation changes once the next page's data has arrived; the
@@ -59,6 +62,7 @@ import { NavigationType, useLocation, useNavigationType } from 'react-router';
 import { fitArt, reachScrollingArt } from './art-fit.ts';
 import {
 	focusUntilBlur,
+	keepFocusedElementOnDisplay,
 	keepFocusOnDisplay,
 	keepFocusOnScreen,
 	onDisplay,
@@ -202,6 +206,8 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const lastShownRef = useRef<{ readonly key: string; readonly pathname: string } | null>(null);
 	/** Whether the location shown was reached with Back or Forward within the page shown before. */
 	const popWithinPageRef = useRef(false);
+	/** Whether the location shown is the one the document was loaded at. */
+	const documentLocationRef = useRef(true);
 	const [state, setState] = useState<ScreensState>(INITIAL_STATE);
 	const planRef = useRef<ScreenPlan>({ mode: 'fit', screens: [{ start: 0, end: 0 }] });
 	const blocksRef = useRef<HTMLElement[]>([]);
@@ -222,6 +228,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			previous !== null &&
 			previous.key !== location.key &&
 			previous.pathname === location.pathname;
+		documentLocationRef.current = previous === null;
 		lastShownRef.current = { key: location.key, pathname: location.pathname };
 		shownRef.current = location;
 		navigationRef.current = navigationType;
@@ -378,6 +385,9 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				replacePageParameter(shown, 1);
 				if (fragment !== null) {
 					fragment.scrollIntoView();
+					if (documentLocationRef.current) {
+						keepFocusedElementOnDisplay(element, fragment);
+					}
 				} else if (hold !== null) {
 					restoreScroll(hold);
 				} else if (previousMode === 'fit' && anchorBlock > 0) {

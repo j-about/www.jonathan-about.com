@@ -351,6 +351,10 @@ describe('GATE_SCRIPT giving focus to the connect button', () => {
 	describe('after the load event, where the browser has cleared focus scrolling to the target of the fragment', () => {
 		beforeEach(() => {
 			vi.useFakeTimers();
+			// The gate shows its controls in the window, over the page.
+			vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+				DOMRect.fromRect({ x: 0, y: 40, width: 100, height: 20 }),
+			);
 		});
 
 		afterEach(() => {

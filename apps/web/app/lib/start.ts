@@ -18,7 +18,7 @@
 
 import { type ReactNode, useLayoutEffect } from 'react';
 import { ASCII_ART_BLOCK } from './art-fit.ts';
-import { SCREENS_ATTRIBUTE, type ScreenPlan, TERMINAL_CLASS } from './screens.ts';
+import { HIDDEN_ATTRIBUTE, SCREENS_ATTRIBUTE, type ScreenPlan, TERMINAL_CLASS } from './screens.ts';
 
 /**
  * Time the application has, after the window's `load` event, to start, in
@@ -99,10 +99,10 @@ const FALLBACK_LAYOUT: ScreenPlan['mode'] = 'scroll';
  * scroll (`app/lib/art-fit.ts`).
  *
  * It also keeps focus where it was when the browser clears it as it scrolls
- * to the target of the address's fragment, which WebKit does once the page
- * has been parsed and its style sheets have loaded, and Firefox can do as
- * late as the `load` event: after the visitor may have moved focus. It notes
- * the element that focus leaves for nothing (a `focusout` with no
+ * to the target of the address's fragment, which Chromium and WebKit do once
+ * the page has been parsed and its style sheets have loaded, and Firefox can
+ * do as late as the `load` event: after the visitor may have moved focus. It
+ * notes the element that focus leaves for nothing (a `focusout` with no
  * `relatedTarget`), unless the visitor moved focus away from it to nothing,
  * with Tab out of the page or a pointer pressed away from any control: the
  * first change of focus in the task of a Tab or a pointer press is the
@@ -110,10 +110,16 @@ const FALLBACK_LAYOUT: ScreenPlan['mode'] = 'scroll';
  * visitor presses a pointer, which puts focus where they press it. In a task
  * queued from the `load` event, when nothing has focus
  * (`document.activeElement` is the body) and that element is still in the
- * document, it takes focus again without scrolling. The script never moves
- * focus away from an element that has it.
+ * document, focus moves back to it, without scrolling, unless it is on a
+ * hidden screen (`app/lib/focus.ts`). When it is there, or when it is then
+ * off the display, with nothing of it inside the window (the page has
+ * scrolled away from it to the target, or a skip link shows only while it
+ * has focus), focus moves on to the target if it is on the display, and else
+ * to the first block on the display, which takes focus until it loses it
+ * (`tabindex="-1"`), as with the application's rule. The script never moves
+ * focus away from an element that had it when the task began.
  */
-export const START_SCRIPT = `(function(){var d=document,w=window,c=null,v=false,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");[].forEach.call(t.querySelectorAll("[data-block=${ASCII_ART_BLOCK}]"),function(b){b.tabIndex=0});if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);function k(){v=true;setTimeout(function(){v=false})}d.addEventListener("mousedown",function(){c=null;k()},true);d.addEventListener("keydown",function(e){if(e.key==="Tab")k()},true);d.addEventListener("focusin",function(){c=null;v=false},true);d.addEventListener("focusout",function(e){if(!e.relatedTarget)c=v?null:e.target;v=false},true);w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS});setTimeout(function(){var a=d.activeElement;if(c&&c.isConnected&&(!a||a===d.body))c.focus({preventScroll:true})})})})();`;
+export const START_SCRIPT = `(function(){var d=document,w=window,c=null,v=false,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");[].forEach.call(t.querySelectorAll("[data-block=${ASCII_ART_BLOCK}]"),function(b){b.tabIndex=0});if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);function k(){v=true;setTimeout(function(){v=false})}d.addEventListener("mousedown",function(){c=null;k()},true);d.addEventListener("keydown",function(e){if(e.key==="Tab")k()},true);d.addEventListener("focusin",function(){c=null;v=false},true);d.addEventListener("focusout",function(e){if(!e.relatedTarget)c=v?null:e.target;v=false},true);function n(e){var r=e.getBoundingClientRect();return!e.closest("[${HIDDEN_ATTRIBUTE}]")&&r.bottom>0&&r.top<w.innerHeight}w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS});setTimeout(function(){var a=d.activeElement,e=c;if(!e||!e.isConnected||a&&a!==d.body)return;if(!e.closest("[${HIDDEN_ATTRIBUTE}]")){e.focus({preventScroll:true});if(n(e))return}e=d.querySelector(":target");if(!e||!n(e))e=[].filter.call(d.querySelectorAll("[data-block]"),n)[0];if(!e)return;if(!e.hasAttribute("tabindex")){e.tabIndex=-1;e.addEventListener("blur",function(){if(e.getAttribute("tabindex")==="-1")e.removeAttribute("tabindex")},{once:true})}e.focus({preventScroll:true})})})})();`;
 
 /**
  * Tells the inline script that the application has started: from then on,

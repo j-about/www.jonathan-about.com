@@ -4,10 +4,10 @@
  * hidden screen and never on the document.
  */
 
-import type { Locator, Page } from '@playwright/test';
+import type { JSHandle, Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
-import { holdClientEntry } from './support/start.ts';
+import { holdClientEntry, holdLoad } from './support/start.ts';
 import {
 	announcer,
 	expectFocusVisible,
@@ -213,6 +213,7 @@ test.describe('focus after a link to a fragment of the page', () => {
 	if (section === undefined) {
 		throw new Error('the seed has no legal section');
 	}
+	const sectionAddress = `/legal#${section.slug}`;
 	const scrollingWindow = {
 		name: '640x360, where /legal scrolls',
 		viewport: { width: 640, height: 360 },
@@ -378,34 +379,126 @@ test.describe('focus after a link to a fragment of the page', () => {
 		await expect(target(first.slug), 'after Forward to another fragment, its target').toBeFocused();
 	});
 
-	test('a page loaded at a fragment keeps focus where Tab moved it before the page had loaded', async ({
-		page,
-	}) => {
-		// Tab moves focus on from the start of the page, or from the target of the fragment once the
-		// browser has scrolled to it; the page scrolls rather than being split, so that the element
-		// Tab reaches stays on the display. The browser clears focus as it scrolls there, WebKit
-		// once the page has been parsed, Firefox as late as the load event.
-		const { viewport, mode } = scrollingWindow;
-		await page.setViewportSize(viewport);
+	/**
+	 * Opens `/legal` at the fragment of `section` with the client entry held,
+	 * presses Tab, then lets the client entry arrive; returns the element Tab
+	 * moved focus to. Tab moves focus on from the start of the page, the skip
+	 * link, or from the fragment's target once the browser has scrolled to it.
+	 * Scrolling there clears focus, in Chromium and WebKit once the page has
+	 * been parsed, and in Firefox as late as the load event, which it does on
+	 * every load once the layout has been read before.
+	 */
+	async function tabBeforeLoad(page: Page): Promise<JSHandle<Element | null>> {
 		await readLayoutWhenParsed(page);
 		await recordFocusOfFirstKey(page);
 		const release = await holdClientEntry(page);
-		await page.goto(`/legal#${section.slug}`, { waitUntil: 'domcontentloaded' });
+		await page.goto(sectionAddress, { waitUntil: 'domcontentloaded' });
 		await page.keyboard.press('Tab');
-		const reached = await page.evaluateHandle(() => window.focusedByFirstKey ?? null);
+		const reached = await page.evaluateHandle(() =>
+			window.focusedByFirstKey instanceof Element ? window.focusedByFirstKey : null,
+		);
 		expect(
-			await reached.evaluate((target) => target instanceof Element && target !== document.body),
+			await reached.evaluate((element) => element !== null && element !== document.body),
 			'Tab reached an element',
 		).toBe(true);
 		release();
+		return reached;
+	}
+
+	/** Where focus is once the page has loaded, after Tab moved it before. */
+	type FocusOutcome =
+		| 'where Tab moved it'
+		| 'on the first block of the screen shown, Tab having moved it to a hidden screen'
+		| 'on the section of the address, Tab having moved it off the display'
+		| 'elsewhere';
+
+	/**
+	 * Waits for the page to load and be laid out in `mode`, expects focus on
+	 * the display, and tells where it is: where Tab moved it (`reached`), or
+	 * where the focus rule moves it from there. Which element Tab reaches
+	 * depends on whether the browser had scrolled to the section by then: the
+	 * skip link, which shows at the top of the page only while it has focus, or
+	 * the link after the section.
+	 */
+	async function focusOnceLoaded(
+		page: Page,
+		mode: string,
+		reached: JSHandle<Element | null>,
+	): Promise<FocusOutcome> {
 		await page.waitForLoadState('load');
 		await waitForTerminal(page);
 		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
 		await nextFrames(page);
-		expect(
-			await page.evaluate((element) => document.activeElement === element, reached),
-			'focus once the page has loaded',
-		).toBe(true);
+		await expectFocusOnDisplay(page, 'once the page has loaded');
+		return page.evaluate((element): FocusOutcome => {
+			const active = document.activeElement;
+			if (active === element) {
+				return 'where Tab moved it';
+			}
+			if (!(element instanceof HTMLElement) || active === null) {
+				return 'elsewhere';
+			}
+			if (element.closest('[data-screen-hidden]') !== null) {
+				return active.matches('[data-block][data-screen-start]')
+					? 'on the first block of the screen shown, Tab having moved it to a hidden screen'
+					: 'elsewhere';
+			}
+			if (!active.matches(':target')) {
+				return 'elsewhere';
+			}
+			element.focus({ preventScroll: true });
+			const box = element.getBoundingClientRect();
+			return box.bottom <= 0 || box.top >= window.innerHeight
+				? 'on the section of the address, Tab having moved it off the display'
+				: 'elsewhere';
+		}, reached);
+	}
+
+	test('a page loaded at a fragment and split into screens keeps focus on the display, where Tab moved it before the page had loaded', async ({
+		page,
+	}) => {
+		// The page is split into screens: the skip link stays at the top of the window.
+		await page.setViewportSize({ width: 1280, height: 800 });
+		const reached = await tabBeforeLoad(page);
+		expect([
+			'where Tab moved it',
+			'on the first block of the screen shown, Tab having moved it to a hidden screen',
+		]).toContain(await focusOnceLoaded(page, 'fit', reached));
+	});
+
+	test('a page loaded at a fragment that scrolls keeps focus on the display, where Tab moved it or on its section', async ({
+		page,
+	}) => {
+		// The page scrolls rather than being split: scrolled to the section, it leaves the skip link,
+		// at its top, off the display.
+		const { viewport, mode } = scrollingWindow;
+		await page.setViewportSize(viewport);
+		const reached = await tabBeforeLoad(page);
+		expect([
+			'where Tab moved it',
+			'on the section of the address, Tab having moved it off the display',
+		]).toContain(await focusOnceLoaded(page, mode, reached));
+	});
+
+	test('a page loaded at a fragment that scrolls keeps focus on the display when the page is laid out before it has loaded', async ({
+		page,
+	}) => {
+		// The application lays the page out, scrolled to the section, before the load event; the
+		// inline script of <head> gives focus back after that event.
+		const { viewport, mode } = scrollingWindow;
+		await page.setViewportSize(viewport);
+		const releaseLoad = await holdLoad(page);
+		const reached = await tabBeforeLoad(page);
+		await page.waitForFunction(() => window.jaStart?.started === true);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+		expect(await page.evaluate(() => document.readyState), 'the page is still loading').not.toBe(
+			'complete',
+		);
+		releaseLoad();
+		expect([
+			'where Tab moved it',
+			'on the section of the address, Tab having moved it off the display',
+		]).toContain(await focusOnceLoaded(page, mode, reached));
 	});
 
 	test('a page loaded at a fragment shows its section and leaves focus to the browser', async ({

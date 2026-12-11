@@ -19,6 +19,31 @@ export async function holdClientEntry(page: Page): Promise<() => void> {
 	return release;
 }
 
+/** Address of the image that `holdLoad` has the document load. */
+const HELD_IMAGE = '/e2e-held-image.gif';
+
+/** A transparent GIF of one pixel. */
+const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
+/**
+ * Holds the window's `load` event: once the document has been parsed, it
+ * starts to load an image, as a script of the page can, and the event waits
+ * for that image, whose response waits for the release returned.
+ */
+export async function holdLoad(page: Page): Promise<() => void> {
+	const { promise: held, resolve: release } = Promise.withResolvers<void>();
+	await page.route(`**${HELD_IMAGE}`, async (route) => {
+		await held;
+		await route.fulfill({ contentType: 'image/gif', body: PIXEL });
+	});
+	await page.addInitScript((source) => {
+		document.addEventListener('DOMContentLoaded', () => {
+			new Image().src = source;
+		});
+	}, HELD_IMAGE);
+	return release;
+}
+
 /** Fails the requests for the client entry, as a network error or a content blocker does. */
 export async function failClientEntry(
 	page: Page,
