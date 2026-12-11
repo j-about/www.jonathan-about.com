@@ -369,6 +369,12 @@
       "value": "Enter a whole number of milliseconds between 0 and 120000."
     },
     {
+      "id": "41378c5e-fc4d-409e-853d-7072a97d428a",
+      "key": "ja_note_site_settings_ui_gate_connect",
+      "language": "fr-FR",
+      "value": "Libellé du bouton qui lance l’intro, sur l’écran noir affiché avant la première page, après le curseur clignotant (30 caractères max, pour qu’il tienne sur une ligne sur les plus petits téléphones)."
+    },
+    {
       "id": "4269d10f-5325-47a7-bb26-fb8d945e05ec",
       "key": "ja_note_intro_settings_phase3_trail_fade_end_ms",
       "language": "fr-FR",
@@ -391,6 +397,12 @@
       "key": "ja_note_profile_full_name",
       "language": "en-US",
       "value": "Shown on the home page and in the intro (in capitals)."
+    },
+    {
+      "id": "48550414-f223-47a4-82a2-a4afcd1f8f80",
+      "key": "ja_validation_site_settings_ui_gate_connect",
+      "language": "en-US",
+      "value": "Write at most 30 characters, so that the button shows on one line beside the cursor on a phone."
     },
     {
       "id": "48aa0044-c4ff-49a8-899c-76672dfc30d9",
@@ -451,6 +463,12 @@
       "key": "ja_note_profile_phone",
       "language": "en-US",
       "value": "International E.164 format, for example +33183644580. Used for the intro’s traced number."
+    },
+    {
+      "id": "534d7fa2-50f2-427f-88d4-8fab71989472",
+      "key": "ja_validation_site_settings_ui_gate_connect",
+      "language": "fr-FR",
+      "value": "Écrivez 30 caractères au plus, pour que le bouton tienne sur une ligne à côté du curseur sur un téléphone."
     },
     {
       "id": "54ea551f-fe81-4b4e-81fa-9da316f3ce8e",
@@ -1057,6 +1075,12 @@
       "key": "ja_note_intro_settings_dive_digit_index",
       "language": "fr-FR",
       "value": "Position du chiffre dans lequel la caméra plonge, en ne comptant que les chiffres et à partir de 0. Vide : le dernier chiffre."
+    },
+    {
+      "id": "c83b160c-c703-48f7-801d-d70a99f1d019",
+      "key": "ja_note_site_settings_ui_gate_connect",
+      "language": "en-US",
+      "value": "Label of the button that starts the intro, on the black screen shown before the first page, after the blinking cursor (30 characters max, so that it shows on one line on the smallest phones)."
     },
     {
       "id": "c85310ee-1053-4c4a-bf42-ce680687c559",

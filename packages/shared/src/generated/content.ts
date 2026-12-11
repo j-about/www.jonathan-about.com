@@ -201,7 +201,7 @@ export interface SiteSettings {
 	cookiebot_id: string | null;
 	/** Additional allowed origins. One HTTPS origin per line, added to the Content-Security-Policy for the tags you configure in Google Tag Manager. */
 	csp_extra_origins: string | null;
-	/** Connect button */
+	/** Connect button. Label of the button that starts the intro, on the black screen shown before the first page, after the blinking cursor (30 characters max, so that it shows on one line on the smallest phones). */
 	ui_gate_connect: string;
 	/** Skip intro button */
 	ui_skip_intro: string;
