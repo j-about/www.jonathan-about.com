@@ -618,6 +618,34 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		}
 	});
 
+	it('leaves the target of the fragment, and else the first block on the display, as it was when it cannot take focus either', () => {
+		const targets: Record<string, string> = { [`#${SECTION_ID}`]: SECTION_ID, '': 'heading' };
+		for (const [hash, target] of Object.entries(targets)) {
+			window.location.hash = hash;
+			const { link, blocks, section } = renderShownPage();
+			const [heading] = blocks;
+			if (heading === undefined) {
+				throw new Error('the page has three blocks');
+			}
+			link.focus();
+			link.blur();
+			// Hidden, as the page under the gate is: nothing of it takes focus.
+			const [, focusSection, focusHeading] = [link, section, heading].map((element) =>
+				vi.spyOn(element, 'focus').mockImplementation(() => undefined),
+			);
+			load();
+			expect(target === SECTION_ID ? focusSection : focusHeading, hash).toHaveBeenCalledWith({
+				preventScroll: true,
+			});
+			expect(document.activeElement, hash).toBe(document.body);
+			expect(
+				[section, heading].filter((element) => element.hasAttribute('tabindex')),
+				hash,
+			).toEqual([]);
+			vi.restoreAllMocks();
+		}
+	});
+
 	it('gives focus to nothing else when nothing of the page is on the display', () => {
 		const { link, blocks } = renderShownPage();
 		link.focus();

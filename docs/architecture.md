@@ -329,7 +329,8 @@ window, as a browser does on load, or, when the output had been scrolled, the bl
 before the window's `load` event, it scrolls once the event has come, when the stylesheet and the
 fonts, which move things, have loaded. It keeps focus on the display, by the rule of Focus (below)
 that the script applies wherever it moves focus: to the fragment's target if it is on the display,
-and otherwise to the first block on the display, which takes focus until it loses it. Focus on the
+and otherwise to the first block on the display; either takes focus until it loses it, or is left
+without `tabindex` when it cannot take focus (hidden, as the page under the gate is). Focus on the
 output, which no longer scrolls and which Firefox, having let Tab focus it, would leave for the
 document, moves at once, the element scrolled to the top standing for the target; once the page has
 scrolled (or loaded, with nothing to scroll to), focus on an element off the display moves too.
@@ -898,22 +899,23 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   output or off the display, to the fragment's target, the block kept at the top or the first block
   on the display, focus given back without scrolling to the element that had it when the browser
   clears it as the page loads, unless the visitor moved it, or to the fragment's target or the first
-  block on the display when that element is not on it or no longer takes focus, the start the
-  application marks; the gate's key rule and queue, connect focused at its first frame after a key
-  that moves no focus but not once Tab or a pointer press has moved focus, the page it shows when
-  the application cannot start, and the gate's style rule), route data and its JSON data block, the
-  client data store, history entry keys (also of the entries the browser creates, told apart from
-  entries reached again with Back or Forward, those it created included) and the browser's scroll
-  restoration turned off on each entry, route matching (paths that do not percent-decode), the site
-  router with its data endpoint (told from documents after dot segments resolve), documents
-  (including pages that fail to render) and resource endpoints (paths that do not decode, cookies,
-  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
-  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
-  the web application, the logged paths (no secret wherever a path puts it, nothing after the
-  preview prefix, nothing written on the console), precompressed static files, the server-only
-  import guard, the sound controller (audio unlocked at the pointer event that activates the page,
-  `pointerdown` for a mouse and `pointerup` for a touch or a pen, and on every key press)) and the
-  component tests of the page outputs and the terminal (Vitest, happy-dom).
+  block on the display when that element is not on it or no longer takes focus, left without
+  `tabindex` when it cannot take focus either, the start the application marks; the gate's key rule
+  and queue, connect focused at its first frame after a key that moves no focus but not once Tab or
+  a pointer press has moved focus, the page it shows when the application cannot start, and the
+  gate's style rule), route data and its JSON data block, the client data store, history entry keys
+  (also of the entries the browser creates, told apart from entries reached again with Back or
+  Forward, those it created included) and the browser's scroll restoration turned off on each entry,
+  route matching (paths that do not percent-decode), the site router with its data endpoint (told
+  from documents after dot segments resolve), documents (including pages that fail to render) and
+  resource endpoints (paths that do not decode, cookies, `HEAD`, bodies abandoned by the client or
+  failing), the document renderer (render errors before and after the response starts, crawlers, the
+  timeout, clients that go away), the error handler of the web application, the logged paths (no
+  secret wherever a path puts it, nothing after the preview prefix, nothing written on the console),
+  precompressed static files, the server-only import guard, the sound controller (audio unlocked at
+  the pointer event that activates the page, `pointerdown` for a mouse and `pointerup` for a touch
+  or a pen, and on every key press)) and the component tests of the page outputs and the terminal
+  (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
