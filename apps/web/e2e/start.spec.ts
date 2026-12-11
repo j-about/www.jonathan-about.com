@@ -14,6 +14,7 @@ import {
 	IDLE_ENTRY,
 	LATE_ENTRY,
 	replaceClientEntry,
+	serveWithStyle,
 	startFailed,
 	startLate,
 	THROWING_ENTRY,
@@ -331,20 +332,7 @@ test.describe('an ASCII logo widened by text spacing', () => {
 
 		test('scrolls in its box, never clipped', async ({ page }) => {
 			const path = projectPath();
-			// Text spacing in the document itself: nothing runs a script on the page.
-			await page.route(path, async (route) => {
-				const response = await route.fetch();
-				const headers = Object.fromEntries(
-					Object.entries(response.headers()).filter(
-						([name]) => name !== 'content-encoding' && name !== 'content-length',
-					),
-				);
-				const body = (await response.text()).replace(
-					'</head>',
-					`<style>${TEXT_SPACING_CSS}</style></head>`,
-				);
-				await route.fulfill({ response, headers, body });
-			});
+			await serveWithStyle(page, path, TEXT_SPACING_CSS);
 			await page.goto(path);
 			await expect(page.locator('.terminal')).not.toHaveAttribute('data-screens');
 			await expectLogoScrolls(page);

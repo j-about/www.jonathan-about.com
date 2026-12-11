@@ -368,7 +368,12 @@ code::after {
 	color: var(--colour-glow);
 }
 
-/* Contact links: label and address side by side when they fit, stacked otherwise. */
+/*
+ * Contact links: label and address side by side when they fit, stacked
+ * otherwise. The column of the text has no minimum, so that it never grows
+ * past the output: an address longer than the line, which has no break
+ * opportunity, breaks where the line ends (`overflow-wrap`).
+ */
 
 .contact-links {
 	container-type: inline-size;
@@ -376,7 +381,7 @@ code::after {
 
 .contact-links li {
 	display: grid;
-	grid-template-columns: 1fr;
+	grid-template-columns: minmax(0, 1fr);
 }
 
 .contact-links .address {
@@ -385,7 +390,7 @@ code::after {
 
 @container (min-width: 56ch) {
 	.contact-links li {
-		grid-template-columns: 18ch 1fr;
+		grid-template-columns: 18ch minmax(0, 1fr);
 		column-gap: 2ch;
 	}
 
