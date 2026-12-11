@@ -44,7 +44,10 @@ tests check, and the manual checks with screen readers that the automated tests 
   section scrolled into view. Back and Forward within a page show the screen of the entry or return
   to its place, and focus that is then on the document, on a hidden screen or off the display moves
   to the section of the address if it is on the display, otherwise to the first block on the
-  display.
+  display. At an address with a fragment, Firefox and WebKit clear focus as they scroll to its
+  target, WebKit once the page has been parsed and Firefox as late as the end of its loading: the
+  website gives focus back, without scrolling, to the element that had it, where Tab or a click
+  before then had moved it; a click away from any control leaves it on the page.
 - **Page changes.** Page changes in the browser announce the new title in the same live region.
   Focus moves to the main area, unless it is already in it (a menu link, which stays focused) or in
   the command line. The new page is in the document at once; the typing animation only reveals it.
@@ -57,26 +60,27 @@ tests check, and the manual checks with screen readers that the automated tests 
   the commands that `help` lists, suggestions), so typing is never required.
 - **Gate.** The gate is a region named after the site, its connect button has focus from the first
   frame of the gate, at an address with a fragment too (where browsers skip `autofocus`, and Firefox
-  and WebKit may clear focus as the page finishes loading: the gate's script then gives it back),
-  without scrolling the page, and `Skip intro` and the sound toggle are reachable with Tab and
-  visible from the first frame to the last; Enter connects and Escape skips. The page underneath is
-  hidden (`visibility: hidden`) while the gate shows, so focus cannot reach it. Before the website's
-  script has started, the gate already answers: its buttons, Enter and Escape act as soon as it
-  shows, the last action taken meanwhile (and the last choice of the sound toggle) applying once the
-  script runs, and an Enter that connects never also presses `Skip intro`. When the website's script
-  cannot start (it fails to load or to run, or has not started 3 s after the page has loaded), the
-  connect button, `Skip intro`, Enter and Escape, and an action taken before, show the page as it is
-  without JavaScript (not split into screens, it scrolls as a document, from the target of the
-  address's fragment), with no intro and no sound, and move focus to the main area, as a skip does;
-  the title is not announced then, and the sound toggle does nothing. Connecting moves focus to
-  `Skip intro`, which stays focused, visible and above the intro until its end. The stage and what
-  the intro draws in it are `aria-hidden`, and its phases are not announced; the page is `inert`
-  while the intro plays, including the last phase, when it shows through the fading light. When the
-  intro ends or is skipped, focus moves to the main area and the page title is announced, once; a
-  page opened meanwhile (browser Back during a replay) is announced then, not before. A key held
-  down acts once: the repeats of a held Enter or Space activate nothing while the gate or the intro
-  shows, so holding Enter on connect or on `replay` plays the intro without pressing `Skip intro`,
-  which has focus by then.
+  and WebKit may clear focus as the page finishes loading: the website's script then gives it back,
+  to connect or to the control that Tab or a click before then moved it to), without scrolling the
+  page, and `Skip intro` and the sound toggle are reachable with Tab and visible from the first
+  frame to the last; Enter connects and Escape skips. The page underneath is hidden
+  (`visibility: hidden`) while the gate shows, so focus cannot reach it. Before the website's script
+  has started, the gate already answers: its buttons, Enter and Escape act as soon as it shows, the
+  last action taken meanwhile (and the last choice of the sound toggle) applying once the script
+  runs, and an Enter that connects never also presses `Skip intro`. When the website's script cannot
+  start (it fails to load or to run, or has not started 3 s after the page has loaded), the connect
+  button, `Skip intro`, Enter and Escape, and an action taken before, show the page as it is without
+  JavaScript (not split into screens, it scrolls as a document, from the target of the address's
+  fragment), with no intro and no sound, and move focus to the main area, as a skip does; the title
+  is not announced then, and the sound toggle does nothing. Connecting moves focus to `Skip intro`,
+  which stays focused, visible and above the intro until its end. The stage and what the intro draws
+  in it are `aria-hidden`, and its phases are not announced; the page is `inert` while the intro
+  plays, including the last phase, when it shows through the fading light. When the intro ends or is
+  skipped, focus moves to the main area and the page title is announced, once; a page opened
+  meanwhile (browser Back during a replay) is announced then, not before. A key held down acts once:
+  the repeats of a held Enter or Space activate nothing while the gate or the intro shows, so
+  holding Enter on connect or on `replay` plays the intro without pressing `Skip intro`, which has
+  focus by then.
 - **Without the website's script.** When the website's script cannot start (it fails to load or to
   run, or has not started 3 s after the page has loaded), a page without the gate is laid out as
   without JavaScript: it is not split into screens and scrolls as a document, with Page Down and the
@@ -145,14 +149,17 @@ tests check, and the manual checks with screen readers that the automated tests 
   on a logo that does not scroll), the links of the contents of `/legal` (focus on their section at
   1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
   link after another, nothing announced; focus on the display after Back and Forward, on the section
-  of the entry's fragment or the first block shown when the page is split), the gate at a fragment
-  of `/legal` (connect focused from its first frame, also before the website's script has started,
-  and once the page has loaded, the page not scrolled; Escape, or Enter then Escape, showing the
-  section with focus on the main area), sound (the hum running after `Skip intro` or Escape, before
-  and after the website's script has started), and the intro and `replay` (focus on `Skip intro`, at
-  least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held Enter that does not
-  press `Skip intro`; focus on the main area and the title announced once at the end, also after a
-  page change under the intro).
+  of the entry's fragment or the first block shown when the page is split; focus kept, once the page
+  has loaded, where Tab moved it before), the gate at a fragment of `/legal` (connect focused from
+  its first frame, also before the website's script has started, and once the page has loaded, the
+  page not scrolled; focus kept, once the page has loaded, where Tab, a key that moves no focus or a
+  click on a control left it before, and on the page after a click on the gate away from its
+  controls; a click on connect before then playing the intro with focus on `Skip intro`; Escape, or
+  Enter then Escape, showing the section with focus on the main area), sound (the hum running after
+  `Skip intro` or Escape, before and after the website's script has started), and the intro and
+  `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any
+  moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
+  announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of

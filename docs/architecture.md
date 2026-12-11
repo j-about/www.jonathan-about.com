@@ -323,7 +323,16 @@ before the window's `load` event, it scrolls once the event has come, when the s
 fonts, which move things, have loaded. It leaves focus where it is: nothing asked for it to move. On
 a document rendered with the gate, the gate's script takes this step over while the gate shows (see
 "Gate and intro" below). If the application starts after all, it splits the page into screens again
-as usual, showing the screen of the fragment's target or of `?page`.
+as usual, showing the screen of the fragment's target or of `?page`. The script also keeps focus
+where it was when the browser clears it as it scrolls to the fragment's target, which WebKit does
+once the page has been parsed and its style sheets have loaded, and Firefox can do as late as the
+`load` event, after the visitor may have moved focus (Tab, a click on a control). It notes the
+element that focus leaves for nothing (`focusout` with no `relatedTarget`), unless the visitor moved
+it there with Tab out of the page or a pointer pressed away from any control, the first change of
+focus in the task of the press; it forgets the element once something takes focus or a pointer is
+pressed. In a task queued from the `load` event, when nothing has focus and that element is still in
+the document, it takes focus again without scrolling. It never moves focus away from an element that
+has it.
 
 **Focus.** Focus stays on something the visitor can see, and never falls back to the document
 (`app/lib/focus.ts`). When a screen change hides the focused element (a command printed from a
@@ -335,14 +344,15 @@ chosen, hands focus back to the command field. A button of the log whose command
 change does. A link to a fragment (the contents of `/legal`), also to the fragment the address
 already names, moves focus to its target once its screen is shown or it is scrolled into view, and
 the target takes focus until it loses it: the browser would otherwise move focus to the document. A
-page loaded at a fragment shows its target and leaves focus where the browser puts it. Back and
-Forward within a page show the screen of the entry or return to its place; focus the visitor cannot
-see then (on the document, where some browsers move it, on a hidden screen, off the display) moves
-to the fragment's target if it is on the display, and otherwise to the first block on the display
-(`keepFocusOnDisplay`). When the page scrolls instead of being split, a split (zoom, resize, fonts,
-styles) keeps the focused element on the display if it was there before the change that called for
-it, moved just enough to be inside the window; a page scrolled away from the focused element keeps
-its place.
+page loaded at a fragment shows its target and leaves focus where the browser puts it; focus the
+browser clears as it scrolls to the target goes back to the element that had it (Start, above). Back
+and Forward within a page show the screen of the entry or return to its place; focus the visitor
+cannot see then (on the document, where some browsers move it, on a hidden screen, off the display)
+moves to the fragment's target if it is on the display, and otherwise to the first block on the
+display (`keepFocusOnDisplay`). When the page scrolls instead of being split, a split (zoom, resize,
+fonts, styles) keeps the focused element on the display if it was there before the change that
+called for it, moved just enough to be inside the window; a page scrolled away from the focused
+element keeps its place.
 
 **ASCII logo.** A project's logo (`app/components/AsciiLogo.tsx`) is drawn as `drawnArt` from
 `@jonathan-about/shared/terminal` gives it, without the whitespace at line ends and the blank lines
@@ -436,18 +446,18 @@ is the server-rendered document underneath:
   the stylesheet has loaded, so that no browser gives focus to the connect button (`autofocus`) of a
   gate that does not show, as Firefox does before the stylesheet has loaded, nor scrolls the page to
   it. Without JavaScript the attribute is never set and the page shows as it is.
-- The connect button has focus from the first frame of the gate. `autofocus` gives it focus,
-  except at an address whose fragment names an element: browsers skip `autofocus` when the document
-  has a target element (Chromium, Firefox and WebKit alike). The gate's script gives it focus
-  instead, in the first rendering update that has the button, as `autofocus` would (an animation
-  frame callback, run again until the button is in the document), without scrolling, and unless
-  something already has focus. Browsers also clear focus when they scroll to the fragment's target,
-  which Firefox can do as late as the load event, and WebKit does once parsing has ended and the
-  style sheets have loaded: after the gate's first frame when the page loads slowly. So the script
-  gives the button focus again, on the same conditions, in a task queued from the load event.
-  Neither step runs once the visitor has pressed a pointer or a key. WebKit holds the rendering of a
-  page as sparse as the gate until its module scripts have run, so there the gate first shows, with
-  focus on connect, once they have.
+- The connect button has focus from the first frame of the gate. `autofocus` gives it focus, except
+  at an address whose fragment names an element: browsers skip `autofocus` when the document has a
+  target element (Chromium, Firefox and WebKit alike). The gate's script gives it focus instead, in
+  the first rendering update that has the button, as `autofocus` would (an animation frame callback,
+  run again until the button is in the document), without scrolling, and unless something already
+  has focus. It does not run once the visitor has pressed a pointer or a key. Browsers also clear
+  focus when they scroll to the fragment's target, which Firefox can do as late as the load event,
+  and WebKit does once parsing has ended and the style sheets have loaded: after the gate's first
+  frame when the page loads slowly. The start script then gives focus back after the load event to
+  the element that had it: the button, or the control the visitor moved focus to (Start, above).
+  WebKit holds the rendering of a page as sparse as the gate until its module scripts have run, so
+  there the gate first shows, with focus on connect, once they have.
 - Until the application handles the gate, the script stands in for it. It applies the gate's key
   rule (`gateKeyResponse`): Enter connects unless a control has focus, Escape skips, and the
   repeats of a held Enter or Space are cancelled; a focused button handles Enter and Space with its
@@ -837,18 +847,20 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   content, intro host with a fake engine and a fake frame scheduler (idle prefetch, deferred start,
   skip and unmount before it), the inline script of `<head>` (the failures of the application it
   sees, its delay, the layout and the scroll it gives a page whose application cannot start, focus
-  left where it is, the start the application marks; the gate's key rule and queue, the page it
-  shows when the application cannot start, and the gate's style rule), route data and its JSON data
-  block, the client data store, history entry keys, route matching (paths that do not
-  percent-decode), the site router with its data endpoint (told from documents after dot segments
-  resolve), documents (including pages that fail to render) and resource endpoints (paths that do
-  not decode, cookies, `HEAD`, bodies abandoned by the client or failing), the document renderer
-  (render errors before and after the response starts, crawlers, the timeout, clients that go away),
-  the error handler of the web application, the logged paths (no secret wherever a path puts it,
-  nothing after the preview prefix, nothing written on the console), precompressed static files, the
-  server-only import guard, the sound controller (audio unlocked at the pointer event that activates
-  the page, `pointerdown` for a mouse and `pointerup` for a touch or a pen, and on every key press))
-  and the component tests of the page outputs and the terminal (Vitest, happy-dom).
+  left where it is, focus given back without scrolling to the element that had it when the browser
+  clears it as the page loads, unless the visitor moved it, the start the application marks; the
+  gate's key rule and queue, the page it shows when the application cannot start, and the gate's
+  style rule), route data and its JSON data block, the client data store, history entry keys, route
+  matching (paths that do not percent-decode), the site router with its data endpoint (told from
+  documents after dot segments resolve), documents (including pages that fail to render) and
+  resource endpoints (paths that do not decode, cookies, `HEAD`, bodies abandoned by the client or
+  failing), the document renderer (render errors before and after the response starts, crawlers, the
+  timeout, clients that go away), the error handler of the web application, the logged paths (no
+  secret wherever a path puts it, nothing after the preview prefix, nothing written on the console),
+  precompressed static files, the server-only import guard, the sound controller (audio unlocked at
+  the pointer event that activates the page, `pointerdown` for a mouse and `pointerup` for a touch
+  or a pen, and on every key press)) and the component tests of the page outputs and the terminal
+  (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -873,53 +885,57 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   and Space on connect with the client entry held and released before the key, while it is down or
   after it, and, in Chromium, between its `keydown` and its `keypress`, connect focused from the
   first frame at a fragment of `/legal`, also before the application runs and once the page has
-  loaded, and Escape or the end of the intro there showing the section, focus on the main area,
-  crawlers and no JavaScript, the intro's faces loaded at idle, rendering while they are on their
-  way; without the application: the page shown by `Skip intro`, Escape, the connect button and Enter
-  on it when the client entry fails to load, by a click or Escape taken before it fails, when it
-  throws and when it does not start, with the cookie set, focus on the main area and no intro; that
-  page scrolling as a document with Page Down and opening at its fragment's target; the application
-  taking it over when it starts after all), a page without the gate whose application cannot start
-  (`e2e/start.spec.ts`: a client entry that fails to load, throws or never starts, on `/skills` and
-  at a fragment of `/legal`, the 404 page, and a document rendered with the gate whose session
-  cookie came meanwhile: the page scrolling as a document at its top or at its fragment's target,
-  focus left on the document, Page Down from the main area, axe, no CSP violation; the block at the
-  top of an output scrolled before the failure kept at the top of the window; an ASCII logo widened
-  by text spacing scrolling whole in its box, axe, Tab reaching the box and the arrow keys scrolling
-  it, also without JavaScript, Tab never stopping on its hidden art, and no Tab stop on the box once
-  the application fits the logo; the application taking the page over when it starts after all; a
-  normal load with no layout and no request of the script's own), the intro (`e2e/intro.spec.ts`:
-  played under `Skip intro`, which ends it at any moment, even before the engine has arrived or
-  while its fonts load; the still version with reduced motion; Canvas 2D without WebGL; nothing
-  drawn and audio suspended while the tab is hidden; the chunks loaded at idle on the gate and only
-  by `replay` elsewhere; no CSP violation), `replay` (status bar and command line, after client-side
-  navigation, without a document request, each play's WebGL context released), the page change (at
-  most 400 ms, completed by a click or a key, none with reduced motion), screens (every page at
-  320x568, 390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 % zoom, with no clipped block
-  and no scrolling inside a screen; `?page`; keys; focus moving to another screen; fragments, also
-  when the page scrolls; resizing; text spacing applied after load at the same six sizes; the style
-  sheet applied after the script; the output of commands; the ASCII logo at 320x568, without layout
-  shift in Chromium, which reports it, and of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text
-  size there, one column more smaller), focus kept on the screen shown (`e2e/focus.spec.ts`: a
-  button of the log, resize, zoom, text spacing, Page Down; the main area after the log's `clear`;
-  the focused link on the display when zooming up to 400 %, and the place of a page scrolled away
-  from it; the target of a link of the contents of `/legal` at 1280x800, at 320x568 and when the
-  page scrolls, also for the link the address names and for one link after another, focus on the
-  display after Back and Forward, on the section of the entry's fragment or on the first block shown
-  when the page is split, and focus left to the browser on a page loaded at a fragment), the command
-  line (the log in the page before the first command, focus back in the field after a completion
-  candidate), sound (no audio context before an interaction, one context across pages, suspended
-  while hidden, the stored preference, the hum resumed after a reload by the next click or key and,
-  on the touch screens of the phone projects, by the first tap on the page or on a menu link, with
-  nothing run in the page before the tap, the hum running after `Skip intro` or Escape before and
-  after the application starts, the power-on thump of a double click on connect, and no context when
-  skipping with sound off), consent with fake IDs set through the Directus API and both services
-  stubbed with Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link,
-  button and field of every screen of every page, the 404 page and the log, 24 px with a mouse at
-  320x568 and 1280x800, 44 px on touch screens, also under WCAG text spacing), the colours of focus
-  and of disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on
-  every page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
-  manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
+  loaded, focus that Tab, a key that moves no focus or a click on a control left before the page had
+  loaded kept where it was once it has, the intro played by a click on connect then, and focus left
+  on the page by a click on the gate away from its controls, and Escape or the end of the intro
+  there showing the section, focus on the main area, crawlers and no JavaScript, the intro's faces
+  loaded at idle, rendering while they are on their way; without the application: the page shown by
+  `Skip intro`, Escape, the connect button and Enter on it when the client entry fails to load, by a
+  click or Escape taken before it fails, when it throws and when it does not start, with the cookie
+  set, focus on the main area and no intro; that page scrolling as a document with Page Down and
+  opening at its fragment's target; the application taking it over when it starts after all), a page
+  without the gate whose application cannot start (`e2e/start.spec.ts`: a client entry that fails to
+  load, throws or never starts, on `/skills` and at a fragment of `/legal`, the 404 page, and a
+  document rendered with the gate whose session cookie came meanwhile: the page scrolling as a
+  document at its top or at its fragment's target, focus left on the document, Page Down from the
+  main area, axe, no CSP violation; the block at the top of an output scrolled before the failure
+  kept at the top of the window; an ASCII logo widened by text spacing scrolling whole in its box,
+  axe, Tab reaching the box and the arrow keys scrolling it, also without JavaScript, Tab never
+  stopping on its hidden art, and no Tab stop on the box once the application fits the logo; the
+  application taking the page over when it starts after all; a normal load with no layout and no
+  request of the script's own), the intro (`e2e/intro.spec.ts`: played under `Skip intro`, which
+  ends it at any moment, even before the engine has arrived or while its fonts load; the still
+  version with reduced motion; Canvas 2D without WebGL; nothing drawn and audio suspended while the
+  tab is hidden; the chunks loaded at idle on the gate and only by `replay` elsewhere; no CSP
+  violation), `replay` (status bar and command line, after client-side navigation, without a
+  document request, each play's WebGL context released), the page change (at most 400 ms, completed
+  by a click or a key, none with reduced motion), screens (every page at 320x568, 390x844, 768x1024,
+  1280x800, 1920x1080 and 1280x800 at 200 % zoom, with no clipped block and no scrolling inside a
+  screen; `?page`; keys; focus moving to another screen; fragments, also when the page scrolls;
+  resizing; text spacing applied after load at the same six sizes; the style sheet applied after the
+  script; the output of commands; the ASCII logo at 320x568, without layout shift in Chromium, which
+  reports it, and of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text size there, one column
+  more smaller), focus kept on the screen shown (`e2e/focus.spec.ts`: a button of the log, resize,
+  zoom, text spacing, Page Down; the main area after the log's `clear`; the focused link on the
+  display when zooming up to 400 %, and the place of a page scrolled away from it; the target of a
+  link of the contents of `/legal` at 1280x800, at 320x568 and when the page scrolls, also for the
+  link the address names and for one link after another, focus on the display after Back and
+  Forward, on the section of the entry's fragment or on the first block shown when the page is
+  split, and focus left to the browser on a page loaded at a fragment, and kept where Tab moved it
+  before that page had loaded), the command line (the log in the page before the first command,
+  focus back in the field after a completion candidate), sound (no audio context before an
+  interaction, one context across pages, suspended while hidden, the stored preference, the hum
+  resumed after a reload by the next click or key and, on the touch screens of the phone projects,
+  by the first tap on the page or on a menu link, with nothing run in the page before the tap, the
+  hum running after `Skip intro` or Escape before and after the application starts, the power-on
+  thump of a double click on connect, and no context when skipping with sound off), consent with
+  fake IDs set through the Directus API and both services stubbed with Playwright routing, keyboard
+  use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of every
+  page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px on touch
+  screens, also under WCAG text spacing), the colours of focus and of disabled buttons, and axe-core
+  (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page, the gate,
+  the intro and the transcript. The accessibility design and the manual checks with screen readers
+  are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test

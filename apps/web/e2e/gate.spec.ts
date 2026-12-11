@@ -3,6 +3,7 @@ import { START_TIMEOUT_MS } from '../app/lib/start.ts';
 import { expect, INTRO_SEEN_COOKIE, test } from './support/fixtures.ts';
 import {
 	clickEarly,
+	clickGateBackground,
 	connectButton,
 	expectIntroPlaying,
 	expectPageRevealed,
@@ -31,6 +32,7 @@ import {
 	output,
 	PROMPT,
 	pagePrompt,
+	readLayoutWhenParsed,
 	statusBar,
 	waitForTerminal,
 } from './support/terminal.ts';
@@ -564,6 +566,81 @@ test.describe('gate', () => {
 			// the fragment by then, and clear focus doing so.
 			await page.waitForLoadState('load');
 			await expect(connectButton(page)).toBeFocused();
+		});
+
+		test.describe('focus moved before the page has loaded, which browsers clear as it loads', () => {
+			test.beforeEach(async ({ page }) => {
+				await readLayoutWhenParsed(page);
+			});
+
+			/**
+			 * Opens the address with the client entry held, so that the page has
+			 * not loaded, connect focused; returns the release of the client entry.
+			 * Chromium and WebKit scroll to the target of the fragment, and clear
+			 * focus doing so, once the page has been parsed and its style sheets
+			 * have loaded: by the next frames, before connect is focused.
+			 */
+			async function openBeforeLoad(page: Page): Promise<() => void> {
+				const release = await holdClientEntry(page);
+				await page.goto(address, { waitUntil: 'domcontentloaded' });
+				await nextFrames(page);
+				await focusConnectEarly(page);
+				expect(
+					await page.evaluate(() => document.readyState),
+					'the page is still loading',
+				).not.toBe('complete');
+				return release;
+			}
+
+			/** Lets the page load, then waits for the tasks its load event queues to have run. */
+			async function load(page: Page, release: () => void): Promise<void> {
+				release();
+				await page.waitForLoadState('load');
+				await nextFrames(page);
+			}
+
+			test('stays on the control Tab reached', async ({ page }) => {
+				const release = await openBeforeLoad(page);
+				await page.keyboard.press('Tab');
+				await expect(skipButton(page)).toBeFocused();
+				await load(page, release);
+				await expect(skipButton(page)).toBeFocused();
+			});
+
+			test('stays on connect after a key that moves no focus', async ({ page }) => {
+				const release = await openBeforeLoad(page);
+				await page.keyboard.press('Shift');
+				await load(page, release);
+				await expect(connectButton(page)).toBeFocused();
+			});
+
+			test('stays on the control a click focused', async ({ page }) => {
+				const release = await openBeforeLoad(page);
+				await clickEarly(gateSoundToggle(page));
+				await expect(gateSoundToggle(page)).toBeFocused();
+				await load(page, release);
+				await expect(gateSoundToggle(page)).toBeFocused();
+			});
+
+			test('a click on connect plays the intro, focus on Skip intro', async ({ page }) => {
+				await recordGateClicks(page);
+				const release = await openBeforeLoad(page);
+				await clickEarly(connectButton(page));
+				await load(page, release);
+				await expectConnected(page);
+			});
+
+			test('stays on the page after a click on the gate away from its controls', async ({
+				page,
+			}) => {
+				const release = await openBeforeLoad(page);
+				await clickGateBackground(page);
+				const onPage = (): Promise<boolean> =>
+					page.evaluate(() => document.activeElement === document.body);
+				expect(await onPage(), 'after the click').toBe(true);
+				await load(page, release);
+				expect(await onPage(), 'once the page has loaded').toBe(true);
+			});
 		});
 
 		/** Ends the gate from the focused connect button. */

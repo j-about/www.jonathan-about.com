@@ -7,12 +7,14 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
+import { holdClientEntry } from './support/start.ts';
 import {
 	announcer,
 	expectFocusVisible,
 	nextFrames,
 	output,
 	pagerPosition,
+	readLayoutWhenParsed,
 	runCommand,
 	TEXT_SPACING_CSS,
 	waitForTerminal,
@@ -38,6 +40,36 @@ async function expectFocusOnDisplay(page: Page, label: string): Promise<void> {
 		)
 		.toBe(true);
 	await expect(page.locator(':focus'), `${label}: focus is on the display`).toBeInViewport();
+}
+
+declare global {
+	interface Window {
+		/** The element that the first key pressed in the page moved focus to. */
+		focusedByFirstKey?: EventTarget | null;
+	}
+}
+
+/**
+ * Records in `window.focusedByFirstKey` the element that the first key
+ * pressed in the page moves focus to, as it takes focus: in the task of the
+ * key press.
+ */
+async function recordFocusOfFirstKey(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const record = (event: FocusEvent): void => {
+			window.focusedByFirstKey = event.target;
+		};
+		document.addEventListener(
+			'keydown',
+			() => {
+				document.addEventListener('focusin', record, { capture: true, once: true });
+				window.setTimeout(() => {
+					document.removeEventListener('focusin', record, { capture: true });
+				});
+			},
+			{ capture: true, once: true },
+		);
+	});
 }
 
 /** A window in which /contact takes several screens, with a mouse or a touch screen. */
@@ -181,14 +213,15 @@ test.describe('focus after a link to a fragment of the page', () => {
 	if (section === undefined) {
 		throw new Error('the seed has no legal section');
 	}
+	const scrollingWindow = {
+		name: '640x360, where /legal scrolls',
+		viewport: { width: 640, height: 360 },
+		mode: 'scroll',
+	};
 	const windows = [
 		{ name: '1280x800', viewport: { width: 1280, height: 800 }, mode: 'fit' },
 		{ name: '320x568', viewport: { width: 320, height: 568 }, mode: 'fit' },
-		{
-			name: '640x360, where /legal scrolls',
-			viewport: { width: 640, height: 360 },
-			mode: 'scroll',
-		},
+		scrollingWindow,
 	];
 	for (const { name, viewport, mode } of windows) {
 		for (const activation of ['Enter', 'a click']) {
@@ -343,6 +376,36 @@ test.describe('focus after a link to a fragment of the page', () => {
 		await expect(pagerPosition(page)).toHaveText(firstScreen);
 		await expectFocusOnDisplay(page, 'after Forward to another fragment');
 		await expect(target(first.slug), 'after Forward to another fragment, its target').toBeFocused();
+	});
+
+	test('a page loaded at a fragment keeps focus where Tab moved it before the page had loaded', async ({
+		page,
+	}) => {
+		// Tab moves focus on from the start of the page, or from the target of the fragment once the
+		// browser has scrolled to it; the page scrolls rather than being split, so that the element
+		// Tab reaches stays on the display. The browser clears focus as it scrolls there, WebKit
+		// once the page has been parsed, Firefox as late as the load event.
+		const { viewport, mode } = scrollingWindow;
+		await page.setViewportSize(viewport);
+		await readLayoutWhenParsed(page);
+		await recordFocusOfFirstKey(page);
+		const release = await holdClientEntry(page);
+		await page.goto(`/legal#${section.slug}`, { waitUntil: 'domcontentloaded' });
+		await page.keyboard.press('Tab');
+		const reached = await page.evaluateHandle(() => window.focusedByFirstKey ?? null);
+		expect(
+			await reached.evaluate((target) => target instanceof Element && target !== document.body),
+			'Tab reached an element',
+		).toBe(true);
+		release();
+		await page.waitForLoadState('load');
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+		await nextFrames(page);
+		expect(
+			await page.evaluate((element) => document.activeElement === element, reached),
+			'focus once the page has loaded',
+		).toBe(true);
 	});
 
 	test('a page loaded at a fragment shows its section and leaves focus to the browser', async ({

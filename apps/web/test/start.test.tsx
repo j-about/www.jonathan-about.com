@@ -305,6 +305,131 @@ describe('START_SCRIPT', () => {
 	});
 });
 
+describe('START_SCRIPT when the browser clears focus as the page finishes loading', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		runInlineScript(START_SCRIPT);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+		retireStartScript();
+		document.head.querySelectorAll('link[rel="modulepreload"]').forEach((link) => {
+			link.remove();
+		});
+		document.body.replaceChildren();
+	});
+
+	/** Fires the load event, then runs the tasks it queued. */
+	function load(): void {
+		window.dispatchEvent(new Event('load'));
+		vi.advanceTimersByTime(0);
+	}
+
+	/** Presses `key` in a task of its own, focus moving as `move` moves it. */
+	function press(key: string, move: () => void = () => undefined): void {
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+		move();
+		vi.advanceTimersByTime(0);
+	}
+
+	it('gives focus back, without scrolling, to the element that had it, in a task queued from the load event', () => {
+		const { link } = renderPage();
+		link.focus();
+		const focus = vi.spyOn(link, 'focus');
+		link.blur();
+		window.dispatchEvent(new Event('load'));
+		expect(document.activeElement, 'during the load event').toBe(document.body);
+		vi.advanceTimersByTime(0);
+		expect(document.activeElement).toBe(link);
+		expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+	});
+
+	it('also when the browser has cleared it before the load event', () => {
+		const { link } = renderPage();
+		link.focus();
+		link.blur();
+		press('Shift');
+		load();
+		expect(document.activeElement).toBe(link);
+	});
+
+	it('gives focus back to the element a press moved it to, cleared before the task of the press ends', () => {
+		const { link, terminal } = renderPage();
+		const main = terminal.querySelector('main');
+		if (main === null) {
+			throw new Error('the page has no main area');
+		}
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+		link.focus();
+		link.blur();
+		load();
+		expect(document.activeElement, 'after Tab').toBe(link);
+		document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+		main.focus();
+		main.blur();
+		load();
+		expect(document.activeElement, 'after a pointer press').toBe(main);
+	});
+
+	it('gives focus back after a key that moves no focus, cleared before the task of the key press ends', () => {
+		const { link } = renderPage();
+		link.focus();
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
+		link.blur();
+		load();
+		expect(document.activeElement).toBe(link);
+	});
+
+	it('leaves focus where it is when something has it', () => {
+		const { link, terminal } = renderPage();
+		const main = terminal.querySelector('main');
+		link.focus();
+		link.blur();
+		main?.focus();
+		load();
+		expect(document.activeElement).toBe(main);
+	});
+
+	it('leaves focus on the document when the visitor moved it there', () => {
+		const { link } = renderPage();
+		link.focus();
+		document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+		link.blur();
+		load();
+		expect(document.activeElement, 'by a pointer pressed away from any control').toBe(
+			document.body,
+		);
+		link.focus();
+		press('Tab', () => link.blur());
+		load();
+		expect(document.activeElement, 'by Tab out of the page').toBe(document.body);
+	});
+
+	it('leaves focus on the document when the visitor pressed a pointer on it once the browser had cleared focus', () => {
+		const { link } = renderPage();
+		link.focus();
+		link.blur();
+		vi.advanceTimersByTime(0);
+		document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+		vi.advanceTimersByTime(0);
+		load();
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it('focuses nothing that is no longer in the document, nor anything when nothing had focus', () => {
+		const { link } = renderPage();
+		load();
+		expect(document.activeElement).toBe(document.body);
+		link.focus();
+		link.blur();
+		link.remove();
+		load();
+		expect(document.activeElement).toBe(document.body);
+	});
+});
+
 describe('START_SCRIPT with the gate script, after the intro was seen', () => {
 	afterEach(() => {
 		retireStartScript();

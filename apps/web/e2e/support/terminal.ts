@@ -153,6 +153,21 @@ export async function centreOn(
 	}
 }
 
+/**
+ * Reads the layout of the output once the document has been parsed, as a
+ * script of the page can. Firefox then scrolls to the target of the
+ * address's fragment, and clears focus doing so, as the load event is
+ * dispatched, on every load: what a test of focus moved before the page has
+ * loaded needs to meet.
+ */
+export async function readLayoutWhenParsed(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		document.addEventListener('DOMContentLoaded', () => {
+			document.querySelector('[data-output]')?.getBoundingClientRect();
+		});
+	});
+}
+
 /** Types `command` in the command line and runs it. */
 export async function runCommand(page: Page, command: string): Promise<void> {
 	const input = commandInput(page);
