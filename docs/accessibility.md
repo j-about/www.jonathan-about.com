@@ -86,10 +86,16 @@ tests check, and the manual checks with screen readers that the automated tests 
   technologies, never takes focus. Where the website's script runs, it fits the logo to its screen
   and keeps the box a Tab stop only while it scrolls.
 - **Motion and sound.** With `prefers-reduced-motion: reduce`, page changes show at once, the gate's
-  cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven
-  times (under five seconds). Nothing plays before the first click or key press; the hum then
-  plays until the sound toggle, present on the gate and in the status bar of every page (the 503
-  and 500 pages included), turns it off.
+  cursor does not blink and the intro runs its reduced form. The cursor otherwise blinks seven times
+  (under five seconds). Nothing plays before the first click or key press; the hum then plays until
+  the sound toggle, present on the gate and in the status bar of every page (the 503 and 500 pages
+  included), turns it off. Connecting and skipping count as that first interaction, also when made
+  before the website's script has started, except Escape: browsers do not let a page start audio on
+  it, so after an Escape that is the first interaction the hum starts with the next click or key
+  press that the browser counts as an activation (not Escape, nor, in Chrome and Firefox, a modifier
+  key pressed alone). In Safari (WebKit), a connect or skip made before the website's script has
+  started and applied more than 5 s later plays no sound until the next such click or key press
+  ([`sound.md`](./sound.md#autoplay)).
 - **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels. The page is
   split again whenever its layout changes (zoom, window size, fonts, user styles such as
   text-spacing overrides applied after load), so that no screen overflows. When a block cannot fit
@@ -135,9 +141,10 @@ tests check, and the manual checks with screen readers that the automated tests 
   on a logo that does not scroll), the links of the contents of `/legal` (focus on their section at
   1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
   link after another, nothing announced; focus on the display after Back and Forward, on the section
-  of the entry's fragment or the first block shown when the page is split), and the intro and
-  `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any
-  moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
+  of the entry's fragment or the first block shown when the page is split), sound (the hum running
+  after `Skip intro` or Escape, before and after the website's script has started), and the intro
+  and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at
+  any moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
   announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after

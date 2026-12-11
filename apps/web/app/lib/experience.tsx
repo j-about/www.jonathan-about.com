@@ -180,6 +180,10 @@ export function ExperienceProvider({
 		}
 	}, [introAvailable, overlay, reveal, startPendingIntro]);
 
+	// Connecting, skipping and replaying are the visitor's interactions with the gate and the
+	// intro: each unlocks the sound engine, as any click or key press does (`app/lib/sound.ts`),
+	// also when the inline script of <head> recorded it and the provider replays it later. Whether
+	// the browser lets audio start then is its autoplay policy (docs/sound.md).
 	const connect = useCallback((): void => {
 		markIntroSeen();
 		const { engine } = soundController();
@@ -190,6 +194,7 @@ export function ExperienceProvider({
 
 	const skip = useCallback((): void => {
 		markIntroSeen();
+		void soundController().engine.unlock();
 		const session = sessionRef.current;
 		if (session === null) {
 			reveal();
@@ -249,7 +254,8 @@ export function ExperienceProvider({
 	// removes it when it has shown the page itself, the application having not
 	// taken over in time. Once the gate is decided, the provider handles its
 	// keys and clicks, and what the inline script recorded meanwhile is
-	// replayed: the last sound choice, then the last connect or skip.
+	// replayed: the last sound choice, then the last connect or skip, which
+	// unlocks the sound engine outside the visitor's click or key press.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the gate is decided once per document, on hydration.
 	useLayoutEffect(() => {
 		if (overlay !== 'gate') {

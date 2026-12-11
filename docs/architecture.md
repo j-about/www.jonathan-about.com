@@ -464,7 +464,10 @@ is the server-rendered document underneath:
 
 Connecting unlocks the sound engine and plays the power-on thump, then starts the intro through the
 intro host (`app/lib/intro-host.ts`). The thump and the unlock run in the click or key press handler
-itself, as browsers start audio only within a user gesture; everything else follows:
+itself, where every browser lets audio start (Escape aside); a connect that the gate's script
+recorded before the application started is replayed outside it, which Chromium and Firefox allow and
+WebKit only within 5 s of the click or key press ([`sound.md`](./sound.md#autoplay)). Everything
+else follows:
 
 - **Loading.** The host loads the engine of `@jonathan-about/intro` through an injected loader
   (`INTRO_LOADER`, `app/lib/intro-loader.ts`): a dynamic `import()`, which the client build emits as
@@ -518,10 +521,15 @@ itself, as browsers start audio only within a user gesture; everything else foll
   in under the light. Only `visibility` changes, so nothing moves.
 - **End.** When the engine completes or is skipped, when there is no intro content, or when loading
   or starting fails, the layer is removed with both attributes, the hum starts (unless sound is
-  off), focus moves to the main area and the page title is announced, once. A page opened while the
-  gate or the intro covers the terminal (browser Back during a replay) is neither focused nor
-  announced until then (`TerminalFrame`, `app/components/Terminal.tsx`). With reduced motion the
-  engine gets `reducedMotion: true` and plays its 3-second still version; `?fps` passes `showFps`.
+  off), focus moves to the main area and the page title is announced, once. A skip unlocks the sound
+  engine as connecting does, from the gate as during the intro and when replayed from the gate's
+  script, so the hum starts at once when the skip is the visitor's first interaction, unless it is
+  Escape, which browsers do not count as one: the hum then starts with the next click or key press
+  that the browser counts as an activation ([`sound.md`](./sound.md#autoplay)).
+  A page opened while the gate or the intro covers the terminal (browser Back during a replay) is
+  neither focused nor announced until then (`TerminalFrame`, `app/components/Terminal.tsx`). With
+  reduced motion the engine gets `reducedMotion: true` and plays its 3-second still version; `?fps`
+  passes `showFps`.
 - **Replay.** `replay` (status bar and command line) plays the intro again over the current page,
   with its sounds, after any number of client-side navigations: the document, the sound engine and
   its audio context stay. Each play creates its own WebGL context and loses it when it ends
@@ -547,15 +555,16 @@ cannot make an intro are logged and leave the website without one.
 ### Sound
 
 The sound engine of `@jonathan-about/sound` is created once per document (`app/lib/sound.ts`), so
-the hum survives client-side navigation. Any click or key press unlocks it; nothing plays before. On
-a page shown without the gate, the hum is requested at hydration and starts with the first
-interaction, so after a reload it resumes on the next click or key press. Audio is suspended while
-the tab is hidden, and with reduced motion only the thump and the hum play. The sound toggle (in the
-gate and in the status bar, which every page has, the 503 and 500 pages included) is a button with
-`aria-pressed`, labelled by `ui_sound` and followed by a visible `ui_sound_on` or `ui_sound_off`,
-which the `sound` command also prints; on a page shown without the layout its labels are those of
-`app/lib/static-labels.ts`. The choice is stored in `localStorage` (`ja:sound`, on by default). The
-server renders the default state and the client corrects it after hydration.
+the hum survives client-side navigation. Any click or key press unlocks it, and so do connecting and
+skipping, also when replayed from the gate's script; nothing plays before. On a page shown without
+the gate, the hum is requested at hydration and starts with the first interaction, so after a reload
+it resumes on the next click or key press. Audio is suspended while the tab is hidden, and with
+reduced motion only the thump and the hum play. The sound toggle (in the gate and in the status bar,
+which every page has, the 503 and 500 pages included) is a button with `aria-pressed`, labelled by
+`ui_sound` and followed by a visible `ui_sound_on` or `ui_sound_off`, which the `sound` command also
+prints; on a page shown without the layout its labels are those of `app/lib/static-labels.ts`. The
+choice is stored in `localStorage` (`ja:sound`, on by default). The server renders the default state
+and the client corrects it after hydration.
 
 ### Consent and analytics
 
@@ -883,13 +892,15 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   split, and focus left to the browser on a page loaded at a fragment), the command line (the log in
   the page before the first command, focus back in the field after a completion candidate), sound
   (no audio context before an interaction, one context across pages, suspended while hidden, the
-  stored preference), consent with fake IDs set through the Directus API and both services stubbed
-  with Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and
-  field of every screen of every page, the 404 page and the log, 24 px with a mouse at 320x568 and
-  1280x800, 44 px on touch screens, also under WCAG text spacing), the colours of focus and of
-  disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every
-  page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
-  manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
+  stored preference, the hum running after `Skip intro` or Escape before and after the application
+  starts, the power-on thump of a double click on connect, and no context when skipping with sound
+  off), consent with fake IDs set through the Directus API and both services stubbed with Playwright
+  routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every
+  screen of every page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px
+  on touch screens, also under WCAG text spacing), the colours of focus and of disabled buttons, and
+  axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page,
+  the gate, the intro and the transcript. The accessibility design and the manual checks with screen
+  readers are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test

@@ -1,7 +1,24 @@
 import type { Locator, Page } from '@playwright/test';
-import { audioStates, recordAudioContexts, setHidden } from './support/audio.ts';
+import {
+	audioStates,
+	audioWithHum,
+	audioWithThumps,
+	recordAudioContexts,
+	setHidden,
+} from './support/audio.ts';
 import { expect, test } from './support/fixtures.ts';
+import {
+	clickEarly,
+	clickGateBackground,
+	connectButton,
+	expectPageRevealed,
+	gateSoundToggle,
+	introLayer,
+	skipButton,
+	waitForApplicationGate,
+} from './support/intro.ts';
 import { SEED } from './support/seed.ts';
+import { holdClientEntry } from './support/start.ts';
 import { statusBar, waitForTerminal } from './support/terminal.ts';
 
 function soundToggle(page: Page): Locator {
@@ -70,5 +87,97 @@ test.describe('sound', () => {
 		await page.keyboard.press('Enter');
 		await expect(soundToggle(page)).toHaveAttribute('aria-pressed', 'true');
 		expect(await page.evaluate(() => localStorage.getItem('ja:sound'))).toBe('on');
+	});
+});
+
+test.describe('connecting', () => {
+	test.use({ introSeen: false });
+
+	test('a double click on connect plays the power-on thump once the audio runs', async ({
+		page,
+	}) => {
+		await recordAudioContexts(page);
+		await page.goto('/skills');
+		await waitForApplicationGate(page);
+		await connectButton(page).dblclick();
+		await expect(introLayer(page)).toHaveCount(1);
+		await expect.poll(() => audioWithThumps(page)).toEqual([{ state: 'running', thumps: 1 }]);
+	});
+});
+
+test.describe('skipping the intro', () => {
+	test.use({ introSeen: false });
+
+	/**
+	 * Ways to skip the gate, as the first interaction the website handles.
+	 * Escape follows a click on the gate away from its buttons, which the
+	 * website ignores: browsers do not count Escape as a user activation, so
+	 * an Escape that is the visitor's very first interaction starts no audio.
+	 */
+	const ways: Record<string, (page: Page) => Promise<void>> = {
+		'A click on Skip intro': (page) => clickEarly(skipButton(page)),
+		Escape: async (page) => {
+			await clickGateBackground(page);
+			await page.keyboard.press('Escape');
+		},
+	};
+
+	/** The one audio context of the page, running the hum. */
+	const HUM_RUNNING = [{ state: 'running', hum: true }];
+
+	for (const [way, skip] of Object.entries(ways)) {
+		test(`${way} before the application starts unlocks the sound: the hum starts`, async ({
+			page,
+		}) => {
+			await recordAudioContexts(page);
+			const release = await holdClientEntry(page);
+			await page.goto('/skills', { waitUntil: 'commit' });
+			await skip(page);
+			expect(await page.evaluate(() => window.jaGate?.actions ?? [])).toEqual(['skip']);
+			release();
+			await expectPageRevealed(page);
+			await expect.poll(() => audioWithHum(page)).toEqual(HUM_RUNNING);
+		});
+
+		test(`${way} once the application has started starts the hum`, async ({ page }) => {
+			await recordAudioContexts(page);
+			await page.goto('/skills');
+			await waitForApplicationGate(page);
+			await skip(page);
+			await expectPageRevealed(page);
+			await expect.poll(() => audioWithHum(page)).toEqual(HUM_RUNNING);
+		});
+	}
+
+	test('with sound turned off before the application starts, skipping creates no audio context', async ({
+		page,
+	}) => {
+		await recordAudioContexts(page);
+		const release = await holdClientEntry(page);
+		await page.goto('/skills', { waitUntil: 'commit' });
+		await clickEarly(gateSoundToggle(page));
+		await clickEarly(skipButton(page));
+		expect(await page.evaluate(() => window.jaGate?.actions ?? [])).toEqual(['sound-off', 'skip']);
+		release();
+		await expectPageRevealed(page);
+		await expect(soundToggle(page)).toHaveAttribute('aria-pressed', 'false');
+		await page.locator('main h1').click();
+		expect(await audioStates(page)).toEqual([]);
+	});
+
+	test('with sound off from an earlier visit, skipping creates no audio context', async ({
+		page,
+	}) => {
+		await recordAudioContexts(page);
+		await page.addInitScript(() => {
+			localStorage.setItem('ja:sound', 'off');
+		});
+		await page.goto('/skills');
+		await waitForApplicationGate(page);
+		await expect(gateSoundToggle(page)).toHaveAttribute('aria-pressed', 'false');
+		await skipButton(page).click();
+		await expectPageRevealed(page);
+		await page.locator('main h1').click();
+		expect(await audioStates(page)).toEqual([]);
 	});
 });

@@ -1,7 +1,8 @@
-import type { CDPSession, Locator, Page, Request } from '@playwright/test';
+import type { CDPSession, Page, Request } from '@playwright/test';
 import { START_TIMEOUT_MS } from '../app/lib/start.ts';
 import { expect, INTRO_SEEN_COOKIE, test } from './support/fixtures.ts';
 import {
+	clickEarly,
 	connectButton,
 	expectIntroPlaying,
 	expectPageRevealed,
@@ -10,14 +11,15 @@ import {
 	introLayer,
 	recordIntroChunkRequests,
 	skipButton,
+	waitForApplicationGate,
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { stackEnvironment } from './support/stack.ts';
 import {
-	CLIENT_ENTRY,
 	ENTRY_ERROR,
 	expectPageScrollsAsDocument,
 	failClientEntry,
+	holdClientEntry,
 	IDLE_ENTRY,
 	LATE_ENTRY,
 	replaceClientEntry,
@@ -101,16 +103,6 @@ async function afterIdle(page: Page): Promise<void> {
 	);
 }
 
-/** Holds the client entry, so the gate shows without the application; returns its release. */
-async function holdClientEntry(page: Page): Promise<() => void> {
-	const { promise: held, resolve: release } = Promise.withResolvers<void>();
-	await page.route(CLIENT_ENTRY, async (route) => {
-		await held;
-		await route.continue();
-	});
-	return release;
-}
-
 /** Records the clicks on the gate's buttons in `window.gateClicks`, before any script of the page. */
 async function recordGateClicks(page: Page): Promise<void> {
 	await page.addInitScript(() => {
@@ -135,17 +127,6 @@ function gateClicks(page: Page): Promise<readonly string[]> {
 }
 
 /**
- * Clicks a button of the gate before the application runs. WebKit holds the
- * rendering of a page as sparse as the gate until its module scripts have
- * run, so the click cannot wait for animation frames to find the button
- * stable: it waits for the button to be visible, then clicks its centre.
- */
-async function clickEarly(button: Locator): Promise<void> {
-	await expect(button).toBeVisible();
-	await button.click({ force: true });
-}
-
-/**
  * Focuses the connect button before the application runs. Until then WebKit
  * holds the rendering that applies `autofocus`, so the test focuses it as
  * the attribute does in the other browsers.
@@ -153,11 +134,6 @@ async function clickEarly(button: Locator): Promise<void> {
 async function focusConnectEarly(page: Page): Promise<void> {
 	await connectButton(page).focus();
 	await expect(connectButton(page)).toBeFocused();
-}
-
-/** Waits until the application has taken the gate over from the inline script. */
-async function waitForApplicationGate(page: Page): Promise<void> {
-	await expect.poll(() => page.evaluate(() => window.jaGate?.ready ?? false)).toBe(true);
 }
 
 /**

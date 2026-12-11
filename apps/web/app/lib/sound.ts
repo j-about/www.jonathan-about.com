@@ -3,7 +3,11 @@
  * it, created once per page load in the browser and kept across client-side
  * navigation, so the audio context and the hum survive page changes.
  *
- * - Any click or key press unlocks audio; nothing plays before the first one.
+ * - Any click or key press unlocks audio, and so do connecting and skipping
+ *   (`app/lib/experience.tsx`); nothing plays before the first one. Browsers
+ *   do not count Escape as an activation: when it is the first interaction,
+ *   audio starts with the next click or key press that the browser counts as
+ *   one (docs/sound.md, "Autoplay").
  * - Audio is suspended while the tab is hidden.
  * - With reduced motion, the engine plays the thump and the hum only.
  * - The on/off preference is stored under `ja:sound` (on by default) and
