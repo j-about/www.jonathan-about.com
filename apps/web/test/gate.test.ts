@@ -30,18 +30,18 @@ function runGateScript(): void {
 
 /**
  * Leaves the document as before the inline script ran: its listeners stay on
- * the document and the window, so its state is marked started and its queue
- * ready, which makes them leave every event alone, and a pointer is pressed,
- * after which it gives focus to nothing.
+ * the document and the window, so its state is marked started, focus moved by
+ * the visitor, and its queue ready, which makes them leave every event alone
+ * and give focus to nothing.
  */
 function retireGateScript(): void {
 	if (window.jaStart !== undefined) {
 		window.jaStart.started = true;
+		window.jaStart.focusMoved = true;
 	}
 	if (window.jaGate !== undefined) {
 		window.jaGate.ready = true;
 	}
-	document.dispatchEvent(new Event('pointerdown'));
 	Reflect.deleteProperty(window, 'jaStart');
 	Reflect.deleteProperty(window, 'jaGate');
 	document.documentElement.removeAttribute(GATE_ATTRIBUTE);
@@ -320,6 +320,32 @@ describe('GATE_SCRIPT giving focus to the connect button', () => {
 		expect(document.activeElement).toBe(connect);
 		expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
 		expect(frames, 'done').toHaveLength(0);
+	});
+
+	it('focuses it after a key pressed before then that moves no focus', () => {
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
+		nextFrame();
+		const { connect } = renderGate();
+		nextFrame();
+		expect(document.activeElement).toBe(connect);
+	});
+
+	it('leaves focus to the visitor once Tab or a pointer press has moved it', () => {
+		const presses: Record<string, () => Event> = {
+			Tab: () => new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }),
+			'a pointer press': () => new MouseEvent('mousedown', { bubbles: true }),
+		};
+		for (const [press, event] of Object.entries(presses)) {
+			nextFrame();
+			document.body.dispatchEvent(event());
+			const { connect } = renderGate();
+			nextFrame();
+			expect(document.activeElement, press).not.toBe(connect);
+			expect(frames, press).toHaveLength(0);
+			retireGateScript();
+			document.body.replaceChildren();
+			runGateScript();
+		}
 	});
 
 	it('leaves focus on what has it, and leaves the button to the visitor afterwards', () => {

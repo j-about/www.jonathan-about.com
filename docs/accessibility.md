@@ -69,8 +69,9 @@ tests check, and the manual checks with screen readers that the automated tests 
   frame of the gate, at an address with a fragment too (where browsers skip `autofocus`, and Firefox
   and WebKit may clear focus as the page finishes loading: the website's script then gives it back,
   to connect or to the control that Tab or a click before then moved it to), without scrolling the
-  page, and `Skip intro` and the sound toggle are reachable with Tab and visible from the first
-  frame to the last; Enter connects and Escape skips. The page underneath is hidden
+  page, unless Tab or a click has moved focus before that frame (a key that moves no focus, such as
+  Shift, has not), and `Skip intro` and the sound toggle are reachable with Tab and visible from the
+  first frame to the last; Enter connects and Escape skips. The page underneath is hidden
   (`visibility: hidden`) while the gate shows, so focus cannot reach it. Before the website's script
   has started, the gate already answers: its buttons, Enter and Escape act as soon as it shows, the
   last action taken meanwhile (and the last choice of the sound toggle) applying once the script
@@ -173,15 +174,15 @@ tests check, and the manual checks with screen readers that the automated tests 
   from it, also when the page is laid out before it has loaded (after three Tabs when it is split),
   and once the page is split or scrolls, the output itself included where Firefox lets Tab focus it
   before then), the gate at a fragment of `/legal` (connect focused from its first frame, also
-  before the website's script has started, and once the page has loaded, the page not scrolled;
-  focus kept, once the page has loaded, where Tab, a key that moves no focus or a click on a control
-  left it before, and on the page after a click on the gate away from its controls; a click on
-  connect before then playing the intro with focus on `Skip intro`; Escape, or Enter then Escape,
-  showing the section with focus on the main area), sound (the hum running after `Skip intro` or
-  Escape, before and after the website's script has started), and the intro and `replay` (focus on
-  `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held
-  Enter that does not press `Skip intro`; focus on the main area and the title announced once at the
-  end, also after a page change under the intro).
+  before the website's script has started, and once the page has loaded, also after a key that moves
+  no focus pressed before that frame, the page not scrolled; focus kept, once the page has loaded,
+  where Tab, a key that moves no focus or a click on a control left it before, and on the page after
+  a click on the gate away from its controls; a click on connect before then playing the intro with
+  focus on `Skip intro`; Escape, or Enter then Escape, showing the section with focus on the main
+  area), sound (the hum running after `Skip intro` or Escape, before and after the website's script
+  has started), and the intro and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch
+  screens, and on top; Escape at any moment; a held Enter that does not press `Skip intro`; focus on
+  the main area and the title announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of

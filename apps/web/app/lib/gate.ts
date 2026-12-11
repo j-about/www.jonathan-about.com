@@ -170,21 +170,23 @@ declare global {
  * or cancel from reaching the application.
  *
  * It also gives focus to the connect button where browsers skip its
- * `autofocus`: they do whenever the document has a target element, that is
- * at an address whose fragment names an element (the HTML standard's
- * autofocus candidates are flushed without focusing then, in Chromium,
- * Firefox and WebKit alike). At each frame until the button is in the
- * document, then once, as `autofocus` does in the same rendering update: when
- * nothing has focus (`document.activeElement` is the body) and the gate
- * shows, the button takes focus without scrolling. Once the application has
- * taken over and the button is gone (a connect applied), it stops; it does
- * not run once the visitor has pressed a pointer or a key: focus is theirs
- * from then on. Browsers also clear focus when they scroll to the target of
- * the fragment, which Firefox can do as late as the load event, and WebKit
- * does once parsing has ended and the style sheets have loaded: after the
- * gate's first frame when the page loads slowly. The start script then gives
- * focus back, after the load event, to the element that had it: the button,
- * or the element the visitor moved focus to (`START_SCRIPT`).
+ * `autofocus`: they do whenever the document has a target element, that is at
+ * an address whose fragment names an element (the HTML standard's autofocus
+ * candidates are flushed without focusing then, in Chromium, Firefox and
+ * WebKit alike). At each frame until the button is in the document, then
+ * once, in the rendering update in which `autofocus` would apply: when
+ * nothing has focus (`document.activeElement` is the body), the gate shows
+ * and the visitor has not moved focus with Tab or a pointer press
+ * (`focusMoved`, which the start script sets), the button takes focus without
+ * scrolling. A key that moves no focus leaves it to do so; after a Tab or a
+ * pointer press, focus is the visitor's, on the page after a press away from
+ * any control. Once the application has taken over and the button is gone (a
+ * connect applied), it stops. Browsers also clear focus when they scroll to
+ * the target of the fragment, which Firefox can do as late as the load event,
+ * and WebKit does once parsing has ended and the style sheets have loaded:
+ * after the gate's first frame when the page loads slowly. The start script
+ * then gives focus back, after the load event, to the element that had it:
+ * the button, or the element the visitor moved focus to (`START_SCRIPT`).
  *
  * It replaces what the start script does when the application cannot start
  * (`onFail`) while the gate shows: the gate is kept, and the connect or skip
@@ -196,7 +198,7 @@ declare global {
  * session cookie, and leaves every event alone from then on. The sound toggle
  * does nothing then, as on a page without JavaScript.
  */
-export const GATE_SCRIPT = `(function(){var d=document,w=window,h=d.documentElement,s=w.jaStart,u=false;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;h.setAttribute("${GATE_ATTRIBUTE}","");var q=w.jaGate={actions:[],ready:false,failed:false};function g(a){return a==="connect"||a==="skip"}function o(){var c=d.getElementById("${CONTENT_ID}");q.ready=true;h.removeAttribute("${GATE_ATTRIBUTE}");if(c)c.focus({preventScroll:true});s.showPage();d.cookie="${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; ${INTRO_SEEN_ATTRIBUTES}"+(location.protocol==="https:"?"; Secure":"")}s.onFail=function(){if(q.ready)return;q.failed=true;if(q.actions.some(g))o()};function r(e,a){e.stopImmediatePropagation();if(!a)return;if(q.failed&&g(a))o();else q.actions.push(a)}d.addEventListener("click",function(e){var t=e.target,b;if(q.ready)return;b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(e,b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("pointerdown",function(){u=true},true);d.addEventListener("keydown",function(e){var k=e.key,t=e.target,a;u=true;if(q.ready||e.defaultPrevented)return;if(e.repeat&&(k==="Enter"||k===" ")){e.preventDefault();r(e,null);return}if(e.altKey||e.ctrlKey||e.metaKey)return;a=k==="Escape"?"skip":k==="Enter"&&!(t&&t.closest&&t.closest("${CONTROL_SELECTOR}"))?"connect":null;if(a){e.preventDefault();r(e,a)}},true);function n(){var b;if(u||!h.hasAttribute("${GATE_ATTRIBUTE}"))return;b=d.querySelector("[${GATE_ACTION_ATTRIBUTE}=connect]");if(b){if(!d.activeElement||d.activeElement===d.body)b.focus({preventScroll:true})}else if(!q.ready)w.requestAnimationFrame(n)}w.requestAnimationFrame(n)})();`;
+export const GATE_SCRIPT = `(function(){var d=document,w=window,h=d.documentElement,s=w.jaStart;if(("; "+d.cookie).indexOf("; ${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}")>-1)return;h.setAttribute("${GATE_ATTRIBUTE}","");var q=w.jaGate={actions:[],ready:false,failed:false};function g(a){return a==="connect"||a==="skip"}function o(){var c=d.getElementById("${CONTENT_ID}");q.ready=true;h.removeAttribute("${GATE_ATTRIBUTE}");if(c)c.focus({preventScroll:true});s.showPage();d.cookie="${INTRO_SEEN_COOKIE}=${INTRO_SEEN_VALUE}; ${INTRO_SEEN_ATTRIBUTES}"+(location.protocol==="https:"?"; Secure":"")}s.onFail=function(){if(q.ready)return;q.failed=true;if(q.actions.some(g))o()};function r(e,a){e.stopImmediatePropagation();if(!a)return;if(q.failed&&g(a))o();else q.actions.push(a)}d.addEventListener("click",function(e){var t=e.target,b;if(q.ready)return;b=t&&t.closest?t.closest("[${GATE_ACTION_ATTRIBUTE}]"):null;if(b)r(e,b.getAttribute("${GATE_ACTION_ATTRIBUTE}"))},true);d.addEventListener("keydown",function(e){var k=e.key,t=e.target,a;if(q.ready||e.defaultPrevented)return;if(e.repeat&&(k==="Enter"||k===" ")){e.preventDefault();r(e,null);return}if(e.altKey||e.ctrlKey||e.metaKey)return;a=k==="Escape"?"skip":k==="Enter"&&!(t&&t.closest&&t.closest("${CONTROL_SELECTOR}"))?"connect":null;if(a){e.preventDefault();r(e,a)}},true);function n(){var b;if(s.focusMoved||!h.hasAttribute("${GATE_ATTRIBUTE}"))return;b=d.querySelector("[${GATE_ACTION_ATTRIBUTE}=connect]");if(b){if(!d.activeElement||d.activeElement===d.body)b.focus({preventScroll:true})}else if(!q.ready)w.requestAnimationFrame(n)}w.requestAnimationFrame(n)})();`;
 
 /** Whether a `Cookie` header or `document.cookie` marks the intro as seen. */
 export function introSeen(cookies: string | null): boolean {

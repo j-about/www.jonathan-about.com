@@ -47,6 +47,8 @@ declare global {
 		gateClicks?: string[];
 		/** Focus and scroll in the first rendering update that lays the gate out. */
 		firstGateFrame?: GateFrame;
+		/** Keys whose `keydown` came before that rendering update, in order. */
+		keysBeforeFirstGateFrame?: string[];
 	}
 }
 
@@ -57,6 +59,9 @@ interface GateFrame {
 }
 
 test.use({ introSeen: false });
+
+/** The stylesheet of the website. */
+const STYLESHEET = /\/assets\/[^/]+\.css$/;
 
 /** Font files of the website, by face. */
 const FACES =
@@ -165,6 +170,27 @@ async function recordFirstGateFrame(page: Page): Promise<void> {
 			}
 		});
 		insertions.observe(document, { childList: true, subtree: true });
+	});
+}
+
+/**
+ * Records in `window.keysBeforeFirstGateFrame` the keys pressed before the
+ * first rendering update that lays the connect button out
+ * (`recordFirstGateFrame`).
+ */
+async function recordKeysBeforeFirstGateFrame(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const keys: string[] = [];
+		window.keysBeforeFirstGateFrame = keys;
+		document.addEventListener(
+			'keydown',
+			(event) => {
+				if (window.firstGateFrame === undefined) {
+					keys.push(event.key);
+				}
+			},
+			true,
+		);
 	});
 }
 
@@ -566,6 +592,39 @@ test.describe('gate', () => {
 			// the fragment by then, and clear focus doing so.
 			await page.waitForLoadState('load');
 			await expect(connectButton(page)).toBeFocused();
+		});
+
+		test('connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate', async ({
+			page,
+			browserName,
+		}) => {
+			await recordFirstGateFrame(page);
+			await recordKeysBeforeFirstGateFrame(page);
+			// The stylesheet, which blocks rendering, holds the first frame of the gate in Chromium and
+			// Firefox, and WebKit holds it until the client entry has run. Firefox drops the key events
+			// sent before its first paint.
+			const { promise: styled, resolve: style } = Promise.withResolvers<void>();
+			await page.route(STYLESHEET, async (route) => {
+				await styled;
+				await route.continue();
+			});
+			const release = await holdClientEntry(page);
+			await page.goto(address, { waitUntil: 'commit' });
+			// Found by its attribute: until the stylesheet has loaded, Firefox does not lay the page out
+			// unless a script asks for its geometry, and a role query leaves out what is not laid out.
+			await expect(page.locator('[data-gate-action="connect"]')).toBeAttached();
+			await page.keyboard.press('Shift');
+			const keys = await page.evaluate(() => window.keysBeforeFirstGateFrame ?? []);
+			if (browserName !== 'firefox') {
+				expect(keys, 'the key pressed before the first frame of the gate').toEqual(['Shift']);
+			}
+			style();
+			release();
+			await waitForApplicationGate(page);
+			await page.waitForLoadState('load');
+			await nextFrames(page);
+			await expect(connectButton(page)).toBeFocused();
+			expect(await page.evaluate(() => window.scrollY), 'the page not scrolled').toBe(0);
 		});
 
 		test.describe('focus moved before the page has loaded, which browsers clear as it loads', () => {
