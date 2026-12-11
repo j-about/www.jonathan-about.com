@@ -754,16 +754,19 @@ by `PageRoutes` (`app/pages.tsx`) to render the page of that match, on the serve
 After hydration, links and commands navigate on the client: `BrowserRouter` updates the location in
 a transition, and the current page stays on screen until the data of the next one has arrived. A
 link of the output to a fragment of the output does too (`app/lib/fragment-links.ts`): followed by
-the browser, it would create a history entry without state, which React Router reads as `default`
-for every such entry, and Firefox reports no change for a link to the fragment the address already
-names. On the client each gets an entry with a key of its own, and a link to the address shown
-replaces its entry, as the browser does. A page that fails to render shows the 500 output inside the
-terminal (`app/components/PageErrorBoundary.tsx`) until the next location. The scroll position of
-each history entry is recorded under the entry's key and kept in `sessionStorage`
-(`app/lib/scroll.ts`): back and forward return to it; other locations start at their hash target or
-at the top. Before the router starts, the entry the document is loaded in gets a key of its own when
-its state has none (React Router reads such an entry as `default`), so that no two documents share a
-position.
+the browser, it would create a history entry that the router learns of only from `popstate`, as it
+learns of Back and Forward (focus then moves only where the visitor cannot see it), and Firefox
+reports no change for a link to the fragment the address already names. On the client each gets an
+entry with a key of its own, and a link to the address shown replaces its entry, as the browser
+does. A page that fails to render shows the 500 output inside the terminal
+(`app/components/PageErrorBoundary.tsx`) until the next location. The scroll position of each
+history entry is recorded under the entry's key and kept in `sessionStorage` (`app/lib/scroll.ts`):
+back and forward return to it; other locations start at their hash target or at the top. React
+Router reads an entry whose state has no key as `default`: before the router starts, the entry the
+document is loaded in gets a key of its own when its state has none, and so does each entry the
+browser creates afterwards (a fragment typed in the address bar, a link it follows) as `popstate`
+reports it, in a listener added before the router's. No two documents share a position, and each
+such entry is a new location, whose section the terminal shows.
 
 ### Data
 
@@ -888,16 +891,17 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   application marks; the gate's key rule and queue, connect focused at its first frame after a key
   that moves no focus but not once Tab or a pointer press has moved focus, the page it shows when
   the application cannot start, and the gate's style rule), route data and its JSON data block, the
-  client data store, history entry keys, route matching (paths that do not percent-decode), the site
-  router with its data endpoint (told from documents after dot segments resolve), documents
-  (including pages that fail to render) and resource endpoints (paths that do not decode, cookies,
-  `HEAD`, bodies abandoned by the client or failing), the document renderer (render errors before
-  and after the response starts, crawlers, the timeout, clients that go away), the error handler of
-  the web application, the logged paths (no secret wherever a path puts it, nothing after the
-  preview prefix, nothing written on the console), precompressed static files, the server-only
-  import guard, the sound controller (audio unlocked at the pointer event that activates the page,
-  `pointerdown` for a mouse and `pointerup` for a touch or a pen, and on every key press)) and the
-  component tests of the page outputs and the terminal (Vitest, happy-dom).
+  client data store, history entry keys (also of the entries the browser creates), route matching
+  (paths that do not percent-decode), the site router with its data endpoint (told from documents
+  after dot segments resolve), documents (including pages that fail to render) and resource
+  endpoints (paths that do not decode, cookies, `HEAD`, bodies abandoned by the client or failing),
+  the document renderer (render errors before and after the response starts, crawlers, the timeout,
+  clients that go away), the error handler of the web application, the logged paths (no secret
+  wherever a path puts it, nothing after the preview prefix, nothing written on the console),
+  precompressed static files, the server-only import guard, the sound controller (audio unlocked at
+  the pointer event that activates the page, `pointerdown` for a mouse and `pointerup` for a touch
+  or a pen, and on every key press)) and the component tests of the page outputs and the terminal
+  (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive

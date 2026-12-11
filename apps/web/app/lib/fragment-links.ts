@@ -2,15 +2,16 @@
  * Links of the output to a fragment of the output: the contents of `/legal`,
  * a Markdown link to a section of the page.
  *
- * Followed by the browser, such a link creates a history entry without state,
- * which React Router reads as the location key `default`, the same for every
- * one of them: after the first, the terminal sees no new location and does
- * not show the target. Firefox does not even report a link to the fragment
- * the address already names. `useFragmentLinks` therefore follows these links
- * on the client, as the website's other links are followed: a new history
- * entry with a key of its own, or the current entry replaced when the link
- * names the address shown, as the browser does. The terminal then shows the
- * target's screen and moves focus to it (`app/lib/use-screens.ts`).
+ * Followed by the browser, such a link creates a history entry without state
+ * that the router learns of only from `popstate`, as it learns of Back and
+ * Forward (`app/lib/scroll.ts` gives the entry a key), after which the
+ * terminal moves focus only where the visitor cannot see it, and Firefox does
+ * not even report a link to the fragment the address already names.
+ * `useFragmentLinks` therefore follows these links on the client, as the
+ * website's other links are followed: a new history entry with a key of its
+ * own, or the current entry replaced when the link names the address shown,
+ * as the browser does. The terminal then shows the target's screen and moves
+ * focus to it (`app/lib/use-screens.ts`).
  *
  * The browser keeps every other link: one opened elsewhere (a modifier key,
  * another button, a `target`), a download, and a link whose fragment names

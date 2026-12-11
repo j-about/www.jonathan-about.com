@@ -11,7 +11,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { createRouteDataStore } from './lib/data-store.ts';
 import { DOCUMENT_PAYLOAD_ID, dataKey, parseDocumentPayload } from './lib/route-data.ts';
-import { keyHistoryEntry } from './lib/scroll.ts';
+import { keyHistoryEntries } from './lib/scroll.ts';
 import { App } from './root.tsx';
 
 const NO_MODULE_PRELOADS: readonly string[] = [];
@@ -22,7 +22,7 @@ const payload = payloadText === null ? null : parseDocumentPayload(payloadText);
 if (payloadText === null || payload === null) {
 	reportError(new Error(`The document has no valid data block #${DOCUMENT_PAYLOAD_ID}`));
 } else {
-	keyHistoryEntry();
+	keyHistoryEntries();
 	const store = createRouteDataStore({ key: dataKey(window.location), data: payload.data });
 	startTransition(() => {
 		hydrateRoot(

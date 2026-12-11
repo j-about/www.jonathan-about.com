@@ -15,10 +15,14 @@
  * restoration is turned off while the document is shown, and on again when
  * it is hidden, so that leaving the site restores as usual.
  *
- * React Router keys every history entry it creates, but reads the entry a
- * document is loaded in as `default` when its state has no key. Before the
- * router starts, `keyHistoryEntry` gives that entry a key of its own, kept
- * in its state across reloads, so that each entry has its own position.
+ * React Router keys every history entry it creates, but reads an entry the
+ * browser creates as `default` when its state has no key: the entry a
+ * document is loaded in, and each entry of a fragment typed in the address
+ * bar or of a link the browser follows, the same key for all of them. Before
+ * the router starts, `keyHistoryEntries` gives the current entry a key of its
+ * own, kept in its state across reloads, and gives one to each new entry as
+ * the browser reports it (`popstate`), before the router reads it: each
+ * entry is then a new location, with its own position.
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -80,6 +84,22 @@ export function keyHistoryEntry(history: History = window.history): void {
 		return;
 	}
 	history.replaceState({ ...entry, key: createKey() }, '');
+}
+
+/**
+ * Keys the current history entry (`keyHistoryEntry`), then every entry the
+ * browser reports with `popstate`, in a listener added before the router's,
+ * which therefore reads the key. Returns the removal of the listener.
+ */
+export function keyHistoryEntries(): () => void {
+	const onPop = (): void => {
+		keyHistoryEntry();
+	};
+	keyHistoryEntry();
+	window.addEventListener('popstate', onPop);
+	return () => {
+		window.removeEventListener('popstate', onPop);
+	};
 }
 
 export function useScrollRestoration(): void {

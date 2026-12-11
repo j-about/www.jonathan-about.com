@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { BrowserRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
-import { keyHistoryEntry } from '../app/lib/scroll.ts';
+import { keyHistoryEntries, keyHistoryEntry } from '../app/lib/scroll.ts';
 
 afterEach(() => {
 	cleanup();
@@ -55,5 +55,44 @@ describe('keyHistoryEntry', () => {
 		);
 		expect(screen.getByTestId('key').textContent).toBe(stateKey());
 		expect(screen.getByTestId('key').textContent).not.toBe('default');
+	});
+});
+
+describe('keyHistoryEntries', () => {
+	it('gives every entry the browser creates a key of its own, which React Router reads', () => {
+		window.history.replaceState(null, '', '/legal');
+		const stop = keyHistoryEntries();
+		try {
+			render(
+				<BrowserRouter>
+					<LocationKey />
+				</BrowserRouter>,
+			);
+			const keys = [screen.getByTestId('key').textContent];
+			for (const hash of ['#terms', '#privacy']) {
+				// A fragment typed in the address bar: an entry without state, which the browser reports.
+				window.history.pushState(null, '', `/legal${hash}`);
+				act(() => {
+					window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+				});
+				keys.push(screen.getByTestId('key').textContent);
+			}
+			expect(keys).not.toContain('default');
+			expect(new Set(keys).size, 'a key per entry').toBe(keys.length);
+			expect(keys.at(-1)).toBe(stateKey());
+		} finally {
+			stop();
+		}
+	});
+
+	it('keeps the key of an entry reached again', () => {
+		window.history.replaceState({ key: 'abc12345', idx: 3 }, '', '/legal');
+		const stop = keyHistoryEntries();
+		try {
+			window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+			expect(window.history.state).toEqual({ key: 'abc12345', idx: 3 });
+		} finally {
+			stop();
+		}
 	});
 });
