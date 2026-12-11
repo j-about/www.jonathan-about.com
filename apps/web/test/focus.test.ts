@@ -6,6 +6,7 @@ import {
 	handFocus,
 	handFocusFrom,
 	keepFocusedElementOnDisplay,
+	keepFocusOffOutput,
 	keepFocusOnDisplay,
 	keepFocusOnScreen,
 	onDisplay,
@@ -331,6 +332,51 @@ describe('keepFocusedElementOnDisplay', () => {
 		vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 300, 100, 20));
 		field.focus();
 		keepFocusedElementOnDisplay(output, section);
+		expect(document.activeElement).toBe(field);
+	});
+});
+
+describe('keepFocusOffOutput', () => {
+	/** The output of `scrolledOutput`, focused as a browser focuses an element that scrolls. */
+	function focusedOutput(): ReturnType<typeof scrolledOutput> {
+		const page = scrolledOutput();
+		page.output.tabIndex = 0;
+		page.output.focus();
+		page.output.removeAttribute('tabindex');
+		return page;
+	}
+
+	it('moves focus on the output to the element preferred when it is on the display', () => {
+		const { output, section } = focusedOutput();
+		expect(document.activeElement).toBe(output);
+		keepFocusOffOutput(output, section);
+		expect(document.activeElement).toBe(section);
+		expect(section.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('moves focus on the output to the first block on the display otherwise', () => {
+		const { output, blocks, section } = focusedOutput();
+		vi.spyOn(section, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -400, 100, 20));
+		keepFocusOffOutput(output, section);
+		expect(document.activeElement).toBe(blocks[1]);
+	});
+
+	it('moves focus on the output to the first block on the display with no element preferred', () => {
+		const { output, blocks } = focusedOutput();
+		keepFocusOffOutput(output, null);
+		expect(document.activeElement).toBe(blocks[1]);
+		expect(blocks[1]?.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('leaves focus on an element of the output, elsewhere and on the document', () => {
+		const { output, section, field } = scrolledOutput();
+		keepFocusOffOutput(output, section);
+		expect(document.activeElement).toBe(document.body);
+		output.querySelector('a')?.focus();
+		keepFocusOffOutput(output, section);
+		expect(document.activeElement).toBe(output.querySelector('a'));
+		field.focus();
+		keepFocusOffOutput(output, section);
 		expect(document.activeElement).toBe(field);
 	});
 });

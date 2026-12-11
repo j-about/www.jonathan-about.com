@@ -36,6 +36,10 @@
  * browser puts it; when the page scrolls, focus on an element that the
  * scroll to the fragment's target takes off the display moves to the target,
  * or to the first block on the display (`keepFocusedElementOnDisplay`).
+ * Focus on the output itself, which a browser can give it while it scrolls
+ * on its own before the first split, moves to the fragment's target or the
+ * first block on the display once the page is split or scrolls, when the
+ * output no longer does (`keepFocusOffOutput`).
  * After Back or Forward within the page (a pop), once the place of the entry
  * is restored (as its screen is shown, or once the page has scrolled back to
  * it), focus that the visitor cannot see moves to the fragment's target if
@@ -63,6 +67,7 @@ import { fitArt, reachScrollingArt } from './art-fit.ts';
 import {
 	focusUntilBlur,
 	keepFocusedElementOnDisplay,
+	keepFocusOffOutput,
 	keepFocusOnDisplay,
 	keepFocusOnScreen,
 	onDisplay,
@@ -401,6 +406,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 						: SCREEN_RULE,
 				);
 			}
+			keepFocusOffOutput(element, fragment);
 			if (
 				fragment !== null &&
 				navigationRef.current !== NavigationType.Pop &&

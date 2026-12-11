@@ -50,7 +50,10 @@ tests check, and the manual checks with screen readers that the automated tests 
   before then had moved it, when that element is on the display once the page shows the section;
   otherwise (the skip link, at the top of a page that scrolls to the section) focus moves to the
   section if it is on the display, and else to the first block on the display. A click away from any
-  control leaves focus on the page.
+  control leaves focus on the page. Until the page is first split, the output scrolls on its own,
+  and Firefox lets Tab focus it; once the page is split or scrolls, the output no longer does, and
+  focus on it moves to the section of the address if it is on the display, and otherwise to the
+  first block on the display, where the browser would leave it on the document.
 - **Page changes.** Page changes in the browser announce the new title in the same live region.
   Focus moves to the main area, unless it is already in it (a menu link, which stays focused) or in
   the command line. The new page is in the document at once; the typing animation only reveals it.
@@ -154,16 +157,18 @@ tests check, and the manual checks with screen readers that the automated tests 
   link after another, nothing announced; focus on the display after Back and Forward, on the section
   of the entry's fragment or the first block shown when the page is split; focus kept on the display
   once the page has loaded, where Tab moved it before or on the section when the page scrolls away
-  from it, also when the page is laid out before it has loaded), the gate at a fragment of `/legal`
-  (connect focused from its first frame, also before the website's script has started, and once the
-  page has loaded, the page not scrolled; focus kept, once the page has loaded, where Tab, a key
-  that moves no focus or a click on a control left it before, and on the page after a click on the
-  gate away from its controls; a click on connect before then playing the intro with focus on
-  `Skip intro`; Escape, or Enter then Escape, showing the section with focus on the main area),
-  sound (the hum running after `Skip intro` or Escape, before and after the website's script has
-  started), and the intro and `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch
-  screens, and on top; Escape at any moment; a held Enter that does not press `Skip intro`; focus on
-  the main area and the title announced once at the end, also after a page change under the intro).
+  from it, also when the page is laid out before it has loaded, and once the page is split or
+  scrolls, the output itself included where Firefox lets Tab focus it before then), the gate at a
+  fragment of `/legal` (connect focused from its first frame, also before the website's script has
+  started, and once the page has loaded, the page not scrolled; focus kept, once the page has
+  loaded, where Tab, a key that moves no focus or a click on a control left it before, and on the
+  page after a click on the gate away from its controls; a click on connect before then playing the
+  intro with focus on `Skip intro`; Escape, or Enter then Escape, showing the section with focus on
+  the main area), sound (the hum running after `Skip intro` or Escape, before and after the
+  website's script has started), and the intro and `replay` (focus on `Skip intro`, at least 24 px,
+  44 px on touch screens, and on top; Escape at any moment; a held Enter that does not press
+  `Skip intro`; focus on the main area and the title announced once at the end, also after a page
+  change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
