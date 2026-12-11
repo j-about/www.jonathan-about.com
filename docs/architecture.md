@@ -408,11 +408,12 @@ at most 24 characters, which fit a line of a 320 px window with WCAG text spacin
 placeholder is never cut at the supported sizes.
 
 **Targets.** Every link and button is at least 24 px wide and high, and 44 px on touch screens
-(`pointer: coarse`): buttons by their line height, and the links of the terminal (lists, running
-text, the skip link) and the buttons of the log as inline blocks padded to that height
-(`app/app.css`). The command field is as high, and uses a 16 px font at least, so that mobile
-browsers do not zoom into it. A focused or hovered link or button is black on the text colour, and
-a disabled button is dimmed and struck through.
+(`pointer: coarse`): buttons by their line height, padded to that height when user styles set a
+smaller one (WCAG text spacing), and the links of the terminal (lists, running text, the skip link)
+and the buttons of the log as inline blocks padded to that height (`app/app.css`). The command field
+is as high, and uses a 16 px font at least, so that mobile browsers do not zoom into it. A focused
+or hovered link or button is black on the text colour, and a disabled button is dimmed and struck
+through.
 
 ### Gate and intro
 
@@ -878,10 +879,10 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   with fake IDs set through the Directus API and both services stubbed with Playwright routing,
   keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of
   every page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px on touch
-  screens), the colours of focus and of disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and
-  AA rules and best practices) on every page, the 404 page, the gate, the intro and the transcript.
-  The accessibility design and the manual checks with screen readers are in
-  [`accessibility.md`](./accessibility.md).
+  screens, also under WCAG text spacing), the colours of focus and of disabled buttons, and axe-core
+  (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page, the gate,
+  the intro and the transcript. The accessibility design and the manual checks with screen readers
+  are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
