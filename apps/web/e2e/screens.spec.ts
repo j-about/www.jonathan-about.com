@@ -1,3 +1,10 @@
+import {
+	lineColumns,
+	NARROW_FONT_SIZE_PX,
+	NARROW_GUTTER_PX,
+	SMALLEST_VIEWPORT,
+	SMALLEST_VIEWPORT_COLUMNS,
+} from '@jonathan-about/shared/terminal';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
@@ -416,7 +423,7 @@ test.describe('screens at 200 % zoom', () => {
 });
 
 test.describe('ASCII logo', () => {
-	test.use({ viewport: { width: 320, height: 568 } });
+	test.use({ viewport: SMALLEST_VIEWPORT });
 
 	const projects = SEED.projects.filter((project) => project.asciiLogo !== null);
 
@@ -424,6 +431,72 @@ test.describe('ASCII logo', () => {
 	async function artOverflow(page: Page): Promise<number> {
 		return page.locator('.ascii-logo pre').evaluate((art) => art.scrollWidth - art.clientWidth);
 	}
+
+	/**
+	 * How the logo is drawn: its font size, and its width in whole pixels, as
+	 * the box's, without the fraction of a pixel that font sizes leave.
+	 */
+	interface LogoDrawing {
+		readonly fontSize: number;
+		readonly width: number;
+		readonly boxWidth: number;
+	}
+
+	/**
+	 * Replaces the art of the logo shown with one row of `line`, sized as
+	 * `AsciiLogo` sizes it, and reads how it is drawn once the output is split
+	 * again.
+	 */
+	async function drawLine(page: Page, line: string): Promise<LogoDrawing> {
+		await page.locator('.ascii-logo pre').evaluate(
+			(art, { text, columns }) => {
+				art.textContent = text;
+				art.style.setProperty('--ascii-columns', String(columns));
+				art.style.setProperty('--ascii-rows', '1');
+			},
+			{ text: line, columns: lineColumns(line) },
+		);
+		await nextFrames(page);
+		return page.locator('.ascii-logo').evaluate((box) => {
+			const art = box.querySelector('pre');
+			if (art === null) {
+				throw new Error('the logo has no art');
+			}
+			const drawing = document.createRange();
+			drawing.selectNodeContents(art);
+			return {
+				fontSize: Number.parseFloat(getComputedStyle(art).fontSize),
+				width: Math.floor(drawing.getBoundingClientRect().width),
+				boxWidth: box.clientWidth,
+			};
+		});
+	}
+
+	test(`draws ${SMALLEST_VIEWPORT_COLUMNS} columns at the text size at 320x568, one more smaller`, async ({
+		page,
+	}) => {
+		const [project] = projects;
+		if (project === undefined) {
+			throw new Error('the seed has no project with a logo');
+		}
+		await page.goto(`/projects/${project.slug}`);
+		await waitForTerminal(page);
+		expect(
+			await page.locator('body').evaluate((body) => getComputedStyle(body).fontSize),
+			'the text size of the smallest viewport',
+		).toBe(`${NARROW_FONT_SIZE_PX}px`);
+		const widest = await drawLine(page, '#'.repeat(SMALLEST_VIEWPORT_COLUMNS));
+		expect(widest.boxWidth, 'the box between the gutters, no scroll bar reserved').toBe(
+			SMALLEST_VIEWPORT.width - 2 * NARROW_GUTTER_PX,
+		);
+		expect(widest.fontSize, `${SMALLEST_VIEWPORT_COLUMNS} columns at the text size`).toBe(
+			NARROW_FONT_SIZE_PX,
+		);
+		expect(widest.width, 'the drawing within its box').toBeLessThanOrEqual(widest.boxWidth);
+		const wider = await drawLine(page, '#'.repeat(SMALLEST_VIEWPORT_COLUMNS + 1));
+		expect(wider.fontSize, 'one column more, drawn smaller').toBeLessThan(NARROW_FONT_SIZE_PX);
+		expect(wider.width, 'the drawing within its box').toBeLessThanOrEqual(wider.boxWidth);
+	});
 
 	test('a project page fits its screens at 320x568, without layout shift', async ({ page }) => {
 		expect(projects.length, 'the seed has a project with a logo').toBeGreaterThan(0);

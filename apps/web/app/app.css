@@ -62,6 +62,12 @@ body::before {
 		radial-gradient(ellipse at center, rgb(62 177 93 / 0.09), rgb(62 177 93 / 0) 75%);
 }
 
+/*
+ * Narrow layout: `NARROW_GUTTER_PX` and `NARROW_FONT_SIZE_PX` of
+ * `@jonathan-about/shared/terminal`, from which the Studio derives the columns
+ * of the smallest viewport.
+ */
+
 @media (max-width: 26rem) {
 	:root {
 		--gutter: 0.5rem;
@@ -148,6 +154,12 @@ a:focus-visible {
  * marks the window `data-screens="scroll"` (a block taller than a screen),
  * so content is never clipped. Without scripting the page scrolls as a
  * document.
+ *
+ * The output shows no scroll bar. A split output does not overflow, and a
+ * scroll bar that the platform draws beside the content, rather than over it,
+ * would take its width from the text: the text is as wide on every platform.
+ * On a 320 px viewport, the narrow layout leaves it 304 px, which hold
+ * `SMALLEST_VIEWPORT_COLUMNS` (36) columns of 14 px text.
  */
 
 /* The client splits the output once this stylesheet applies (`app/lib/use-screens.ts`). */
@@ -195,14 +207,12 @@ a:focus-visible {
 		min-height: 0;
 		container-type: size;
 		overflow-y: auto;
-		scrollbar-gutter: stable;
-		scrollbar-width: thin;
-		scrollbar-color: var(--colour-glow) var(--colour-background);
+		scrollbar-width: none;
 	}
 
-	/* While the client measures the blocks: the width of a split output. */
-	.terminal[data-screens="measure"] .output {
-		overflow-y: hidden;
+	/* Engines that do not support `scrollbar-width`. */
+	.terminal:not([data-screens="scroll"]) .output::-webkit-scrollbar {
+		display: none;
 	}
 }
 

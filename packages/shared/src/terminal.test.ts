@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { artColumns, drawnArt, lineColumns, TAB_SIZE, TERMINAL_COLOURS } from './terminal.ts';
+import {
+	artColumns,
+	COLUMN_WIDTH_EM,
+	drawnArt,
+	lineColumns,
+	NARROW_FONT_SIZE_PX,
+	NARROW_GUTTER_PX,
+	SMALLEST_VIEWPORT,
+	SMALLEST_VIEWPORT_COLUMNS,
+	TAB_SIZE,
+	TERMINAL_COLOURS,
+} from './terminal.ts';
 
 /** WCAG 2.2 relative luminance of an sRGB colour written `#rrggbb`. */
 function luminance(hex: string): number {
@@ -70,5 +81,15 @@ describe('artColumns', () => {
 	it('gives the width of the widest line, tabs to their stop', () => {
 		expect(artColumns(['ab', '\tc', ''])).toBe(9);
 		expect(artColumns([])).toBe(0);
+	});
+});
+
+describe('SMALLEST_VIEWPORT_COLUMNS', () => {
+	it('is the number of columns between the gutters of a 320 px viewport: 36', () => {
+		const room = SMALLEST_VIEWPORT.width - 2 * NARROW_GUTTER_PX;
+		const column = NARROW_FONT_SIZE_PX * COLUMN_WIDTH_EM;
+		expect(SMALLEST_VIEWPORT_COLUMNS).toBe(36);
+		expect(SMALLEST_VIEWPORT_COLUMNS * column).toBeLessThanOrEqual(room);
+		expect((SMALLEST_VIEWPORT_COLUMNS + 1) * column).toBeGreaterThan(room);
 	});
 });

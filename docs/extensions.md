@@ -23,8 +23,11 @@ A monospace editor for the ASCII logo of a project, with:
 - a native `<textarea>` styled with the Studio's text-area tokens, labelled with the field name;
 - the size of the drawing in terminal columns and rows, its line breaks (LF, CR LF, CR or mixed)
   and its tabs;
-- a warning when the drawing is wider than 36 columns, the width of the smallest screen the
-  website supports (320 × 568), with the numbers of the lines over the limit;
+- a warning when the drawing is wider than 36 columns (`SMALLEST_VIEWPORT_COLUMNS` from
+  `@jonathan-about/shared/terminal`), the width of the smallest screen the website supports (320 ×
+  568): its 304 px between the 8 px gutters hold 36 columns of 14 px text, and the website's output
+  area shows no scroll bar that would take from them. The website draws a wider logo smaller there.
+  The warning gives the numbers of the lines over the limit;
 - a preview at the website's size (16 px Courier Prime, terminal colours, phosphor glow) with a
   dashed line at column 36. Like the website's logo, it draws rows `ASCII_ART_LINE_HEIGHT` (1.15)
   times the font size apart and puts tab stops every `TAB_SIZE` columns. The preview scrolls

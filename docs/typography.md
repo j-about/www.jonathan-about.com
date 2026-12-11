@@ -113,6 +113,14 @@ Measured in Chromium through `fonts.css` (`deviceScaleFactor: 1`): the advance i
 20 and 24 px (the ascent and descent are rounded separately). A 36-column line is 21.59 em wide:
 345 px at 16 px, 302 px at 14 px.
 
+The text is 16 px (`TERMINAL_FONT_SIZE_PX`), and 14 px (`NARROW_FONT_SIZE_PX`) in windows at most
+26rem wide, where the gutters are 8 px (`NARROW_GUTTER_PX`). The output area shows no scroll bar, so
+on the smallest supported viewport, 320 px wide, the text has 304 px on every platform: 36 columns
+(`SMALLEST_VIEWPORT_COLUMNS`, from `@jonathan-about/shared/terminal`), counted at 0.6 em a column
+(`COLUMN_WIDTH_EM`, the advance rounded up, with which the style sheet sizes ASCII logos). An ASCII
+logo of 36 columns is drawn at 14 px there, and a wider one smaller
+(`apps/web/e2e/screens.spec.ts`).
+
 ## Rain
 
 | Candidate         | npm package                            | Licence (checked file) | Half-width katakana U+FF61–FF9F | Monospace for the rain characters          | Design                                                                | Verdict                                     |

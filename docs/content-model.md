@@ -21,9 +21,13 @@ Conventions:
   its operation, the policy and role descriptions and the project descriptor (`Contenu du site`) are
   written in French. The administrator account gets the French interface at its first startup.
 - Lengths are maximum numbers of characters, chosen to fit the terminal layout at the smallest
-  supported viewport (320 × 568 CSS px, 36 columns of terminal text). The command field's
-  placeholder is set in a 16 px font on one line: its validation keeps it to 24 characters, which
-  fit that width with WCAG text spacing.
+  supported viewport (320 × 568 CSS px), which has room for 36 columns of 14 px terminal text
+  (`SMALLEST_VIEWPORT_COLUMNS` of `@jonathan-about/shared/terminal`). Button labels, which the
+  website keeps on one line, fit in them: 24 columns at most in the menu (`command_label` in
+  brackets), 30 in the status bar (the sound toggle, with `ui_sound` and `ui_sound_off`) and 36 on
+  the gate (`ui_gate_connect` in brackets). The command field's placeholder is set in a 16 px font
+  on one line: its validation keeps it to 24 characters, which fit that width with WCAG text
+  spacing.
 - Validation patterns are checked by the Studio when an item is saved; the content seed is checked
   against the same rules by `apps/directus/test/unit/seed-content.test.ts`.
 
