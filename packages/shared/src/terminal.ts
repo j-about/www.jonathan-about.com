@@ -31,9 +31,13 @@ export const COLUMN_WIDTH_EM = 0.6;
 
 /**
  * Columns of terminal text on the smallest viewport: those that fit between
- * its gutters at NARROW_FONT_SIZE_PX. No scroll bar takes from that width, as
- * the website's output area shows none. ASCII art wider than this is drawn
- * smaller than the text on that viewport.
+ * its gutters at NARROW_FONT_SIZE_PX on a page split into screens, beside
+ * which no scroll bar takes from that width (the page does not scroll and the
+ * website's output area shows none). ASCII art wider than this is drawn
+ * smaller than the text on that viewport. A page that scrolls as a document
+ * has the window's scroll bar: a classic one, drawn beside the page rather
+ * than over it, takes its width from the text, and art is drawn smaller there
+ * from fewer columns (34 beside a scroll bar of 15 px).
  */
 export const SMALLEST_VIEWPORT_COLUMNS = Math.floor(
 	(SMALLEST_VIEWPORT.width - 2 * NARROW_GUTTER_PX) / (NARROW_FONT_SIZE_PX * COLUMN_WIDTH_EM),

@@ -300,7 +300,10 @@ focused element stays on the display if it was there, and otherwise the block at
 window stays in place. Until the split, the output area scrolls on its own, so nothing is ever
 clipped. It shows no scroll bar: a split output does not overflow, and a scroll bar that a platform
 draws beside the content would take its width from the text, which is therefore as wide on every
-platform (36 columns on a 320 px screen, `SMALLEST_VIEWPORT_COLUMNS`).
+platform while the page is split (36 columns on a 320 px screen, `SMALLEST_VIEWPORT_COLUMNS`). A
+page that scrolls as a document has the window's scroll bar, which takes its width from the text
+where the platform draws it beside the page: 15 px in Chromium on Linux, which leave 34 columns on a
+320 px screen, where a wider ASCII logo is drawn smaller ([`typography.md`](./typography.md)).
 
 **Start.** Every document runs a nonced inline script in `<head>`, before the stylesheet
 (`START_SCRIPT`, `app/lib/start.ts`), which lays the page out as without scripting when the

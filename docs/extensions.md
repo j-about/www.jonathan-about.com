@@ -25,9 +25,13 @@ A monospace editor for the ASCII logo of a project, with:
   and its tabs;
 - a warning when the drawing is wider than 36 columns (`SMALLEST_VIEWPORT_COLUMNS` from
   `@jonathan-about/shared/terminal`), the width of the smallest screen the website supports (320 ×
-  568): its 304 px between the 8 px gutters hold 36 columns of 14 px text, and the website's output
-  area shows no scroll bar that would take from them. The website draws a wider logo smaller there.
-  The warning gives the numbers of the lines over the limit;
+  568) in its layout split into screens: its 304 px between the 8 px gutters hold 36 columns of 14
+  px text, and neither the page nor the output area shows a scroll bar that would take from them.
+  The website draws a wider logo smaller there. Where the page scrolls as a document (without
+  JavaScript, when the website's script cannot start, or when splitting stops), a classic scroll
+  bar, which some desktop platforms draw beside the page, leaves 289 px, 34 columns, and the website
+  draws a logo of 35 or 36 columns smaller too ([`typography.md`](./typography.md)). The warning
+  gives the numbers of the lines over the limit;
 - a preview at the website's size (16 px Courier Prime, terminal colours, phosphor glow) with a
   dashed line at column 36. Like the website's logo, it draws rows `ASCII_ART_LINE_HEIGHT` (1.15)
   times the font size apart and puts tab stops every `TAB_SIZE` columns. The preview scrolls

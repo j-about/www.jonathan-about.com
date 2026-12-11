@@ -157,9 +157,12 @@ a:focus-visible {
  *
  * The output shows no scroll bar. A split output does not overflow, and a
  * scroll bar that the platform draws beside the content, rather than over it,
- * would take its width from the text: the text is as wide on every platform.
- * On a 320 px viewport, the narrow layout leaves it 304 px, which hold
- * `SMALLEST_VIEWPORT_COLUMNS` (36) columns of 14 px text.
+ * would take its width from the text: the text of a split page is as wide on
+ * every platform. On a 320 px viewport, the narrow layout leaves it 304 px,
+ * which hold `SMALLEST_VIEWPORT_COLUMNS` (36) columns of 14 px text. A page
+ * that scrolls as a document has the window's scroll bar, which takes its
+ * width from the text where the platform draws it beside the page: one of
+ * 15 px leaves 289 px, 34 columns, and a wider ASCII logo is drawn smaller.
  */
 
 /* The client splits the output once this stylesheet applies (`app/lib/use-screens.ts`). */
