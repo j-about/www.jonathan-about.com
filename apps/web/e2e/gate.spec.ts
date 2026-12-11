@@ -26,7 +26,14 @@ import {
 	startLate,
 	THROWING_ENTRY,
 } from './support/start.ts';
-import { nextFrames, PROMPT, pagePrompt, statusBar, waitForTerminal } from './support/terminal.ts';
+import {
+	nextFrames,
+	output,
+	PROMPT,
+	pagePrompt,
+	statusBar,
+	waitForTerminal,
+} from './support/terminal.ts';
 
 const { webUrl: baseURL } = stackEnvironment();
 
@@ -36,7 +43,15 @@ declare global {
 		renderedFrames?: number;
 		/** Actions (`data-gate-action`) of the gate's buttons clicked, in order. */
 		gateClicks?: string[];
+		/** Focus and scroll in the first rendering update that lays the gate out. */
+		firstGateFrame?: GateFrame;
 	}
+}
+
+/** Where focus is and how far the page is scrolled in a rendering update. */
+interface GateFrame {
+	readonly connectFocused: boolean;
+	readonly scrollY: number;
 }
 
 test.use({ introSeen: false });
@@ -121,6 +136,42 @@ async function recordGateClicks(page: Page): Promise<void> {
 		);
 	});
 }
+
+/**
+ * Records `window.firstGateFrame` in the first rendering update that lays the
+ * connect button out, after its animation frame callbacks: the first
+ * notification of a `ResizeObserver` observing the button from the moment the
+ * parser inserts it.
+ */
+async function recordFirstGateFrame(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const observeFirstFrame = (button: Element): void => {
+			const sizes = new ResizeObserver(() => {
+				sizes.disconnect();
+				window.firstGateFrame = {
+					connectFocused: document.activeElement === button,
+					scrollY: window.scrollY,
+				};
+			});
+			sizes.observe(button);
+		};
+		const insertions = new MutationObserver(() => {
+			const button = document.querySelector('[data-gate-action="connect"]');
+			if (button !== null) {
+				insertions.disconnect();
+				observeFirstFrame(button);
+			}
+		});
+		insertions.observe(document, { childList: true, subtree: true });
+	});
+}
+
+function firstGateFrame(page: Page): Promise<GateFrame | null> {
+	return page.evaluate(() => window.firstGateFrame ?? null);
+}
+
+/** The first frame of the gate as it must be: connect focused, the page not scrolled. */
+const CONNECT_FOCUSED: GateFrame = { connectFocused: true, scrollY: 0 };
 
 function gateClicks(page: Page): Promise<readonly string[]> {
 	return page.evaluate(() => window.gateClicks ?? []);
@@ -472,6 +523,81 @@ test.describe('gate', () => {
 			.locator('.gate-cursor')
 			.evaluate((cursor) => getComputedStyle(cursor).animationName);
 		expect(animation).toBe('none');
+	});
+
+	test.describe('at an address with a fragment, where browsers skip autofocus', () => {
+		const section = SEED.legalSections.at(-1);
+		if (section === undefined) {
+			throw new Error('the seed has no legal section');
+		}
+		const address = `/legal#${section.slug}`;
+
+		test('a first visit shows the gate with connect focused from its first frame, not scrolled', async ({
+			page,
+		}) => {
+			await recordFirstGateFrame(page);
+			await page.goto(address);
+			await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
+			await waitForTerminal(page);
+			await expect(page.locator('html')).toHaveAttribute('data-gate', '');
+			await expect(connectButton(page)).toBeFocused();
+			expect(await page.evaluate(() => window.scrollY)).toBe(0);
+		});
+
+		test('connect has focus from the first frame of the gate, before the application runs', async ({
+			page,
+			browserName,
+		}) => {
+			await recordFirstGateFrame(page);
+			const release = await holdClientEntry(page);
+			await page.goto(address, { waitUntil: 'commit' });
+			await expect(connectButton(page)).toBeAttached();
+			if (browserName === 'webkit') {
+				// WebKit holds the rendering of a page as sparse as the gate until its module scripts
+				// have run: its first frame of the gate comes once the client entry has.
+				release();
+			}
+			await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
+			release();
+			await waitForApplicationGate(page);
+			// The load event comes once the client entry has run: browsers scroll to the target of
+			// the fragment by then, and clear focus doing so.
+			await page.waitForLoadState('load');
+			await expect(connectButton(page)).toBeFocused();
+		});
+
+		/** Ends the gate from the focused connect button. */
+		type End = (page: Page) => Promise<void>;
+		const ends: Record<string, End> = {
+			Escape: async (page) => {
+				await page.keyboard.press('Escape');
+			},
+			'Enter, then Escape during the intro,': async (page) => {
+				await page.keyboard.press('Enter');
+				await expectIntroPlaying(page);
+				await expect(skipButton(page)).toBeFocused();
+				await page.keyboard.press('Escape');
+			},
+		};
+		for (const [way, end] of Object.entries(ends)) {
+			test(`${way} shows the page at the target of the fragment, focus on the main area`, async ({
+				page,
+			}) => {
+				await page.goto(address);
+				await waitForTerminal(page);
+				await expect(connectButton(page)).toBeFocused();
+				await end(page);
+				await expectTerminalShown(page);
+				await expectPageRevealed(page);
+				await expect(page).toHaveURL(new RegExp(`#${section.slug}$`));
+				const heading = output(page).locator(`section#${section.slug} h2`);
+				await expect(heading).toBeInViewport();
+				expect(
+					await heading.evaluate((element) => element.closest('[data-screen-hidden]') === null),
+					'the section is on the screen shown',
+				).toBe(true);
+			});
+		}
 	});
 });
 

@@ -6,8 +6,13 @@
  * to the last frame of the intro, `Skip intro` (also Escape) and the sound
  * toggle. The intro engine renders into the stage, an empty element behind
  * these controls, hidden from assistive technologies: what it draws is
- * decorative. When the intro starts, the connect button goes and focus moves
- * to `Skip intro`, unless it is already on one of the gate's controls.
+ * decorative. The connect button has focus from the first frame of the gate:
+ * `autofocus` gives it focus, and the inline script of `<head>` does where
+ * browsers skip `autofocus`, at an address whose fragment names an element,
+ * and again after the load event where the browser has cleared focus
+ * scrolling to that element (`GATE_SCRIPT`). When the intro starts, the
+ * connect button goes and focus moves to `Skip intro`, unless it is already
+ * on one of the gate's controls.
  *
  * The server renders the gate for a first visit; an inline style rule
  * (`GATE_STYLE`), then the stylesheet, show it only while `<html>` carries
