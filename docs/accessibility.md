@@ -170,25 +170,26 @@ tests check, and the manual checks with screen readers that the automated tests 
   logo that does not scroll), the links of the contents of `/legal` (focus on their section at
   1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
   link after another, nothing announced; focus on the display after Back and Forward, also to the
-  entry of a fragment typed in the address bar and Back from another page when the page scrolls, on
-  the section of the entry's fragment or the first block shown when the page is split; fragments
-  typed in the address bar one after another, their section shown and focused on the display, the
-  next Tab going on from there, and focus on the display after Back; focus the visitor can see left
-  where it is by Forward to the entry of a typed fragment when the page is split, where the browser
-  leaves it there; focus kept on the display once the page has loaded, where Tab moved it before or
-  on the section when the page scrolls away from it, also when the page is laid out before it has
-  loaded (after three Tabs when it is split), and once the page is split or scrolls, the output
-  itself included where Firefox lets Tab focus it before then), the gate at a fragment of `/legal`
-  (connect focused from its first frame, also before the website's script has started, and once the
-  page has loaded, also after a key that moves no focus pressed before that frame, the page not
-  scrolled; focus kept, once the page has loaded, where Tab, a key that moves no focus or a click on
-  a control left it before, and on the page after a click on the gate away from its controls; a
-  click on connect before then playing the intro with focus on `Skip intro`; Escape, or Enter then
-  Escape, showing the section with focus on the main area), sound (the hum running after `Skip
-  intro` or Escape, before and after the website's script has started), and the intro and `replay`
-  (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment;
-  a held Enter that does not press `Skip intro`; focus on the main area and the title announced once
-  at the end, also after a page change under the intro).
+  entry of a fragment typed in the address bar, between it and the entry of a link before it, each
+  returned to its place, and Back from another page when the page scrolls, on the section of the
+  entry's fragment or the first block shown when the page is split; fragments typed in the address
+  bar one after another, their section shown and focused on the display, the next Tab going on from
+  there, and focus on the display after Back; focus the visitor can see left where it is by Forward
+  to the entry of a typed fragment when the page is split, where the browser leaves it there; focus
+  kept on the display once the page has loaded, where Tab moved it before or on the section when the
+  page scrolls away from it, also when the page is laid out before it has loaded (after three Tabs
+  when it is split), and once the page is split or scrolls, the output itself included where Firefox
+  lets Tab focus it before then), the gate at a fragment of `/legal` (connect focused from its first
+  frame, also before the website's script has started, and once the page has loaded, also after a
+  key that moves no focus pressed before that frame, the page not scrolled; focus kept, once the
+  page has loaded, where Tab, a key that moves no focus or a click on a control left it before, and
+  on the page after a click on the gate away from its controls; a click on connect before then
+  playing the intro with focus on `Skip intro`; Escape, or Enter then Escape, showing the section
+  with focus on the main area), sound (the hum running after `Skip intro` or Escape, before and
+  after the website's script has started), and the intro and `replay` (focus on `Skip intro`, at
+  least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held Enter that does not
+  press `Skip intro`; focus on the main area and the title announced once at the end, also after a
+  page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of

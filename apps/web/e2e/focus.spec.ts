@@ -32,6 +32,8 @@ declare global {
 		e2eSameDocument?: boolean;
 		/** The focused element when the browser last reported Back or Forward (`popstate`). */
 		e2eFocusAtPop?: Element | null;
+		/** How many changes of fragment the browser has reported (`hashchange`). */
+		e2eHashChanges?: number;
 	}
 }
 
@@ -338,6 +340,10 @@ test.describe('focus after a link to a fragment of the page', () => {
 			const scrollY = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY));
 			await open(page, before.slug);
 			await expect(output(page).locator(`section#${before.slug}`)).toBeFocused();
+			expect(
+				await page.evaluate(() => window.history.scrollRestoration),
+				'the browser restores no place of its own on the new entry',
+			).toBe('manual');
 			const later = output(page).locator(`section#${section.slug} a`).first();
 			await later.focus();
 			await expect(later).toBeInViewport();
@@ -366,6 +372,62 @@ test.describe('focus after a link to a fragment of the page', () => {
 			await expectFocusOnDisplay(page, 'after Back from another page');
 		});
 	}
+
+	test('Back and Forward between the entries of a link of the contents and of a fragment typed after it return each to its place, focus on the display, when /legal scrolls', async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			window.e2eHashChanges = 0;
+			window.addEventListener('hashchange', () => {
+				window.e2eHashChanges = (window.e2eHashChanges ?? 0) + 1;
+			});
+		});
+		await page.setViewportSize({ width: 640, height: 360 });
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+		const scrollY = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY));
+		const hashChanges = (): Promise<number> => page.evaluate(() => window.e2eHashChanges ?? 0);
+		/**
+		 * Goes Back or Forward, then waits until the browser has reported the
+		 * change of fragment and drawn a few frames: any scroll of its own is done.
+		 */
+		const traverse = async (step: () => Promise<unknown>): Promise<void> => {
+			const changes = await hashChanges();
+			await step();
+			await expect.poll(hashChanges).toBe(changes + 1);
+			await nextFrames(page);
+		};
+
+		await output(page).locator(`.toc a[href="#${first.slug}"]`).focus();
+		await page.keyboard.press('Enter');
+		await expect(output(page).locator(`section#${first.slug}`)).toBeFocused();
+		const linkPlace = await scrollY();
+		await typeFragment(page, before.slug);
+		await expect(output(page).locator(`section#${before.slug}`)).toBeFocused();
+		const later = output(page).locator(`section#${section.slug} a`).first();
+		await later.focus();
+		await expect(later).toBeInViewport();
+		const place = await scrollY();
+		expect(place, 'the link is further down than the section of the first link').toBeGreaterThan(
+			linkPlace,
+		);
+
+		await traverse(() => page.goBack());
+		await expect(page).toHaveURL(new RegExp(`#${first.slug}$`));
+		expect(await scrollY(), 'Back returns to the place of the entry of the link').toBe(linkPlace);
+		await expectFocusOnDisplay(page, 'after Back');
+
+		await traverse(() => page.goForward());
+		await expect(page).toHaveURL(new RegExp(`#${before.slug}$`));
+		expect(
+			await page.evaluate(() => window.history.scrollRestoration),
+			'the browser restores no place of its own on the typed entry',
+		).toBe('manual');
+		expect(await scrollY(), 'Forward returns to the place left').toBe(place);
+		await expectFocusOnDisplay(page, 'after Forward');
+		await expectTabGoesOn(page, 'after Forward');
+	});
 
 	test('Back and Forward keep focus on the screen shown when /legal is split', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
