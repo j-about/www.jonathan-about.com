@@ -1,11 +1,14 @@
+import { SMALLEST_VIEWPORT } from '@jonathan-about/shared/terminal';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
 import {
 	CONTENT_PATHS,
 	commandInput,
+	nextFrames,
 	pagerPosition,
 	runCommand,
+	TEXT_SPACING_CSS,
 	waitForTerminal,
 } from './support/terminal.ts';
 
@@ -105,6 +108,21 @@ test.describe('targets', () => {
 				await expectTargetsOfEveryScreen(page, path, name);
 			}
 			await expectTargetsOfTheLog(page, name);
+		}
+	});
+
+	test('they keep that size under WCAG text spacing, which sets a smaller line height', async ({
+		page,
+	}) => {
+		if (!(await isTouchScreen(page))) {
+			await page.setViewportSize(SMALLEST_VIEWPORT);
+		}
+		for (const path of CONTENT_PATHS) {
+			await page.goto(path);
+			await waitForTerminal(page);
+			await page.addStyleTag({ content: TEXT_SPACING_CSS });
+			await nextFrames(page);
+			await expectTargets(page, `${path} under text spacing`);
 		}
 	});
 });

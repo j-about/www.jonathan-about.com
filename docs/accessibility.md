@@ -99,9 +99,11 @@ tests check, and the manual checks with screen readers that the automated tests 
   characters: when the row is too narrow, the `[ help ]` button moves to the next line, and the
   field to a line of its own if the prompt leaves it too little room.
 - **Targets.** Every link and button is at least 24 px wide and high, and 44 px on touch screens
-  (`pointer: coarse`): the links of the terminal, those of running text and the skip link included,
-  and the buttons of the log are boxes padded to that height. The command field is at least 24 px
-  high, 44 px on touch screens, and its text at least 16 px.
+  (`pointer: coarse`), also under WCAG text spacing: the links of the terminal, those of running
+  text and the skip link included, and the buttons of the log are boxes padded to that height, and
+  the other buttons get it from their line height, or from their padding when user styles set a
+  smaller line height. The command field is at least 24 px high, 44 px on touch screens, and its
+  text at least 16 px.
 - **Consent banner.** Cookiebot's banner (shown only when tracking IDs are configured) keeps its own
   markup and keyboard behaviour; the stylesheet only restyles it.
 
@@ -137,15 +139,18 @@ tests check, and the manual checks with screen readers that the automated tests 
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
   commands on screens that fit; a project page at 320x568 that fits its screens without layout
-  shift, its logo whole with text spacing, and its logo scrolling whole in its box, the art never
-  clipped, when the website's script cannot start and without JavaScript (`e2e/start.spec.ts`); the
-  command field as wide as its placeholder and the `[ help ]` button inside the window at the six
-  sizes, with and without text spacing. `e2e/command-line.spec.ts` sets the longest placeholder
-  Directus accepts (24 characters; it refuses 25) and checks the same at 320x568.
+  shift, its logo whole with text spacing (on its screen with a mouse; on a page that scrolls on the
+  touch screens, whose 44 px targets leave the output too little room), and its logo scrolling whole
+  in its box, the art never clipped, when the website's script cannot start and without JavaScript
+  (`e2e/start.spec.ts`); the command field as wide as its placeholder and the `[ help ]` button
+  inside the window at the six sizes, with and without text spacing. `e2e/command-line.spec.ts` sets
+  the longest placeholder Directus accepts (24 characters; it refuses 25) and checks the same at
+  320x568.
 - **Targets** (`e2e/targets.spec.ts`): every link, button and field of every screen of every page
   and of the 404 page, and of the log after `help`, an unknown command, `ls` and a completion, at
   least 24 px wide and high with a mouse at 320x568 and 1280x800, and 44 px on the touch screens of
-  the phone projects.
+  the phone projects; on the shown screen of every page under WCAG text spacing, whose line height
+  is smaller than that of the buttons, at 320x568 and on the touch screens.
 - **Focus and state** (`e2e/accessibility.spec.ts`): a link of the output and a button of the log,
   focused with Tab, match `:focus-visible` and are black on `#79fdad` with the 2 px solid `#b2f7d9`
   outline; a disabled status bar button is struck through and an enabled one is not.

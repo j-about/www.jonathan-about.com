@@ -467,7 +467,8 @@ code::after {
 .button {
 	display: inline-block;
 	min-width: 24px;
-	padding: 0;
+	min-height: 24px;
+	padding: max(0px, (24px - 1lh) / 2) 0;
 	border: 0;
 	background: none;
 	color: inherit;
@@ -517,7 +518,8 @@ code::after {
  * Targets of at least 24 px, 44 px on touch screens (below): every link of the
  * terminal but its buttons, and the buttons of the log, are boxes at least
  * that wide and that high, their text centred by the padding. Buttons get
- * their height from their line height.
+ * their height from their line height, and from their padding when user
+ * styles set a smaller line height.
  */
 
 :where(.terminal) a:not(.button),
@@ -678,6 +680,8 @@ code::after {
 @media (pointer: coarse) {
 	.button {
 		min-width: 44px;
+		min-height: 44px;
+		padding-block: max(0px, (44px - 1lh) / 2);
 		line-height: 44px;
 	}
 
