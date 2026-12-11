@@ -37,8 +37,10 @@ export interface ApplicationStart {
 	 * Lays the page out as it is without scripting: the terminal marked
 	 * `data-screens="scroll"`, so the page is not split into screens and
 	 * scrolls as a document, with the target of the address's fragment, or
-	 * else the block at the top of the output, at the top of the window, and
-	 * every ASCII logo in the Tab order, as the server renders it.
+	 * else the block at the top of the output, at the top of the window,
+	 * every ASCII logo in the Tab order, as the server renders it, and focus
+	 * that the layout leaves on the output or off the display moved to an
+	 * element the visitor can see (`START_SCRIPT`).
 	 */
 	readonly showPage: () => void;
 	/**
@@ -84,19 +86,31 @@ const FALLBACK_LAYOUT: ScreenPlan['mode'] = 'scroll';
  * Tag Manager adds) are not the application's. When the application has
  * still not started `START_TIMEOUT_MS` after the window's `load` event, which
  * comes after the module script has run or failed, the script concludes the
- * same. It then calls `onFail`, once: by default `showPage`, which moves
- * neither focus nor anything else.
+ * same. It then calls `onFail`, once: by default `showPage`.
+ *
+ * It applies the focus rule of the application (`app/lib/focus.ts`): focus
+ * stays on something the visitor can see. Where it moves focus, it moves it,
+ * without scrolling, to the target of the address's fragment (`:target`) if
+ * it is on the display, and else to the first block on the display (some of
+ * it inside the window, not on a hidden screen), which takes focus until it
+ * loses it (`tabindex="-1"`) when it does not take focus on its own.
  *
  * `showPage` keeps what the visitor sees at the top: the target of the
- * address's fragment (`:target`) is scrolled into view, as a browser does on
- * load; otherwise, when the output has been scrolled, the first block not
- * above its top edge is scrolled to the top of the window. Before the
- * document has loaded, the scroll waits for its `load` event: the stylesheet
- * and the fonts, which change where things are, have loaded by then. It also
- * puts every ASCII logo back in the Tab order, as the server renders it: the
- * application takes a logo out of it while it does not scroll, and nothing
- * fits the logos of a page laid out without the application, which can then
- * scroll (`app/lib/art-fit.ts`).
+ * fragment is scrolled into view, as a browser does on load; otherwise, when
+ * the output has been scrolled, the first block not above its top edge is
+ * scrolled to the top of the window. Before the document has loaded, the
+ * scroll waits for its `load` event: the stylesheet and the fonts, which
+ * change where things are, have loaded by then. It also puts every ASCII logo
+ * back in the Tab order, as the server renders it: the application takes a
+ * logo out of it while it does not scroll, and nothing fits the logos of a
+ * page laid out without the application, which can then scroll
+ * (`app/lib/art-fit.ts`). Focus on the output, which no longer scrolls and
+ * which a browser would then leave for the document (Firefox lets Tab focus
+ * the output while it scrolls), moves at once by the rule, the element
+ * scrolled to the top standing for the target. Once the page has scrolled
+ * (or, with nothing to scroll to, once it is laid out and has loaded), focus
+ * on an element off the display moves the same way; focus on the document
+ * stays there.
  *
  * It also keeps focus where it was when the browser clears it as it scrolls
  * to the target of the address's fragment, which Chromium and WebKit do once
@@ -106,20 +120,19 @@ const FALLBACK_LAYOUT: ScreenPlan['mode'] = 'scroll';
  * `relatedTarget`), unless the visitor moved focus away from it to nothing,
  * with Tab out of the page or a pointer pressed away from any control: the
  * first change of focus in the task of a Tab or a pointer press is the
- * visitor's. It forgets the element once something takes focus or the
- * visitor presses a pointer, which puts focus where they press it. In a task
- * queued from the `load` event, when nothing has focus
- * (`document.activeElement` is the body) and that element is still in the
- * document, focus moves back to it, without scrolling, unless it is on a
- * hidden screen (`app/lib/focus.ts`). When it is there, or when it is then
- * off the display, with nothing of it inside the window (the page has
- * scrolled away from it to the target, or a skip link shows only while it
- * has focus), focus moves on to the target if it is on the display, and else
- * to the first block on the display, which takes focus until it loses it
- * (`tabindex="-1"`), as with the application's rule. The script never moves
- * focus away from an element that had it when the task began.
+ * visitor's. It forgets the element once something takes focus or the visitor
+ * presses a pointer, which puts focus where they press it. In a task queued
+ * from the `load` event, when nothing has focus (`document.activeElement` is
+ * the body) and that element is still in the document, focus moves back to
+ * it, without scrolling, unless it is on a hidden screen. When it is there,
+ * when it no longer takes focus (a block that took focus only until it lost
+ * it), or when it is then off the display, with nothing of it inside the
+ * window (the page has scrolled away from it to the target, or a skip link
+ * shows only while it has focus), focus moves on as the rule above says. The
+ * script never moves focus away from an element that had it when the task
+ * began.
  */
-export const START_SCRIPT = `(function(){var d=document,w=window,c=null,v=false,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");[].forEach.call(t.querySelectorAll("[data-block=${ASCII_ART_BLOCK}]"),function(b){b.tabIndex=0});if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);function k(){v=true;setTimeout(function(){v=false})}d.addEventListener("mousedown",function(){c=null;k()},true);d.addEventListener("keydown",function(e){if(e.key==="Tab")k()},true);d.addEventListener("focusin",function(){c=null;v=false},true);d.addEventListener("focusout",function(e){if(!e.relatedTarget)c=v?null:e.target;v=false},true);function n(e){var r=e.getBoundingClientRect();return!e.closest("[${HIDDEN_ATTRIBUTE}]")&&r.bottom>0&&r.top<w.innerHeight}w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS});setTimeout(function(){var a=d.activeElement,e=c;if(!e||!e.isConnected||a&&a!==d.body)return;if(!e.closest("[${HIDDEN_ATTRIBUTE}]")){e.focus({preventScroll:true});if(n(e))return}e=d.querySelector(":target");if(!e||!n(e))e=[].filter.call(d.querySelectorAll("[data-block]"),n)[0];if(!e)return;if(!e.hasAttribute("tabindex")){e.tabIndex=-1;e.addEventListener("blur",function(){if(e.getAttribute("tabindex")==="-1")e.removeAttribute("tabindex")},{once:true})}e.focus({preventScroll:true})})})})();`;
+export const START_SCRIPT = `(function(){var d=document,w=window,c=null,v=false,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),x=o&&d.activeElement===o,r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");[].forEach.call(t.querySelectorAll("[data-block=${ASCII_ART_BLOCK}]"),function(b){b.tabIndex=0});if(x)g(a);if(d.readyState==="complete")y();else w.addEventListener("load",y);function y(){var e;if(a)a.scrollIntoView();e=d.activeElement;if(e&&e!==d.body&&!n(e))g(a)}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);function k(){v=true;setTimeout(function(){v=false})}d.addEventListener("mousedown",function(){c=null;k()},true);d.addEventListener("keydown",function(e){if(e.key==="Tab")k()},true);d.addEventListener("focusin",function(){c=null;v=false},true);d.addEventListener("focusout",function(e){if(!e.relatedTarget)c=v?null:e.target;v=false},true);function n(e){var r=e.getBoundingClientRect();return!e.closest("[${HIDDEN_ATTRIBUTE}]")&&r.bottom>0&&r.top<w.innerHeight}function h(e){if(!e)return;if(!e.hasAttribute("tabindex")){e.tabIndex=-1;e.addEventListener("blur",function(){if(e.getAttribute("tabindex")==="-1")e.removeAttribute("tabindex")},{once:true})}e.focus({preventScroll:true})}function g(e){h(e&&n(e)?e:[].filter.call(d.querySelectorAll("[data-block]"),n)[0])}w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS});setTimeout(function(){var a=d.activeElement,e=c;if(!e||!e.isConnected||a&&a!==d.body)return;if(!e.closest("[${HIDDEN_ATTRIBUTE}]")){e.focus({preventScroll:true});if(d.activeElement===e&&n(e))return}g(d.querySelector(":target"))})})})();`;
 
 /**
  * Tells the inline script that the application has started: from then on,

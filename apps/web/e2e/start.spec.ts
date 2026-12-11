@@ -19,7 +19,14 @@ import {
 	startLate,
 	THROWING_ENTRY,
 } from './support/start.ts';
-import { nextFrames, statusBar, TEXT_SPACING_CSS, waitForTerminal } from './support/terminal.ts';
+import {
+	expectFocusOnDisplay,
+	expectTabGoesOn,
+	nextFrames,
+	statusBar,
+	TEXT_SPACING_CSS,
+	waitForTerminal,
+} from './support/terminal.ts';
 
 /**
  * Pages without the gate (the intro seen in this browser session, the
@@ -222,6 +229,51 @@ test('keeps the block at the top of an output scrolled before the failure at the
 	await expectPageScrollsAsDocument(page);
 	await expectFocusUnmoved(page);
 	await expectAtTop(page, `[data-output] [data-block] >> nth=${index}`, 'the block');
+});
+
+test.describe('focus that Tab moved before the failure', () => {
+	// Until the page is laid out, the output scrolls on its own, and Firefox lets Tab focus it after
+	// the skip link; laid out as a document, the output no longer scrolls, and the scroll to the
+	// target of the fragment can take a link Tab reached off the display.
+	const failures: Record<string, (page: Page, held: Promise<void>) => Promise<void>> = {
+		'fails to load': (page, held) => failClientEntry(page, held),
+		'never starts': (page, held) => replaceClientEntry(page, IDLE_ENTRY, held),
+	};
+	const section = SEED.legalSections.at(-1);
+	if (section === undefined) {
+		throw new Error('the seed has no legal section');
+	}
+	const windows = [
+		{ name: '1280x800', viewport: { width: 1280, height: 800 } },
+		{ name: '640x360', viewport: { width: 640, height: 360 } },
+	];
+	for (const [failure, arrange] of Object.entries(failures)) {
+		for (const path of ['/legal', `/legal#${section.slug}`]) {
+			for (const { name, viewport } of windows) {
+				test(`stays on the display of ${path} at ${name}, a client entry that ${failure}`, async ({
+					page,
+				}) => {
+					await page.setViewportSize(viewport);
+					const { promise: held, resolve: release } = Promise.withResolvers<void>();
+					await arrange(page, held);
+					await page.goto(path, { waitUntil: 'domcontentloaded' });
+					await page.waitForFunction(() => {
+						const output = document.querySelector('[data-output]');
+						return output !== null && output.scrollHeight > output.clientHeight;
+					});
+					await page.keyboard.press('Tab');
+					await page.keyboard.press('Tab');
+					release();
+					await expect.poll(() => startFailed(page)).toBe(true);
+					await expectPageScrollsAsDocument(page);
+					await page.waitForLoadState('load');
+					await nextFrames(page);
+					await expectFocusOnDisplay(page, 'once the page is laid out as a document');
+					await expectTabGoesOn(page, 'once the page is laid out as a document');
+				});
+			}
+		}
+	}
 });
 
 test.describe('an ASCII logo widened by text spacing', () => {

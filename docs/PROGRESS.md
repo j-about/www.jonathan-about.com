@@ -329,9 +329,12 @@ with its tests:
   string, except for `/healthz` and `/readyz`.
 - When the application cannot start (its client entry fails to load or to evaluate, or it has not
   started 3 s after the window's `load` event), the inline start script lays the page out as without
-  JavaScript, with focus left where it is. While the gate shows, the page is shown at the visitor's
-  next connect or skip, not on its own, with no intro and no sound, and focus moves to the main
-  area; the sound toggle then does nothing, as without JavaScript.
+  JavaScript. Focus stays where it was while the visitor can see it. Focus on the output, and focus
+  that the layout or its scroll to the fragment's target (or to the block kept at the top) takes off
+  the display, moves without scrolling to that section (or block) if it is on the display, and
+  otherwise to the first block on the display. While the gate shows, the page is shown at the
+  visitor's next connect or skip, not on its own, with no intro and no sound, and focus moves to the
+  main area; the sound toggle then does nothing, as without JavaScript.
 - The Content Security Policy allows each country domain of Google, as Google's guide to Tag Manager
   asks, from a dated copy of the list Google publishes
   (`pnpm --filter @jonathan-about/web google-domains` refreshes it).
