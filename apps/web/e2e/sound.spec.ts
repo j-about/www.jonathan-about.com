@@ -19,11 +19,18 @@ import {
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { holdClientEntry } from './support/start.ts';
-import { statusBar, waitForTerminal } from './support/terminal.ts';
+import { centreOn, openUntouched, statusBar, waitForTerminal } from './support/terminal.ts';
 
 function soundToggle(page: Page): Locator {
 	return statusBar(page).getByRole('button', { name: SEED.labels.sound });
 }
+
+function menuLink(page: Page, name: string): Locator {
+	return page.getByRole('navigation').getByRole('link', { name, exact: true });
+}
+
+/** The one audio context of the page, running the hum. */
+const HUM_RUNNING = [{ state: 'running', hum: true }];
 
 test.describe('sound', () => {
 	test('nothing plays before the first interaction; the hum lasts across pages', async ({
@@ -38,9 +45,9 @@ test.describe('sound', () => {
 		await page.locator('main h1').click();
 		await expect.poll(() => audioStates(page)).toEqual(['running']);
 
-		await page.getByRole('navigation').getByRole('link', { name: 'skills', exact: true }).click();
+		await menuLink(page, 'skills').click();
 		await expect(page).toHaveURL('/skills');
-		await page.getByRole('navigation').getByRole('link', { name: 'contact', exact: true }).click();
+		await menuLink(page, 'contact').click();
 		await expect(page).toHaveURL('/contact');
 		expect(await audioStates(page), 'the same context after navigation').toEqual(['running']);
 	});
@@ -56,6 +63,25 @@ test.describe('sound', () => {
 		expect(await audioStates(page)).toEqual([]);
 		await page.keyboard.press('a');
 		await expect.poll(() => audioStates(page)).toEqual(['running']);
+	});
+
+	test.describe('on a touch screen, after a full load', () => {
+		test.skip(({ hasTouch }) => !hasTouch, 'a tap needs a touch screen');
+
+		const taps: Record<string, { from: string; to: string; locate: (page: Page) => Locator }> = {
+			'on the page': { from: '/skills', to: '/skills', locate: (page) => page.locator('main h1') },
+			'on a menu link': { from: '/', to: '/skills', locate: (page) => menuLink(page, 'skills') },
+		};
+		for (const [where, { from, to, locate }] of Object.entries(taps)) {
+			test(`the first tap ${where} resumes the hum`, async ({ page }) => {
+				await recordAudioContexts(page);
+				const point = await centreOn(page, from, locate);
+				await openUntouched(page, from);
+				await page.touchscreen.tap(point.x, point.y);
+				await expect(page).toHaveURL(to);
+				await expect.poll(() => audioWithHum(page)).toEqual(HUM_RUNNING);
+			});
+		}
 	});
 
 	test('audio is suspended while the tab is hidden', async ({ page }) => {
@@ -121,9 +147,6 @@ test.describe('skipping the intro', () => {
 			await page.keyboard.press('Escape');
 		},
 	};
-
-	/** The one audio context of the page, running the hum. */
-	const HUM_RUNNING = [{ state: 'running', hum: true }];
 
 	for (const [way, skip] of Object.entries(ways)) {
 		test(`${way} before the application starts unlocks the sound: the hum starts`, async ({
