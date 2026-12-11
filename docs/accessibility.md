@@ -195,26 +195,31 @@ tests check, and the manual checks with screen readers that the automated tests 
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
   commands on screens that fit; every screen of every page at 320x568, with and without text
   spacing, ending at the bottom of the output area or above it, to the fraction of a pixel, with Tab
-  reaching neither the output nor a logo, whose drawing stays within its box; a project page at
-  320x568 that fits its screens without layout shift, its logo whole with text spacing (on its
-  screen with a mouse; on a page that scrolls on the touch screens, whose 44 px targets leave the
-  output too little room), and its logo scrolling whole in its box, the art never clipped, when the
-  website's script cannot start and without JavaScript (`e2e/start.spec.ts`); the command field as
-  wide as its placeholder and the `[ help ]` button inside the window at the six sizes, with and
-  without text spacing. `e2e/command-line.spec.ts` sets the longest placeholder Directus accepts (24
-  characters; it refuses 25) and checks the same at 320x568. `e2e/intro.spec.ts` plays the still
-  version of the intro at 320x568 and finds every letter of the name inside the window, in reading
-  order: on one line, and with WCAG text spacing wrapped. `e2e/labels.spec.ts` sets the longest
-  labels Directus accepts, the gate's connect label (30 characters; it refuses 31), those of the
-  menu, the `[ help ]` button, the status bar, its cookie settings button included (shown with fake
-  tracking IDs, Cookiebot and Google Tag Manager stubbed), and the gate's controls, and checks at
-  320x568, with and without text spacing, each label whole inside its button and the window, on one
-  line without text spacing, the connect button's focus outline and the cursor inside the window,
-  the cursor at its width, and nothing scrolling sideways. `e2e/reflow.spec.ts` loads every page and
-  the 404 page at 320x568 under WCAG text spacing, laid out by the website's script, laid out
-  without it when it cannot start, and without JavaScript, with classic scroll bars in desktop
-  Chromium, and checks that neither the page nor the output scrolls sideways and that no box passes
-  the edges of the main area or of the console.
+  reaching neither the output nor a logo, whose drawing stays within its box; an ASCII logo of
+  `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text size at 320x568, and one column more drawn
+  smaller; a project page at 320x568 that fits its screens without layout shift in Chromium, which
+  reports it, its logo whole with text spacing (on its screen with a mouse; on a page that scrolls
+  on the touch screens, whose 44 px targets leave the output too little room), and its logo
+  scrolling whole in its box, the art never clipped, when the website's script cannot start and
+  without JavaScript (`e2e/start.spec.ts`); the command field as wide as its placeholder and the
+  `[ help ]` button inside the window at the six sizes, with and without text spacing.
+  `e2e/command-line.spec.ts` sets the longest placeholder Directus accepts (24 characters; it
+  refuses 25) and checks the same at 320x568. `e2e/intro.spec.ts` plays the still version of the
+  intro at 320x568 and finds every letter of the name inside the window, in reading order: on one
+  line, and with WCAG text spacing wrapped. `e2e/labels.spec.ts` sets the longest labels Directus
+  accepts, the gate's connect label (30 characters; it refuses 31), those of the menu, the
+  `[ help ]` button, the status bar, its cookie settings button included (shown with fake tracking
+  IDs, Cookiebot and Google Tag Manager stubbed), and the gate's controls, and checks at 320x568,
+  with and without text spacing, each label whole inside its button and the window, on one line
+  without text spacing, the connect button's focus outline and the cursor inside the window, the
+  cursor at its width, and nothing scrolling sideways. `e2e/reflow.spec.ts` loads every page and the
+  404 page at 320x568 under WCAG text spacing, laid out by the website's script, laid out without it
+  when it cannot start, and without JavaScript, with classic scroll bars in desktop Chromium, and
+  checks that neither the page nor the output scrolls sideways and that no box passes the edges of
+  the main area or of the console. It also draws an ASCII logo of `SMALLEST_VIEWPORT_COLUMNS`
+  columns at 320x568 within its box, between the gutters: at the text size on a page split into
+  screens, which shows no scroll bar, and whole, without scrolling in its box, on a page laid out as
+  a document when the website's script cannot start, smaller beside a classic scroll bar.
 - **Targets** (`e2e/targets.spec.ts`): every link, button and field of every screen of every page
   and of the 404 page, and of the log after `help`, an unknown command, `ls` and a completion, at
   least 24 px wide and high with a mouse at 320x568 and 1280x800, and 44 px on the touch screens of
