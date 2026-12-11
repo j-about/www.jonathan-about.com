@@ -20,32 +20,35 @@
  * stylesheet lays the terminal out as in `fit` mode, so splitting does not
  * move anything on the first screen.
  *
- * Each split shows the screen that holds its anchor: the fragment's target
- * or the first block of the `?page` screen for a new page, the last block
- * for a command's output, the first block of the screen the visitor moves
- * to. A split for any other change keeps the screen of the focused block,
- * or of the anchor. When the page scrolls instead, a new page scrolls to its
- * fragment's target, a page that leaves fit mode scrolls to its anchor, and
- * a page split again in scroll mode keeps the focused element on the display
- * if it was there (`app/lib/focus.ts`), and otherwise the block at the top of
- * the window where it was. When a link changes the fragment, or opens a
- * page at one (React Router pushes or replaces the location; links to a
- * fragment of the output are followed by `app/lib/fragment-links.ts`), the
- * fragment's target takes focus once it is shown, on its screen or scrolled
- * into view. The location the document was loaded at leaves focus where the
- * browser puts it; when the page scrolls, focus on an element that the
- * scroll to the fragment's target takes off the display moves to the target,
- * or to the first block on the display (`keepFocusedElementOnDisplay`).
- * Focus on the output itself, which a browser can give it while it scrolls
- * on its own before the first split, moves to the fragment's target or the
- * first block on the display once the page is split or scrolls, when the
- * output no longer does (`keepFocusOffOutput`).
- * After Back or Forward within the page (a pop), once the place of the entry
- * is restored (as its screen is shown, or once the page has scrolled back to
- * it), focus that the visitor cannot see moves to the fragment's target if
- * it is on the display, and otherwise to the first block on the display
- * (`keepFocusOnDisplay`, `app/lib/focus.ts`); focus the visitor can see
- * stays where it is.
+ * Each split shows the screen that holds its anchor: the fragment's target or
+ * the first block of the `?page` screen for a new page, the last block for a
+ * command's output, the first block of the screen the visitor moves to. A
+ * split for any other change keeps the screen of the focused block, or of the
+ * anchor. When the page scrolls instead, a new page scrolls to its fragment's
+ * target, a page that leaves fit mode scrolls to its anchor, and a page split
+ * again in scroll mode keeps the focused element on the display if it was
+ * there (`app/lib/focus.ts`), and otherwise the block at the top of the
+ * window where it was. When a link changes the fragment, or opens a page at
+ * one (React Router pushes or replaces the location; links to a fragment of
+ * the output are followed by `app/lib/fragment-links.ts`), the fragment's
+ * target takes focus once it is shown, on its screen or scrolled into view;
+ * so it does for a fragment that the browser navigates to itself, typed in
+ * the address bar, a new entry that the router reports as a pop
+ * (`createdByBrowser`, `app/lib/scroll.ts`), where the browser would move
+ * focus to the document. The location the document was loaded at leaves focus
+ * where the browser puts it; when the page scrolls, focus on an element that
+ * the scroll to the fragment's target takes off the display moves to the
+ * target, or to the first block on the display
+ * (`keepFocusedElementOnDisplay`). Focus on the output itself, which a
+ * browser can give it while it scrolls on its own before the first split,
+ * moves to the fragment's target or the first block on the display once the
+ * page is split or scrolls, when the output no longer does
+ * (`keepFocusOffOutput`). After Back or Forward within the page (a pop), once
+ * the place of the entry is restored (as its screen is shown, or once the
+ * page has scrolled back to it), focus that the visitor cannot see moves to
+ * the fragment's target if it is on the display, and otherwise to the first
+ * block on the display (`keepFocusOnDisplay`, `app/lib/focus.ts`); focus the
+ * visitor can see stays where it is.
  *
  * The screen of a new page comes from the location React Router shows,
  * which a navigation changes once the next page's data has arrived; the
@@ -92,6 +95,7 @@ import {
 	showAllBlocks,
 	showScreen,
 } from './screens.ts';
+import { createdByBrowser } from './scroll.ts';
 
 export type ScreensMode = 'fit' | 'scroll';
 
@@ -194,6 +198,18 @@ function holdScroll(blocks: readonly HTMLElement[], focused: Element | null): Sc
 	return null;
 }
 
+/**
+ * Scrolls the document so that the top of `element` is at the top of the
+ * window, as far as the document scrolls: what `element.scrollIntoView()`
+ * does when only the document scrolls. Firefox can leave `scrollIntoView`
+ * without effect on an element it has just scrolled into view itself, as the
+ * target of a fragment typed in the address bar, once the measure step has
+ * taken the document back to its top; scrolling the document works there.
+ */
+function scrollToTop(element: Element): void {
+	window.scrollBy(0, element.getBoundingClientRect().top);
+}
+
 /** Scrolls the document so that the element of `hold` is at its top. */
 function restoreScroll(hold: ScrollHold): void {
 	if (hold.element.isConnected) {
@@ -206,8 +222,12 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const navigationType = useNavigationType();
 	/** The location shown, once committed. */
 	const shownRef = useRef<Address>(location);
-	/** How the location shown was reached: `POP` for the document's own and for Back and Forward. */
-	const navigationRef = useRef<NavigationType>(navigationType);
+	/**
+	 * Whether the browser restores the location shown: the one the document was loaded at, or an
+	 * entry reached again with Back or Forward. Not for a pop to an entry that the browser has
+	 * just created for a fragment (`createdByBrowser`), shown as a link to that fragment is.
+	 */
+	const restoredRef = useRef(true);
 	/** Key and path of the location shown last, `null` before the first. */
 	const lastShownRef = useRef<{ readonly key: string; readonly pathname: string } | null>(null);
 	/** Whether the location shown was reached with Back or Forward within the page shown before. */
@@ -229,15 +249,16 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 
 	useLayoutEffect(() => {
 		const previous = lastShownRef.current;
+		const restored = navigationType === NavigationType.Pop && !createdByBrowser(location.key);
 		popWithinPageRef.current =
-			navigationType === NavigationType.Pop &&
+			restored &&
 			previous !== null &&
 			previous.key !== location.key &&
 			previous.pathname === location.pathname;
 		documentLocationRef.current = previous === null;
 		lastShownRef.current = { key: location.key, pathname: location.pathname };
 		shownRef.current = location;
-		navigationRef.current = navigationType;
+		restoredRef.current = restored;
 	}, [location, navigationType]);
 
 	const output = useCallback((): HTMLElement | null => {
@@ -394,14 +415,14 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				setState({ position: 1, count: 1, mode: 'scroll' });
 				replacePageParameter(shown, 1);
 				if (fragment !== null) {
-					fragment.scrollIntoView();
+					scrollToTop(fragment);
 					if (documentLocationRef.current) {
 						keepFocusedElementOnDisplay(element, fragment);
 					}
 				} else if (hold !== null) {
 					restoreScroll(hold);
-				} else if (previousMode === 'fit' && anchorBlock > 0) {
-					anchor?.scrollIntoView();
+				} else if (previousMode === 'fit' && anchor !== null && anchorBlock > 0) {
+					scrollToTop(anchor);
 				}
 			} else {
 				present(
@@ -414,7 +435,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			keepFocusOffOutput(element, fragment);
 			if (
 				fragment !== null &&
-				navigationRef.current !== NavigationType.Pop &&
+				!restoredRef.current &&
 				(plan.mode === 'scroll' || anchor === fragment)
 			) {
 				focusUntilBlur(fragment);
