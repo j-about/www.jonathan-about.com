@@ -31,7 +31,8 @@ function runGateScript(): void {
 /**
  * Leaves the document as before the inline script ran: its listeners stay on
  * the document and the window, so its state is marked started and its queue
- * ready, which makes them leave every event alone.
+ * ready, which makes them leave every event alone, and a pointer is pressed,
+ * after which it gives focus to nothing.
  */
 function retireGateScript(): void {
 	if (window.jaStart !== undefined) {
@@ -40,6 +41,7 @@ function retireGateScript(): void {
 	if (window.jaGate !== undefined) {
 		window.jaGate.ready = true;
 	}
+	document.dispatchEvent(new Event('pointerdown'));
 	Reflect.deleteProperty(window, 'jaStart');
 	Reflect.deleteProperty(window, 'jaGate');
 	document.documentElement.removeAttribute(GATE_ATTRIBUTE);
@@ -275,6 +277,143 @@ describe('GATE_SCRIPT after the intro was seen', () => {
 		expect(document.documentElement.hasAttribute(GATE_ATTRIBUTE)).toBe(false);
 		expect(window.jaGate).toBeUndefined();
 		retireGateScript();
+	});
+});
+
+describe('GATE_SCRIPT giving focus to the connect button', () => {
+	/** Animation frame callbacks requested and not run yet. */
+	let frames: FrameRequestCallback[] = [];
+
+	/** Runs the frame callbacks requested so far, as the next rendering update does. */
+	function nextFrame(): void {
+		const due = frames;
+		frames = [];
+		for (const callback of due) {
+			callback(performance.now());
+		}
+	}
+
+	beforeEach(() => {
+		frames = [];
+		vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+		Reflect.deleteProperty(window, 'jaGate');
+		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+		document.body.replaceChildren();
+		runGateScript();
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		retireGateScript();
+		document.body.replaceChildren();
+	});
+
+	it('focuses it, without scrolling, at the first frame it is in the document', () => {
+		nextFrame();
+		expect(frames, 'waiting for the button').toHaveLength(1);
+		const { connect } = renderGate();
+		const focus = vi.spyOn(connect, 'focus');
+		nextFrame();
+		expect(document.activeElement).toBe(connect);
+		expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+		expect(frames, 'done').toHaveLength(0);
+	});
+
+	it('leaves focus on what has it, and leaves the button to the visitor afterwards', () => {
+		const { connect, link } = renderGate();
+		link.focus();
+		nextFrame();
+		expect(document.activeElement).toBe(link);
+		link.blur();
+		nextFrame();
+		expect(document.activeElement).not.toBe(connect);
+		expect(frames).toHaveLength(0);
+	});
+
+	it('focuses nothing once the gate no longer shows', () => {
+		const { connect } = renderGate();
+		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+		nextFrame();
+		expect(document.activeElement).not.toBe(connect);
+		expect(frames).toHaveLength(0);
+	});
+
+	it('stops waiting for the button once the application has taken over', () => {
+		nextFrame();
+		queue().ready = true;
+		nextFrame();
+		expect(frames).toHaveLength(0);
+	});
+
+	describe('after the load event, where the browser has cleared focus scrolling to the target of the fragment', () => {
+		beforeEach(() => {
+			vi.useFakeTimers();
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		/** Renders the gate, focuses the button at the first frame, then clears focus as the browser does. */
+		function focusThenClear(): ReturnType<typeof renderGate> {
+			const gate = renderGate();
+			nextFrame();
+			expect(document.activeElement).toBe(gate.connect);
+			gate.connect.blur();
+			return gate;
+		}
+
+		/** Fires the load event, then runs the tasks it queued. */
+		function load(): void {
+			window.dispatchEvent(new Event('load'));
+			vi.runAllTimers();
+		}
+
+		it('gives the button focus again, without scrolling, in a task queued from the load event', () => {
+			const { connect } = focusThenClear();
+			const focus = vi.spyOn(connect, 'focus');
+			window.dispatchEvent(new Event('load'));
+			expect(document.activeElement, 'during the load event').not.toBe(connect);
+			vi.runAllTimers();
+			expect(document.activeElement).toBe(connect);
+			expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+		});
+
+		it('also once the application has taken over the gate', () => {
+			const { connect } = focusThenClear();
+			queue().ready = true;
+			load();
+			expect(document.activeElement).toBe(connect);
+		});
+
+		it('leaves focus where it is when something has it', () => {
+			const { connect, link } = focusThenClear();
+			link.focus();
+			load();
+			expect(document.activeElement).not.toBe(connect);
+		});
+
+		for (const [interaction, event] of [
+			['a pointer pressed', () => new PointerEvent('pointerdown', { bubbles: true })],
+			['a key pressed', () => new KeyboardEvent('keydown', { key: 'Shift', bubbles: true })],
+		] as const) {
+			it(`leaves focus to the visitor once they have ${interaction}`, () => {
+				const { connect } = focusThenClear();
+				document.body.dispatchEvent(event());
+				load();
+				expect(document.activeElement).not.toBe(connect);
+			});
+		}
+
+		it('focuses nothing once the gate no longer shows', () => {
+			const { connect } = focusThenClear();
+			document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+			load();
+			expect(document.activeElement).not.toBe(connect);
+		});
 	});
 });
 
