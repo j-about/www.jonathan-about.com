@@ -123,7 +123,9 @@ tests check, and the manual checks with screen readers that the automated tests 
   prompt leaves it too little room. Button labels stay on one line within the maximum lengths of the
   content model, the gate's connect label beside its cursor included
   ([`content-model.md`](./content-model.md)), and wrap inside their button where user spacing makes
-  them wider than their row.
+  them wider than their row. The still version of the intro (reduced motion) sets the name on one
+  line; under user text spacing that line wraps between words, and inside a word wider than the
+  screen between letters, so no letter leaves the screen.
 - **Targets.** Every link and button is at least 24 px wide and high, and 44 px on touch screens
   (`pointer: coarse`), also under WCAG text spacing: the links of the terminal, those of running
   text and the skip link included, and the buttons of the log are boxes padded to that height, and
@@ -186,7 +188,9 @@ tests check, and the manual checks with screen readers that the automated tests 
   website's script cannot start and without JavaScript (`e2e/start.spec.ts`); the command field as
   wide as its placeholder and the `[ help ]` button inside the window at the six sizes, with and
   without text spacing. `e2e/command-line.spec.ts` sets the longest placeholder Directus accepts (24
-  characters; it refuses 25) and checks the same at 320x568. `e2e/labels.spec.ts` sets the longest
+  characters; it refuses 25) and checks the same at 320x568. `e2e/intro.spec.ts` plays the still
+  version of the intro at 320x568 and finds every letter of the name inside the window, in reading
+  order: on one line, and with WCAG text spacing wrapped. `e2e/labels.spec.ts` sets the longest
   labels Directus accepts, the gate's connect label (30 characters; it refuses 31), those of the
   menu, the `[ help ]` button, the status bar and the gate's controls, and checks at 320x568, with
   and without text spacing, each label whole inside its button and the window, on one line without
