@@ -8,7 +8,12 @@
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computeIntroTimeline, introTimingFromContent } from '@jonathan-about/shared/intro';
+import {
+	computeIntroTimeline,
+	INTRO_TITLE_MAX_CHARACTERS,
+	introTimingFromContent,
+	introTitleLength,
+} from '@jonathan-about/shared/intro';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readSeedContent, type SeedContent } from '../../src/runtime/seed.ts';
 import { readSchemaSnapshot, type SchemaSnapshot } from '../../src/runtime/sync-files.ts';
@@ -306,6 +311,13 @@ describe('content seed', () => {
 		expect(() =>
 			computeIntroTimeline(introTimingFromContent(content.intro_settings)),
 		).not.toThrow();
+	});
+
+	it('gives the intro a title that keeps its letters readable on the smallest phones', () => {
+		const title =
+			content.intro_settings.title_text ?? content.profile.full_name.trim().toUpperCase();
+		expect(introTitleLength(title)).toBeGreaterThan(0);
+		expect(introTitleLength(title)).toBeLessThanOrEqual(INTRO_TITLE_MAX_CHARACTERS);
 	});
 
 	it.each(Object.entries(SUPPLIED_LEGAL_TEXTS))(

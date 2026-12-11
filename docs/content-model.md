@@ -54,13 +54,13 @@ them as collections. The collections are listed in this order in the Studio navi
 
 ### `profile`
 
-| Field       | Type        | Required | Validation                                    | Notes                                  |
-| ----------- | ----------- | -------- | --------------------------------------------- | -------------------------------------- |
-| `full_name` | string(60)  | yes      |                                               | `Jonathan About`                       |
-| `job_title` | string(60)  | yes      |                                               | `Software Engineer`                    |
-| `expertise` | json        | yes      | list of `{ label: string(60) }`, at least one | Ordered areas of expertise (repeater). |
-| `phone`     | string(16)  | yes      | E.164: `^\+[1-9][0-9]{6,14}$`                 | `+33183644580`                         |
-| `email`     | string(254) | yes      | `^[^\s@]+@[^\s@]+\.[^\s@]+$`                  | `contact@jonathan-about.com`           |
+| Field       | Type        | Required | Validation                                    | Notes                                                         |
+| ----------- | ----------- | -------- | --------------------------------------------- | ------------------------------------------------------------- |
+| `full_name` | string(60)  | yes      |                                               | `Jonathan About`; the intro title when `title_text` is empty. |
+| `job_title` | string(60)  | yes      |                                               | `Software Engineer`                                           |
+| `expertise` | json        | yes      | list of `{ label: string(60) }`, at least one | Ordered areas of expertise (repeater).                        |
+| `phone`     | string(16)  | yes      | E.164: `^\+[1-9][0-9]{6,14}$`                 | `+33183644580`                                                |
+| `email`     | string(254) | yes      | `^[^\s@]+@[^\s@]+\.[^\s@]+$`                  | `contact@jonathan-about.com`                                  |
 
 ### `site_settings`
 
@@ -115,7 +115,7 @@ replays the title and the boot messages from the unsaved form values.
 
 | Group                          | Field                            | Seed                                       | Meaning                                                                                          |
 | ------------------------------ | -------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| Texts (`group_texts`)          | `title_text`                     | empty                                      | string(40). Name shown in phase 3; empty: profile full name in capitals.                         |
+| Texts (`group_texts`)          | `title_text`                     | empty                                      | string(40), 17 characters at most. Phase 3 name, one line; empty: profile full name in capitals. |
 | Texts                          | `traced_number`                  | empty                                      | string(24), `^\+?[0-9]+( [0-9]+)*$`. Number of phase 6; empty: profile phone.                    |
 | Texts                          | `dive_digit_index`               | empty                                      | 0–30. Zero-based index of the dive digit among the digits of the traced number; empty: the last. |
 | Rain (`group_rain`)            | `phase1_duration_ms`             | 2000                                       | Rain columns start from the top edge until full density.                                         |
@@ -138,6 +138,27 @@ replays the title and the boot messages from the unsaved form values.
 | Dive                           | `phase9_duration_ms`             | 1800                                       | Black.                                                                                           |
 | Dive                           | `phase10_duration_ms`            | 1200                                       | Point of light, bloom, terminal fade-in.                                                         |
 | Dive                           | `phase10_terminal_fade_start_ms` | 500                                        | Offset at which the terminal starts fading in.                                                   |
+
+The intro sets its title on one line ([intro](./intro.md#device-adaptation)), so the length of
+`title_text` follows that layout at 320 × 568. The line takes at most 90 % of the width, 288 px, and
+a title of n characters makes at most 2n − 1 cells, as a space between words becomes three empty
+cells. With letters of 14 px, the smallest terminal text (`NARROW_FONT_SIZE_PX` of
+`@jonathan-about/shared/terminal`), a cell is 8.39 px wide and 34 cells fit: 17 characters make 33
+cells, 18 make 35. The validation of `title_text` (`^.{0,17}$`, or empty) keeps the title to
+`INTRO_TITLE_MAX_CHARACTERS` (17) of `@jonathan-about/shared/intro`, spaces included; the column
+stays string(40), as shrinking it is a destructive schema change
+([architecture](./architecture.md#destructive-schema-changes)).
+`packages/intro/test/title-limit.test.ts` reads the validation from the versioned schema and checks
+with `computeLayout` that the longest title it accepts keeps its letters at 14 px or more at
+320 × 568, and that one more character takes them below.
+
+An empty `title_text` stands for `profile.full_name` in capitals, which keeps its 60 characters: the
+full name is also the heading of the home page and the `name` of the JSON-LD `Person`, where a
+longer name belongs, and `title_text` exists to give the intro a shorter form. Field validation
+cannot compare two collections, so the Studio warns instead: the note of `full_name` says that a
+name of more than 17 characters needs a shorter `title_text`, and the `intro-preview` of the intro
+settings shows a warning with the number of characters and how to shorten the title whenever the
+title it previews, typed or taken from the profile, is longer than 17 characters.
 
 The Studio refuses to save a field outside its range, with the field's validation message. The
 durations and offsets have validation rules. Directus field validation cannot reach the items of a

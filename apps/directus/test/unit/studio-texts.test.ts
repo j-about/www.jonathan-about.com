@@ -9,6 +9,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { INTRO_TITLE_MAX_CHARACTERS } from '@jonathan-about/shared/intro';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
 	dataDirectory,
@@ -193,6 +194,24 @@ describe('Studio texts of the versioned configuration', () => {
 			const value = String(note.value);
 			expect(value).toMatch(/Google[^,.;]*Once per page/);
 			expect(value).toMatch(/Once per event[^,.;]*History Change/);
+		}
+	});
+
+	it('state the length limit of the intro title where the title and the profile name are edited', () => {
+		const keys = [
+			'ja_note_intro_settings_title_text',
+			'ja_validation_intro_settings_title_text',
+			'ja_note_profile_full_name',
+		];
+		const limit: Readonly<Record<(typeof LANGUAGES)[number], string>> = {
+			'en-US': `${INTRO_TITLE_MAX_CHARACTERS} characters`,
+			'fr-FR': `${INTRO_TITLE_MAX_CHARACTERS} caractères`,
+		};
+		for (const key of keys) {
+			for (const language of LANGUAGES) {
+				const row = translations.find((entry) => entry.key === key && entry.language === language);
+				expect(String(row?.value), `${key} (${language})`).toContain(limit[language]);
+			}
 		}
 	});
 

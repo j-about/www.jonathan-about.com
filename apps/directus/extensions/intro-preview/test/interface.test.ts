@@ -333,6 +333,58 @@ describe('intro-preview interface', () => {
 		expect(button(view, 'intro-preview-play').disabled).toBe(false);
 	});
 
+	it('warns while the Title field holds more characters than one line takes on the smallest phones', async () => {
+		const { view, values } = await mountPreview();
+		expect(view.find('[data-testid="intro-preview-title-length"]').exists()).toBe(false);
+		values.value = { ...values.value, title_text: 'JONATHAN ABOUT DEV' };
+		await nextTick();
+		const notice = text(view, 'intro-preview-title-length');
+		expect(notice).toContain('The title is too long for the smallest phones');
+		expect(notice).toContain(
+			'The title has 18 characters. The intro shows it on a single line, so beyond 17 characters, spaces included, its letters are smaller than 14 px on a phone 320 px wide. Shorten it to 17 characters at most.',
+		);
+		expect(
+			view
+				.get('[data-testid="intro-preview-title-length"]')
+				.element.parentElement?.getAttribute('role'),
+		).toBe('status');
+		values.value = { ...values.value, title_text: '  JONATHAN ABOUT D  ' };
+		await nextTick();
+		expect(view.find('[data-testid="intro-preview-title-length"]').exists()).toBe(false);
+	});
+
+	it('warns when the profile name in capitals stands for an empty Title field and is too long', async () => {
+		studio.answerWith(() =>
+			Promise.resolve({ data: { data: { full_name: 'Jean-Baptiste de La Rochefoucauld' } } }),
+		);
+		const { view, values } = await mountPreview();
+		expect(text(view, 'intro-preview-title-text')).toBe('JEAN-BAPTISTE DE LA ROCHEFOUCAULD');
+		expect(text(view, 'intro-preview-title-length')).toContain(
+			'The title is the profile name in capitals, which has 33 characters. The intro shows it on a single line, so beyond 17 characters, spaces included, its letters are smaller than 14 px on a phone 320 px wide. Enter a title of 17 characters at most in the Title field.',
+		);
+		values.value = { ...values.value, title_text: 'J-B ROCHEFOUCAULD' };
+		await nextTick();
+		expect(view.find('[data-testid="intro-preview-title-length"]').exists()).toBe(false);
+	});
+
+	it('words the title length warning in French in the French Studio', async () => {
+		studio.answerWith(() =>
+			Promise.resolve({ data: { data: { full_name: 'Jean-Baptiste de La Rochefoucauld' } } }),
+		);
+		const { view, values } = await mountPreview({ locale: 'fr-FR' });
+		const reason = `L’intro l’affiche sur une seule ligne${NBSP}: au-delà de 17 caractères, espaces compris, ses lettres font moins de 14 px sur un téléphone de 320 px de large.`;
+		expect(text(view, 'intro-preview-title-length')).toContain(
+			`Le titre est le nom du profil en capitales, qui compte 33 caractères. ${reason} Saisissez un titre de 17 caractères au plus dans le champ Titre.`,
+		);
+		values.value = { ...values.value, title_text: 'JEAN-BAPTISTE DE LA' };
+		await nextTick();
+		const notice = text(view, 'intro-preview-title-length');
+		expect(notice).toContain('Le titre est trop long pour les plus petits téléphones');
+		expect(notice).toContain(
+			`Le titre compte 19 caractères. ${reason} Raccourcissez-le à 17 caractères au plus.`,
+		);
+	});
+
 	it('speaks French in the French Studio', async () => {
 		const { view } = await mountPreview({ locale: 'fr-FR' });
 		expect(button(view, 'intro-preview-play').textContent?.trim()).toBe('Lire');

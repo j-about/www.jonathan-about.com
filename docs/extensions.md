@@ -10,7 +10,7 @@ French, English otherwise.
 | Extension       | Interface id    | Field                          | Field type                   | Bundle  |
 | --------------- | --------------- | ------------------------------ | ---------------------------- | ------- |
 | `ascii-art`     | `ascii-art`     | `projects.ascii_logo`          | `text`                       | 31.4 kB |
-| `intro-preview` | `intro-preview` | `intro_settings.intro_preview` | alias, no data, presentation | 52.4 kB |
+| `intro-preview` | `intro-preview` | `intro_settings.intro_preview` | alias, no data, presentation | 53.7 kB |
 
 The fields are assigned in the versioned configuration (`apps/directus/sync/`). The hooks run on
 saves: `intro-validation` (2.6 kB bundle) checks the repeaters of `intro_settings`, and
@@ -79,7 +79,12 @@ the wrong order) in the Studio language, with the labels of the form fields, and
 the values, for example "Première lettre à (3 000 ms) vient après Dernière lettre à (1 600 ms) :
 diminuez la première valeur ou augmentez la seconde." An empty Title field stands for the profile
 `full_name` in capitals, read with the Studio's API client (`useApi`); when it cannot be read, a
-warning says so.
+warning says so. When the previewed title, typed or taken from the profile, has more than 17
+characters (`INTRO_TITLE_MAX_CHARACTERS` of `@jonathan-about/shared/intro`), a warning gives its
+number of characters, explains that the intro sets it on one line, where its letters would be
+smaller than 14 px on a phone 320 px wide, and says how to fix it: shorten the Title field, or fill
+it with a title of 17 characters at most when the profile name stands for it. The Studio refuses to
+save a longer Title ([content model](./content-model.md#intro_settings)).
 
 Play, Pause, Resume, Stop and Replay are Studio buttons. A status line announces the phase being
 played (`role="status"`), and the screen itself is hidden from assistive technologies. Below the

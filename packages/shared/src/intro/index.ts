@@ -32,3 +32,4 @@ export {
 	type IntroTimingValue,
 	introTimingValueName,
 } from './timing-problem.ts';
+export { INTRO_TITLE_MAX_CHARACTERS, introTitleLength } from './title.ts';

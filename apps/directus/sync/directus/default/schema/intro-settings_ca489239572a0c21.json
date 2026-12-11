@@ -2020,8 +2020,25 @@
             "translation": "Titre"
           }
         ],
-        "validation": null,
-        "validation_message": null,
+        "validation": {
+          "_and": [
+            {
+              "_or": [
+                {
+                  "title_text": {
+                    "_null": true
+                  }
+                },
+                {
+                  "title_text": {
+                    "_regex": "^.{0,17}$"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "validation_message": "$t:ja_validation_intro_settings_title_text",
         "width": "half"
       },
       "schema": {

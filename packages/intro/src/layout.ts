@@ -29,7 +29,13 @@ export const CURSOR_TOP = 0.2;
 const TERMINAL_RIGHT_MARGIN = 0.05;
 /** Preferred font size of the boot messages, as a fraction of the screen height. */
 const TERMINAL_FONT_HEIGHT = 0.042;
-/** Smallest font size of the boot messages. */
+/**
+ * Smallest font size of the boot messages: that of terminal text on the
+ * narrowest screens, `NARROW_FONT_SIZE_PX` of `@jonathan-about/shared/terminal`
+ * (a unit test compares them). The engine does not import that module: the
+ * website's build puts the modules the engine imports into the intro chunk,
+ * and every page, which needs that module, would then load the chunk.
+ */
 export const TERMINAL_FONT_MIN_PX = 14;
 const TERMINAL_FONT_MAX_PX = 34;
 /** Line height of the boot messages, in em. */
