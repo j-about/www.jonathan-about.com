@@ -22,7 +22,10 @@
  * the router starts, `keyHistoryEntries` gives the current entry a key of its
  * own, kept in its state across reloads, and gives one to each new entry as
  * the browser reports it (`popstate`), before the router reads it: each
- * entry is then a new location, with its own position.
+ * entry is then a new location, with its own position. The router reports
+ * both a new entry and one reached again with Back or Forward as a pop;
+ * `createdByBrowser` tells them apart, the new entry being the one without a
+ * key when `popstate` reports it.
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -76,15 +79,26 @@ function createKey(): string {
 	return Math.random().toString(36).slice(2, 10);
 }
 
-/** Gives the current history entry a key in its state when it has none. */
-export function keyHistoryEntry(history: History = window.history): void {
+/**
+ * Gives the current history entry a key in its state when it has none;
+ * returns that key, or `null` when the entry has one already.
+ */
+export function keyHistoryEntry(history: History = window.history): string | null {
 	const state: unknown = history.state;
 	const entry: object = typeof state === 'object' && state !== null ? state : {};
 	if (typeof Reflect.get(entry, 'key') === 'string') {
-		return;
+		return null;
 	}
-	history.replaceState({ ...entry, key: createKey() }, '');
+	const key = createKey();
+	history.replaceState({ ...entry, key }, '');
+	return key;
 }
+
+/**
+ * The key that `keyHistoryEntries` gave the entry of the latest `popstate`,
+ * `null` when that entry had a key already.
+ */
+let createdKey: string | null = null;
 
 /**
  * Keys the current history entry (`keyHistoryEntry`), then every entry the
@@ -93,13 +107,25 @@ export function keyHistoryEntry(history: History = window.history): void {
  */
 export function keyHistoryEntries(): () => void {
 	const onPop = (): void => {
-		keyHistoryEntry();
+		createdKey = keyHistoryEntry();
 	};
+	createdKey = null;
 	keyHistoryEntry();
 	window.addEventListener('popstate', onPop);
 	return () => {
 		window.removeEventListener('popstate', onPop);
 	};
+}
+
+/**
+ * Whether the history entry of `key` is the one that the browser has just
+ * created, without state, for a fragment it navigated to itself (typed in the
+ * address bar, or a link it followed): `keyHistoryEntries` gave it its key at
+ * the latest `popstate`. An entry reached again with Back or Forward has its
+ * key already when `popstate` reports it, also one that the browser created.
+ */
+export function createdByBrowser(key: string): boolean {
+	return key === createdKey;
 }
 
 export function useScrollRestoration(): void {

@@ -4,9 +4,8 @@
  *
  * Followed by the browser, such a link creates a history entry without state
  * that the router learns of only from `popstate`, as it learns of Back and
- * Forward (`app/lib/scroll.ts` gives the entry a key), after which the
- * terminal moves focus only where the visitor cannot see it, and Firefox does
- * not even report a link to the fragment the address already names.
+ * Forward (`app/lib/scroll.ts` gives the entry a key), and Firefox does not
+ * even report a link to the fragment the address already names.
  * `useFragmentLinks` therefore follows these links on the client, as the
  * website's other links are followed: a new history entry with a key of its
  * own, or the current entry replaced when the link names the address shown,

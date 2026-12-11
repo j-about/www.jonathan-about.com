@@ -10,11 +10,13 @@ import { SEED } from './support/seed.ts';
 import { holdClientEntry, holdLoad } from './support/start.ts';
 import {
 	announcer,
+	commandInput,
 	expectFocusOnDisplay,
 	expectFocusVisible,
 	expectTabGoesOn,
 	nextFrames,
 	output,
+	pagePrompt,
 	pagerPosition,
 	readLayoutWhenParsed,
 	runCommand,
@@ -26,6 +28,10 @@ declare global {
 	interface Window {
 		/** The element that the first key pressed in the page moved focus to. */
 		focusedByFirstKey?: EventTarget | null;
+		/** Set in a document to tell whether a navigation keeps it. */
+		e2eSameDocument?: boolean;
+		/** The focused element when the browser last reported Back or Forward (`popstate`). */
+		e2eFocusAtPop?: Element | null;
 	}
 }
 
@@ -260,6 +266,35 @@ test.describe('focus after a link to a fragment of the page', () => {
 	if (first === undefined || before === undefined) {
 		throw new Error('the seed has fewer than two legal sections');
 	}
+
+	/**
+	 * Opens the address shown with the fragment `slug`, as typing it in the
+	 * address bar does: the browser creates a new entry in the same document.
+	 */
+	async function typeFragment(page: Page, slug: string): Promise<void> {
+		const address = new URL(page.url());
+		address.hash = slug;
+		await page.evaluate(() => {
+			window.e2eSameDocument = true;
+		});
+		await page.goto(address.href);
+		expect(
+			await page.evaluate(() => window.e2eSameDocument),
+			`#${slug} typed: the same document`,
+		).toBe(true);
+	}
+
+	/** How a test creates the history entry of a fragment of `/legal`, its target then focused. */
+	const fragmentEntries = [
+		{
+			name: 'a link of the contents',
+			open: async (page: Page, slug: string): Promise<void> => {
+				await output(page).locator(`.toc a[href="#${slug}"]`).focus();
+				await page.keyboard.press('Enter');
+			},
+		},
+		{ name: 'a fragment typed in the address bar', open: typeFragment },
+	];
 	for (const { name, viewport, mode } of windows) {
 		test(`links of the contents of /legal at ${name}, one after another and the same one twice, focus their section`, async ({
 			page,
@@ -292,33 +327,45 @@ test.describe('focus after a link to a fragment of the page', () => {
 		});
 	}
 
-	test('Back and Forward keep focus on the display when /legal scrolls', async ({ page }) => {
-		await page.setViewportSize({ width: 640, height: 360 });
-		await page.goto('/legal');
-		await waitForTerminal(page);
-		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
-		const scrollY = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY));
-		await output(page).locator(`.toc a[href="#${before.slug}"]`).focus();
-		await page.keyboard.press('Enter');
-		await expect(output(page).locator(`section#${before.slug}`)).toBeFocused();
-		const later = output(page).locator(`section#${section.slug} a`).first();
-		await later.focus();
-		await expect(later).toBeInViewport();
-		const place = await scrollY();
-		expect(place, 'the link is further down').toBeGreaterThan(0);
+	for (const { name, open } of fragmentEntries) {
+		test(`Back and Forward to the entry of ${name} keep focus on the display when /legal scrolls`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width: 640, height: 360 });
+			await page.goto('/legal');
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+			const scrollY = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY));
+			await open(page, before.slug);
+			await expect(output(page).locator(`section#${before.slug}`)).toBeFocused();
+			const later = output(page).locator(`section#${section.slug} a`).first();
+			await later.focus();
+			await expect(later).toBeInViewport();
+			const place = await scrollY();
+			expect(place, 'the link is further down').toBeGreaterThan(0);
 
-		await page.goBack();
-		await expect(page).not.toHaveURL(/#/);
-		await expect.poll(scrollY, { message: 'Back returns to the top of the page' }).toBe(0);
-		await expectFocusOnDisplay(page, 'after Back');
+			await page.goBack();
+			await expect(page).not.toHaveURL(/#/);
+			await expect.poll(scrollY, { message: 'Back returns to the top of the page' }).toBe(0);
+			await expectFocusOnDisplay(page, 'after Back');
 
-		await page.goForward();
-		await expect(page).toHaveURL(new RegExp(`#${before.slug}$`));
-		await expect.poll(scrollY, { message: 'Forward returns to the place left' }).toBe(place);
-		await expectFocusOnDisplay(page, 'after Forward');
-		await page.keyboard.press('Tab');
-		await expectFocusOnDisplay(page, 'after Tab');
-	});
+			await page.goForward();
+			await expect(page).toHaveURL(new RegExp(`#${before.slug}$`));
+			await expect.poll(scrollY, { message: 'Forward returns to the place left' }).toBe(place);
+			await expectFocusOnDisplay(page, 'after Forward');
+			await page.keyboard.press('Tab');
+			await expectFocusOnDisplay(page, 'after Tab');
+
+			// Another page, read from its main area, then Back to the entry.
+			await runCommand(page, 'cd skills');
+			await expect(pagePrompt(page)).toHaveText(/ cd skills$/);
+			await page.locator('main').focus();
+			await page.goBack();
+			await expect(page).toHaveURL(new RegExp(`#${before.slug}$`));
+			await expect(pagePrompt(page)).toHaveText(/ legal$/);
+			await expectFocusOnDisplay(page, 'after Back from another page');
+		});
+	}
 
 	test('Back and Forward keep focus on the screen shown when /legal is split', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
@@ -357,6 +404,80 @@ test.describe('focus after a link to a fragment of the page', () => {
 		await expect(pagerPosition(page)).toHaveText(firstScreen);
 		await expectFocusOnDisplay(page, 'after Forward to another fragment');
 		await expect(target(first.slug), 'after Forward to another fragment, its target').toBeFocused();
+	});
+
+	for (const { name, viewport, mode } of windows) {
+		test(`fragments typed in the address bar one after another at ${name} show their section, focused on the display, and Tab goes on from there`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(viewport);
+			await page.goto(sectionAddress);
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+			const link = output(page).locator(`section#${section.slug} a`).first();
+			await link.focus();
+			await expect(link).toBeInViewport();
+			for (const slug of [first.slug, before.slug]) {
+				await typeFragment(page, slug);
+				const label = `#${slug} typed`;
+				const target = output(page).locator(`section#${slug}`);
+				await expect(target.locator('h2'), `${label}: its section shown`).toBeInViewport();
+				await expectFocusOnDisplay(page, label);
+				await expect(target, `${label}: focus on its section`).toBeFocused();
+				await expectTabGoesOn(page, label);
+			}
+			// The entry of the first fragment typed, reached again: Back keeps focus on the display.
+			await page.goBack();
+			await expect(
+				output(page).locator(`section#${first.slug} h2`),
+				'after Back, the section of the first fragment typed',
+			).toBeInViewport();
+			await expectFocusOnDisplay(page, 'after Back to the first fragment typed');
+		});
+	}
+
+	test('Forward to the entry of a fragment typed in the address bar leaves focus the visitor can see where it is, when /legal is split', async ({
+		page,
+	}) => {
+		// Where focus is as the browser reports Back or Forward, before any script of the page hears of it.
+		await page.addInitScript(() => {
+			window.addEventListener(
+				'popstate',
+				() => {
+					window.e2eFocusAtPop = document.activeElement;
+				},
+				{ capture: true },
+			);
+		});
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'fit');
+		await typeFragment(page, section.slug);
+		const target = output(page).locator(`section#${section.slug}`);
+		await expect(target, 'the typed fragment, its section').toBeFocused();
+		const screen = (await pagerPosition(page).textContent()) ?? '';
+		expect(screen, 'the section is on a later screen').not.toMatch(/^1\//);
+
+		await page.goBack();
+		await expect(pagerPosition(page)).toHaveText(/^1\//);
+		await expectFocusOnDisplay(page, 'after Back');
+		const input = commandInput(page);
+		await input.focus();
+
+		await page.goForward();
+		await expect(pagerPosition(page), 'Forward shows the screen of the section').toHaveText(screen);
+		await nextFrames(page);
+		if (await input.evaluate((element) => window.e2eFocusAtPop === element)) {
+			await expect(input, 'after Forward, the command line keeps focus').toBeFocused();
+		} else {
+			// Firefox and WebKit move focus to the document as they return to the entry's fragment.
+			await expect(
+				target,
+				'after Forward, focus moved to the document goes to the section',
+			).toBeFocused();
+		}
+		await expectFocusOnDisplay(page, 'after Forward');
 	});
 
 	/**

@@ -16,13 +16,14 @@
  *   (`app/lib/use-screens.ts`), also when the address already names it: a
  *   browser focuses a fragment's target only when it takes focus, and
  *   otherwise moves focus to the document. The target takes focus until it
- *   loses it, as a block does. A page loaded with a fragment shows its
- *   target and leaves focus where the browser puts it, the document
- *   included. When that page scrolls instead of being split, focus on an
- *   element that the scroll to the target takes off the display (where Tab
- *   had moved it, or where the inline script of `<head>` gave it back, in
- *   `app/lib/start.ts`) moves to the target, or to the first block on the
- *   display (`keepFocusedElementOnDisplay`).
+ *   loses it, as a block does. So does the target of a fragment that the
+ *   browser navigates to itself, typed in the address bar. A page loaded
+ *   with a fragment shows its target and leaves focus where the browser puts
+ *   it, the document included. When that page scrolls instead of being
+ *   split, focus on an element that the scroll to the target takes off the
+ *   display (where Tab had moved it, or where the inline script of `<head>`
+ *   gave it back, in `app/lib/start.ts`) moves to the target, or to the
+ *   first block on the display (`keepFocusedElementOnDisplay`).
  * - Until the first split, the output scrolls on its own, and a browser can
  *   let Tab focus it, as Firefox does for an element that scrolls. Once the
  *   page is split or the window scrolls, it no longer scrolls, and the
