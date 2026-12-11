@@ -97,8 +97,23 @@ const FALLBACK_LAYOUT: ScreenPlan['mode'] = 'scroll';
  * application takes a logo out of it while it does not scroll, and nothing
  * fits the logos of a page laid out without the application, which can then
  * scroll (`app/lib/art-fit.ts`).
+ *
+ * It also keeps focus where it was when the browser clears it as it scrolls
+ * to the target of the address's fragment, which WebKit does once the page
+ * has been parsed and its style sheets have loaded, and Firefox can do as
+ * late as the `load` event: after the visitor may have moved focus. It notes
+ * the element that focus leaves for nothing (a `focusout` with no
+ * `relatedTarget`), unless the visitor moved focus away from it to nothing,
+ * with Tab out of the page or a pointer pressed away from any control: the
+ * first change of focus in the task of a Tab or a pointer press is the
+ * visitor's. It forgets the element once something takes focus or the
+ * visitor presses a pointer, which puts focus where they press it. In a task
+ * queued from the `load` event, when nothing has focus
+ * (`document.activeElement` is the body) and that element is still in the
+ * document, it takes focus again without scrolling. The script never moves
+ * focus away from an element that has it.
  */
-export const START_SCRIPT = `(function(){var d=document,w=window,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");[].forEach.call(t.querySelectorAll("[data-block=${ASCII_ART_BLOCK}]"),function(b){b.tabIndex=0});if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS})})})();`;
+export const START_SCRIPT = `(function(){var d=document,w=window,c=null,v=false,s=w.jaStart={started:false,failed:false,showPage:p,onFail:p};function p(){var t=d.querySelector(".${TERMINAL_CLASS}"),o=t&&t.querySelector("[data-output]"),a=d.querySelector(":target"),r;if(!t)return;if(!a&&o&&o.scrollTop>0){r=o.getBoundingClientRect().top;a=[].filter.call(o.querySelectorAll("[data-block]"),function(b){return b.getBoundingClientRect().bottom>r})[0]}t.setAttribute("${SCREENS_ATTRIBUTE}","${FALLBACK_LAYOUT}");[].forEach.call(t.querySelectorAll("[data-block=${ASCII_ART_BLOCK}]"),function(b){b.tabIndex=0});if(a){if(d.readyState==="complete")a.scrollIntoView();else w.addEventListener("load",function(){a.scrollIntoView()})}}function f(){if(s.started||s.failed)return;s.failed=true;s.onFail()}function m(u){return[].some.call(d.querySelectorAll("${MODULE_SELECTOR}"),function(l){return(l.src||l.href)===u})}w.addEventListener("error",function(e){var t=e.target;if(t&&t.nodeType===1?t.matches("${MODULE_SCRIPT_SELECTOR}"):m(e.filename))f()},true);function k(){v=true;setTimeout(function(){v=false})}d.addEventListener("mousedown",function(){c=null;k()},true);d.addEventListener("keydown",function(e){if(e.key==="Tab")k()},true);d.addEventListener("focusin",function(){c=null;v=false},true);d.addEventListener("focusout",function(e){if(!e.relatedTarget)c=v?null:e.target;v=false},true);w.addEventListener("load",function(){setTimeout(f,${START_TIMEOUT_MS});setTimeout(function(){var a=d.activeElement;if(c&&c.isConnected&&(!a||a===d.body))c.focus({preventScroll:true})})})})();`;
 
 /**
  * Tells the inline script that the application has started: from then on,

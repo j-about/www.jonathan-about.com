@@ -396,23 +396,41 @@ describe('GATE_SCRIPT giving focus to the connect button', () => {
 			expect(document.activeElement).not.toBe(connect);
 		});
 
-		for (const [interaction, event] of [
-			['a pointer pressed', () => new PointerEvent('pointerdown', { bubbles: true })],
-			['a key pressed', () => new KeyboardEvent('keydown', { key: 'Shift', bubbles: true })],
-		] as const) {
-			it(`leaves focus to the visitor once they have ${interaction}`, () => {
-				const { connect } = focusThenClear();
-				document.body.dispatchEvent(event());
-				load();
-				expect(document.activeElement).not.toBe(connect);
-			});
-		}
-
-		it('focuses nothing once the gate no longer shows', () => {
-			const { connect } = focusThenClear();
-			document.documentElement.removeAttribute(GATE_ATTRIBUTE);
+		it('also after a key pressed that moved no focus', () => {
+			const { connect } = renderGate();
+			nextFrame();
+			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
+			vi.runAllTimers();
+			connect.blur();
 			load();
-			expect(document.activeElement).not.toBe(connect);
+			expect(document.activeElement).toBe(connect);
+		});
+
+		it('gives focus back to the control the visitor moved it to', () => {
+			const { sound } = renderGate();
+			nextFrame();
+			document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+			sound.focus();
+			vi.runAllTimers();
+			sound.blur();
+			load();
+			expect(document.activeElement).toBe(sound);
+		});
+
+		it('leaves focus on the page when a pointer pressed away from the controls moved it there', () => {
+			const { connect } = renderGate();
+			nextFrame();
+			document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+			connect.blur();
+			load();
+			expect(document.activeElement).toBe(document.body);
+		});
+
+		it('focuses nothing once the application has removed the button', () => {
+			const { connect } = focusThenClear();
+			connect.remove();
+			load();
+			expect(document.activeElement).toBe(document.body);
 		});
 	});
 });
