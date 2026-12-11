@@ -34,9 +34,9 @@ place of the title.
 
 - To run the local stack: Docker Engine with the Compose plugin (`docker compose`), Bash, and the
   `od` and `tr` utilities that macOS and Linux ship.
-- To develop: Node.js 26.14.0 (`.node-version`) and pnpm 12.26.0 (`packageManager` in
+- To develop: Node.js 26.14.0 (`.node-version`) and pnpm 12.29.0 (`packageManager` in
   `package.json`). Node.js 26 no longer bundles Corepack: install pnpm with
-  `npm install --global pnpm@12.26.0`.
+  `npm install --global pnpm@12.29.0`.
 
 ## Local stack
 
@@ -74,7 +74,7 @@ reset`, because the database keeps the first password. Change `DIRECTUS_PORT` or
 ## Development
 
 ```bash
-npm install --global pnpm@12.26.0
+npm install --global pnpm@12.29.0
 pnpm install
 ```
 

@@ -6,7 +6,7 @@
 	"license": "MIT",
 	"author": "Jonathan About",
 	"type": "module",
-	"packageManager": "pnpm@12.26.0",
+	"packageManager": "pnpm@12.29.0",
 	"engines": {
 		"node": "26.14.0"
 	},

@@ -12,7 +12,7 @@ ARG DIRECTUS_IMAGE=directus/directus:12.7.0@sha256:f197911d949a37d882f781b038195
 FROM ${NODE_IMAGE} AS build
 
 # Node.js 26 no longer bundles Corepack, so the pinned pnpm is installed explicitly.
-RUN npm install --global --no-fund --no-audit pnpm@12.26.0
+RUN npm install --global --no-fund --no-audit pnpm@12.29.0
 
 ENV CI=true
 WORKDIR /workspace
