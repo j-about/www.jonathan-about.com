@@ -9,7 +9,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '.
 /** The versions the project constraints pin. */
 const PINNED = {
 	node: '26.14.0',
-	pnpm: '12.26.0',
+	pnpm: '12.29.0',
 	directus: '12.7.0',
 	packages: {
 		typescript: '7.0.2',

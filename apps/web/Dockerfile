@@ -13,7 +13,7 @@ ARG NODE_IMAGE=node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0
 FROM ${NODE_IMAGE} AS build
 
 # Node.js 26 no longer bundles Corepack, so the pinned pnpm is installed explicitly.
-RUN npm install --global --no-fund --no-audit pnpm@12.26.0
+RUN npm install --global --no-fund --no-audit pnpm@12.29.0
 
 ENV CI=true
 WORKDIR /workspace
