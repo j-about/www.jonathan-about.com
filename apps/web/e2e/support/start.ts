@@ -101,3 +101,21 @@ export async function expectPageScrollsAsDocument(page: Page): Promise<void> {
 		await page.locator('[data-output]').evaluate((output) => getComputedStyle(output).overflowY),
 	).toBe('visible');
 }
+
+/**
+ * Serves the document at `path` with `css` in a style element at the end of
+ * its `<head>`, as a user style sheet applies: on a page without JavaScript,
+ * where no script can add it after load.
+ */
+export async function serveWithStyle(page: Page, path: string, css: string): Promise<void> {
+	await page.route(path, async (route) => {
+		const response = await route.fetch();
+		const headers = Object.fromEntries(
+			Object.entries(response.headers()).filter(
+				([name]) => name !== 'content-encoding' && name !== 'content-length',
+			),
+		);
+		const body = (await response.text()).replace('</head>', `<style>${css}</style></head>`);
+		await route.fulfill({ response, headers, body });
+	});
+}

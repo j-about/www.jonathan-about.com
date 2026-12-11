@@ -110,18 +110,20 @@ tests check, and the manual checks with screen readers that the automated tests 
   pressed alone). In Safari (WebKit), a connect or skip made before the website's script has started
   and applied more than 5 s later plays no sound until the next such click, tap or key press
   ([`sound.md`](./sound.md#autoplay)).
-- **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels. The page is
-  split again whenever its layout changes (zoom, window size, fonts, user styles such as
-  text-spacing overrides applied after load), so that no screen overflows. When a block cannot fit
-  on a screen (200 % zoom and more on small windows, user text spacing), the page stops splitting
-  and scrolls vertically, so content is never clipped. A project's ASCII logo shrinks to the width
-  and the height of its screen, down to half the text size, and stays whole under user letter, word
-  and line spacing. The command field is at least as wide as its placeholder, which is at most 24
-  characters: when the row is too narrow, the `[ help ]` button moves to the next line, and the
-  field to a line of its own if the prompt leaves it too little room. Button labels stay on one line
-  within the maximum lengths of the content model, the gate's connect label beside its cursor
-  included ([`content-model.md`](./content-model.md)), and wrap inside their button where user
-  spacing makes them wider than their row.
+- **Zoom, reflow and text spacing.** Nothing scrolls horizontally at 320 CSS pixels, also under user
+  text spacing beside a classic scroll bar, which takes its width from the page where it scrolls as
+  a document: text breaks where its line ends, addresses included. The page is split again whenever
+  its layout changes (zoom, window size, fonts, user styles such as text-spacing overrides applied
+  after load), so that no screen overflows. When a block cannot fit on a screen (200 % zoom and more
+  on small windows, user text spacing), the page stops splitting and scrolls vertically, so content
+  is never clipped. A project's ASCII logo shrinks to the width and the height of its screen, down
+  to half the text size, and stays whole under user letter, word and line spacing. The command field
+  is at least as wide as its placeholder, which is at most 24 characters: when the row is too
+  narrow, the `[ help ]` button moves to the next line, and the field to a line of its own if the
+  prompt leaves it too little room. Button labels stay on one line within the maximum lengths of the
+  content model, the gate's connect label beside its cursor included
+  ([`content-model.md`](./content-model.md)), and wrap inside their button where user spacing makes
+  them wider than their row.
 - **Targets.** Every link and button is at least 24 px wide and high, and 44 px on touch screens
   (`pointer: coarse`), also under WCAG text spacing: the links of the terminal, those of running
   text and the skip link included, and the buttons of the log are boxes padded to that height, and
@@ -189,7 +191,11 @@ tests check, and the manual checks with screen readers that the automated tests 
   menu, the `[ help ]` button, the status bar and the gate's controls, and checks at 320x568, with
   and without text spacing, each label whole inside its button and the window, on one line without
   text spacing, the connect button's focus outline and the cursor inside the window, the cursor at
-  its width, and nothing scrolling sideways.
+  its width, and nothing scrolling sideways. `e2e/reflow.spec.ts` loads every page and the 404 page
+  at 320x568 under WCAG text spacing, laid out by the website's script, laid out without it when it
+  cannot start, and without JavaScript, with classic scroll bars in desktop Chromium, and checks
+  that neither the page nor the output scrolls sideways and that no box passes the edges of the main
+  area or of the console.
 - **Targets** (`e2e/targets.spec.ts`): every link, button and field of every screen of every page
   and of the 404 page, and of the log after `help`, an unknown command, `ls` and a completion, at
   least 24 px wide and high with a mouse at 320x568 and 1280x800, and 44 px on the touch screens of
