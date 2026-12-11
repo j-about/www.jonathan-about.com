@@ -4,7 +4,7 @@ import type { IntroContent, IntroController, IntroOptions } from '@jonathan-abou
 import { SEED_CONTENT } from '@jonathan-about/intro/fixtures/seed-content';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { UnavailableOutput } from '../app/components/Outputs.tsx';
 import { TerminalFrame, TerminalPage } from '../app/components/Terminal.tsx';
 import { ExperienceProvider } from '../app/lib/experience.tsx';
@@ -274,5 +274,55 @@ describe('ExperienceProvider taking the gate over from the inline script', () =>
 			name: LABELS.gateConnect,
 		});
 		expect(document.activeElement).toBe(connect);
+	});
+});
+
+describe('ExperienceProvider skipping the intro', () => {
+	/** The engine's `unlock`, which a click or key press calls too (`app/lib/sound.ts`). */
+	let unlock: MockInstance<() => Promise<void>>;
+
+	beforeEach(() => {
+		unlock = vi.spyOn(soundController().engine, 'unlock').mockResolvedValue(undefined);
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+		Reflect.deleteProperty(window, 'jaGate');
+	});
+
+	function skipButton(): HTMLElement {
+		return within(gate() ?? document.body).getByRole('button', { name: LABELS.skipIntro });
+	}
+
+	it('unlocks the sound engine for a skip recorded before hydration', async () => {
+		window.jaGate = { actions: ['skip'], ready: false, failed: false };
+		renderSite(SEED_CONTENT);
+		await expectPageRevealed();
+		expect(unlock).toHaveBeenCalledOnce();
+	});
+
+	it('unlocks the sound engine for a click on Skip intro', async () => {
+		renderSite(SEED_CONTENT);
+		fireEvent.click(skipButton());
+		await expectPageRevealed();
+		expect(unlock).toHaveBeenCalledOnce();
+	});
+
+	it('unlocks the sound engine for Escape on the gate and during the intro', async () => {
+		renderSite(SEED_CONTENT);
+		fireEvent.keyDown(document.body, { key: 'Escape' });
+		await expectPageRevealed();
+		expect(unlock, 'by the key press, then by the skip').toHaveBeenCalledTimes(2);
+
+		cleanup();
+		document.documentElement.setAttribute(GATE_ATTRIBUTE, '');
+		renderSite(SEED_CONTENT);
+		fireEvent.click(
+			within(gate() ?? document.body).getByRole('button', { name: LABELS.gateConnect }),
+		);
+		unlock.mockClear();
+		fireEvent.keyDown(skipButton(), { key: 'Escape' });
+		await expectPageRevealed();
+		expect(unlock, 'by the key press, then by the skip').toHaveBeenCalledTimes(2);
 	});
 });

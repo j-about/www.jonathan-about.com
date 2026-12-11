@@ -12,7 +12,7 @@ repository contains no recorded sample. The engine lives in `packages/sound`
 | Export                                                        | Purpose                                                                                                                     |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `createSoundEngine(options)`                                  | Creates the engine (`SoundEngine`). No `AudioContext` exists until `unlock()`.                                              |
-| `SoundEngineOptions`                                          | `enabled`, `reducedMotion`, optional `audioContextFactory`, `seed` and `onError`.                                           |
+| `SoundEngineOptions`                                          | `enabled`, `reducedMotion`, optional `audioContextFactory`, `seed`, `userActivation` and `onError`.                         |
 | `SoundEngineError`, `SoundEngineErrorCode`                    | Failures reported through `onError`: `unsupported`, `context-failed`, `resume-failed`, `suspend-failed`, `playback-failed`. |
 | `createBrowserAudioContext()`                                 | Default factory: `new AudioContext()`, or a `SoundEngineError('unsupported')` without Web Audio.                            |
 | `readSoundPreference(storage)`                                | `"on"` or `"off"` stored under `ja:sound`; `"on"` when missing, invalid or when storage throws.                             |
@@ -21,6 +21,7 @@ repository contains no recorded sample. The engine lives in `packages/sound`
 | `isSoundEnabled`, `toSoundPreference`, `parseSoundPreference` | Conversions between the stored value and the engine's `enabled` flag.                                                       |
 | `createRandom(seed)`                                          | Seedable random source (Mulberry32) used for the noise textures and tick variations.                                        |
 | `AudioContextLike` and related `*Like` types                  | Structural subset of Web Audio used by the engine; real contexts satisfy it, tests pass a fake.                             |
+| `UserActivationLike`                                          | What the engine reads of `navigator.userActivation` (`isActive`); tests pass a fake.                                        |
 
 `SoundEngineOptions.onError` defaults to `reportError`, which logs the error without throwing.
 No public method of the engine throws, and `unlock()` never rejects.
@@ -74,23 +75,72 @@ the website's handler (`connect` in `apps/web/app/lib/experience.tsx`) calls `un
 `powerOn()`, then starts the intro, which calls `startHum()` when it starts, `crackle(durationMs)`
 on each hard cut and for the dive, and `tick()` for each typed character. `replay`, in the same
 module, calls `unlock()` and `powerOn()` again before it plays the intro, which makes the same
-calls. The preference is only known in the browser: the toggle's pressed state must be rendered
+calls. Skipping (`skip`: `Skip intro` or Escape, on the gate and during the intro) calls `unlock()`
+too, then `startHum()` as the page shows. A connect or skip made before the website's script has
+started is recorded by the gate's inline script and replayed once the script runs, outside the
+visitor's click or key press: whether audio starts then is up to the browser (see "Autoplay"
+below). The preference is only known in the browser: the toggle's pressed state must be rendered
 after hydration (or from a value the server already knows), so that server and client markup
 agree.
 
+### Autoplay
+
+Browsers start an `AudioContext` only once the visitor has interacted with the page, and each
+decides when that is. A context created or resumed during a click or key press that the browser
+counts as an activation starts in all three engines. Escape never counts (HTML's
+activation-triggering input events exclude it), nor, in Chromium and Firefox, does a modifier key
+pressed alone. Outside the click or key press (a connect or skip replayed once the website's script
+runs), the engines differ:
+
+| Engine   | Policy                                                                                                              | A context created or resumed after a click or key press, outside it |
+| -------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Chromium | The page must have had a click or key press (sticky activation), as Chrome's autoplay policy describes.             | Starts, however late.                                               |
+| Firefox  | `media.autoplay.block-webaudio` (on by default): audio contexts play once the page has had sticky activation (MDN). | Starts, however late.                                               |
+| WebKit   | The context must start during a click or key press, or within the 5 s of transient activation that follow it.       | Starts within 5 s of it; later, does not start.                     |
+
+These are the behaviours of Chromium 158.0.8127.88, Firefox 159.0 and WebKit 27.2 run by Playwright
+1.65.2, measured with contexts created in a `fetch` callback 300 ms to 6 s after a click (WebKit:
+started up to 4.7 s after it, not from 5.3 s) and in a module script that runs 6 s after it. Where
+a browser refuses to start the context, its `resume()` stays pending (it does not reject) and the
+context does not run: nothing plays, the hum included. Its state stays `suspended` in Chromium and
+Firefox, as their autoplay policies describe; in WebKit it turns `interrupted` as soon as a node is
+connected to its output, as the engine's master chain is when the context is created (a context
+with nothing connected stays `suspended`). The website calls `unlock()` on every click and key
+press (`apps/web/app/lib/sound.ts`), so the next one that counts as an activation resumes the
+context, and the hum, already requested, starts then.
+
+The engine cannot see a refusal: it reads the page's transient activation
+(`navigator.userActivation.isActive`) each time it calls `resume()`. One-shot sounds requested
+while the context starts are held. A start requested with transient activation is one that every
+browser allows: the sounds held for it play as soon as the context runs, however many `unlock()`
+calls come meanwhile (Firefox in the Playwright image takes up to 2 s to start its first context,
+and a double click on connect calls `unlock()` again within that time). A start requested without
+it may have been refused, as WebKit refuses it: if another `resume()` is needed while it is still
+pending, the sounds held for it are dropped rather than played late, all at once. Chromium and
+Firefox allow such a start, so they drop its sounds only when a click or key press comes before the
+context runs. Where the browser does not expose `navigator.userActivation`, every start counts as
+requested with transient activation. So:
+
+- Escape as the visitor's very first interaction skips the intro but starts no audio; the hum
+  starts with their next click or key press (other than Escape, or, in Chromium and Firefox, a
+  modifier key pressed alone).
+- In WebKit, a connect or skip recorded before the website's script has started, and replayed
+  more than 5 s after the click or key press, plays nothing (no thump, no intro sounds, no hum)
+  until the next click or key press other than Escape.
+
 ### Lifecycle
 
-| Situation                                      | Behaviour                                                                                                                                 |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Before `unlock()`                              | No `AudioContext`. Every call is a silent no-op; `startHum()` is remembered.                                                              |
-| `unlock()` with sound on                       | Creates the context in the gesture's call stack, calls `resume()`, starts a requested hum, resolves once the context runs.                |
-| `unlock()` with sound off                      | Records the gesture; no context is created, so no audio device is opened and no other audio on the device is interrupted.                 |
-| `setEnabled(false)`                            | Output fades to silence (time constant 15 ms: −40 dB within 70 ms, no click), voices stop, the context is suspended 150 ms later.         |
-| `setEnabled(true)`                             | After an unlock: creates or resumes the context, fades the output in (time constant 50 ms) and restarts the hum only if it was requested. |
-| `setSuspended(true)` (tab hidden)              | Same fade, crackle stops, the hum is kept; the context is suspended 150 ms later.                                                         |
-| `setSuspended(false)`                          | Resumes the context and fades back in, if sound is on.                                                                                    |
-| `setReducedMotion(true)`                       | Crackle and ticks are ignored and a running crackle fades out; the thump and the hum still play.                                          |
-| One-shot sounds (`powerOn`, `crackle`, `tick`) | Play when sound is on, the tab is visible and the context runs or is starting; sounds requested while it starts play as soon as it runs.  |
+| Situation                                      | Behaviour                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before `unlock()`                              | No `AudioContext`. Every call is a silent no-op; `startHum()` is remembered.                                                                                                                                                                                                    |
+| `unlock()` with sound on                       | Creates the context in the gesture's call stack, calls `resume()`, starts a requested hum, resolves once the context runs. A `resume()` the browser refuses stays pending; the next `unlock()` calls it again.                                                                  |
+| `unlock()` with sound off                      | Records the gesture; no context is created, so no audio device is opened and no other audio on the device is interrupted.                                                                                                                                                       |
+| `setEnabled(false)`                            | Output fades to silence (time constant 15 ms: −40 dB within 70 ms, no click), voices stop, the context is suspended 150 ms later.                                                                                                                                               |
+| `setEnabled(true)`                             | After an unlock: creates or resumes the context, fades the output in (time constant 50 ms) and restarts the hum only if it was requested.                                                                                                                                       |
+| `setSuspended(true)` (tab hidden)              | Same fade, crackle stops, the hum is kept; the context is suspended 150 ms later.                                                                                                                                                                                               |
+| `setSuspended(false)`                          | Resumes the context and fades back in, if sound is on.                                                                                                                                                                                                                          |
+| `setReducedMotion(true)`                       | Crackle and ticks are ignored and a running crackle fades out; the thump and the hum still play.                                                                                                                                                                                |
+| One-shot sounds (`powerOn`, `crackle`, `tick`) | Play when sound is on, the tab is visible and the context runs; sounds requested while it starts are held and play as soon as it runs. Those held for a start requested without transient activation are dropped when another `resume()` is needed before it runs ("Autoplay"). |
 
 ## Signal graph
 
@@ -181,8 +231,9 @@ Chromium, Firefox and WebKit):
 ## Accessibility
 
 - **Nothing plays before the first interaction.** No audio context exists before `unlock()`, which
-  the website calls from a click or key press; the browser tests check that no context and no
-  autoplay warning appear on load.
+  the website calls from a click or key press, or for a connect or skip that the gate recorded
+  before the website's script started; the browser tests check that no context and no autoplay
+  warning appear on load.
 - **Audio control (WCAG 2.2 SC 1.4.2).** The sound toggle is a native `<button>` with
   `aria-pressed`, operable with a mouse, Enter and Space, and visible from the gate onwards and in
   the status bar. Switching it off silences everything within 70 ms. The choice is stored under
@@ -209,8 +260,11 @@ They cover: no context before unlock, a hum requested before unlock starting wit
 while sound is off, enable and disable (fade, stopped voices, suspension, hum restarted only when
 requested), suspension while hidden, reduced motion muting crackle and ticks but not the thump and
 the hum, noise buffers generated once and reused, the crackle envelope and voice limit, the tick
-throttle and its seeded variation, error reporting, the limiter curve and the preference helpers,
-including storage that throws.
+throttle and its seeded variation, error reporting, sounds requested while the context starts
+(played once it runs, also after more `unlock()` calls during a start requested with transient
+activation, or where the browser does not expose it; dropped when a start requested without it is
+refused and the next `unlock()` resumes the context, or when sound is switched off meanwhile), the
+limiter curve and the preference helpers, including storage that throws.
 
 Browser tests (Playwright, `packages/sound/e2e`) load the harness page, click through every voice
 and toggle, check that no console error or autoplay warning appears, and render voices with an

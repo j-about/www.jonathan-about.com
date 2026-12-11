@@ -9,6 +9,16 @@ import { expect, type Page } from '@playwright/test';
 /** The client entry, whose arrival starts the application. */
 export const CLIENT_ENTRY = /\/assets\/entry\.client-[^/]+\.js$/;
 
+/** Holds the client entry, so the page shows without the application; returns its release. */
+export async function holdClientEntry(page: Page): Promise<() => void> {
+	const { promise: held, resolve: release } = Promise.withResolvers<void>();
+	await page.route(CLIENT_ENTRY, async (route) => {
+		await held;
+		await route.continue();
+	});
+	return release;
+}
+
 /** Fails the requests for the client entry, as a network error or a content blocker does. */
 export async function failClientEntry(
 	page: Page,

@@ -168,13 +168,114 @@ describe('unlock', () => {
 		expect(humPlayingAt(ctx, 1)).toBe(true);
 	});
 
-	it('schedules sounds requested while the context is still resuming', () => {
+	it('plays sounds requested while the context starts once it runs', async () => {
 		const { engine, context } = setup({}, (ctx) => {
+			ctx.resumeBehaviour = 'pending';
+		});
+		const unlocked = engine.unlock();
+		engine.powerOn();
+		const ctx = context();
+		expect(thumpOscillators(ctx)).toEqual([]);
+		ctx.start();
+		await unlocked;
+		expect(thumpOscillators(ctx)).toHaveLength(1);
+		expect(thumpOscillators(ctx)[0]?.startTime).toBeCloseTo(ctx.currentTime, 1);
+	});
+
+	it('keeps the sounds held for a start requested during a click or key press across later unlocks', async () => {
+		const { engine, context } = setup({ userActivation: { isActive: true } }, (ctx) => {
+			ctx.resumeBehaviour = 'pending';
+		});
+		void engine.unlock();
+		void engine.unlock();
+		engine.powerOn();
+		void engine.unlock();
+		void engine.unlock();
+		const ctx = context();
+		expect(ctx.resumeCalls).toBe(4);
+		ctx.start();
+		await vi.runAllTimersAsync();
+		expect(thumpOscillators(ctx)).toHaveLength(1);
+	});
+
+	it('plays the sounds held for a start when the browser does not tell whether the page has transient activation', async () => {
+		const { engine, context } = setup({ userActivation: null }, (ctx) => {
 			ctx.resumeBehaviour = 'pending';
 		});
 		void engine.unlock();
 		engine.powerOn();
-		expect(thumpOscillators(context())).toHaveLength(1);
+		void engine.unlock();
+		const ctx = context();
+		ctx.start();
+		await vi.runAllTimersAsync();
+		expect(thumpOscillators(ctx)).toHaveLength(1);
+	});
+
+	it('reads transient activation from navigator.userActivation by default', async () => {
+		const activation = { isActive: false };
+		vi.stubGlobal('navigator', { userActivation: activation });
+		try {
+			const { engine, context } = setup({}, (ctx) => {
+				ctx.resumeBehaviour = 'pending';
+			});
+			void engine.unlock();
+			engine.powerOn();
+			activation.isActive = true;
+			void engine.unlock();
+			const ctx = context();
+			ctx.start();
+			await vi.runAllTimersAsync();
+			expect(thumpOscillators(ctx)).toEqual([]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('starts on the next unlock when the browser refuses a start requested without transient activation, dropping the sounds requested meanwhile', async () => {
+		const activation = { isActive: false };
+		const { engine, context } = setup({ userActivation: activation }, (ctx) => {
+			ctx.resumeBehaviour = 'pending';
+		});
+		engine.startHum();
+		void engine.unlock();
+		engine.powerOn();
+		engine.crackle(150);
+		engine.tick();
+		const ctx = context();
+		expect(ctx.state).toBe('suspended');
+
+		activation.isActive = true;
+		ctx.resumeBehaviour = 'resolve';
+		await engine.unlock();
+		expect(ctx.state).toBe('running');
+		expect(ctx.resumeCalls).toBe(2);
+		expect(thumpOscillators(ctx), 'the thump requested before').toEqual([]);
+		expect(crackleSources(ctx), 'the crackle requested before').toEqual([]);
+		expect(tickSources(ctx), 'the tick requested before').toEqual([]);
+		ctx.advance(3);
+		expect(humPlayingAt(ctx, ctx.currentTime)).toBe(true);
+
+		engine.powerOn();
+		expect(thumpOscillators(ctx), 'a thump requested once it runs').toHaveLength(1);
+	});
+
+	it('drops the sounds held for a start when sound is switched off meanwhile', async () => {
+		const { engine, context } = setup({}, (ctx) => {
+			ctx.resumeBehaviour = 'pending';
+		});
+		const unlocked = engine.unlock();
+		engine.powerOn();
+		engine.setEnabled(false);
+		const ctx = context();
+		ctx.start();
+		await unlocked;
+		await vi.runAllTimersAsync();
+		expect(ctx.state).toBe('suspended');
+		ctx.resumeBehaviour = 'resolve';
+		engine.setEnabled(true);
+		await vi.runAllTimersAsync();
+		expect(ctx.state).toBe('running');
+		expect(thumpOscillators(ctx)).toEqual([]);
 	});
 
 	it('reports a context that cannot be created and stays silent', async () => {

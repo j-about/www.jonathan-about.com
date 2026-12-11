@@ -6,6 +6,19 @@
  * unlock). Until then every call is a silent no-op, except that a hum
  * requested with `startHum()` is remembered and starts with the context.
  *
+ * The browser decides whether the context may start: a `resume()` it refuses
+ * stays pending, and the context does not run (`suspended`, or `interrupted`
+ * in WebKit) until a later `resume()`, called by the next `unlock()`, is
+ * allowed. Every browser allows a start requested with transient activation
+ * (`navigator.userActivation.isActive`: during a click or key press, or in the
+ * few seconds after it); WebKit refuses any other first start. One-shot
+ * sounds requested while the context starts are held and play once it runs.
+ * When a start requested without transient activation is still pending as
+ * another `resume()` is called, the browser may have refused it: the sounds
+ * held for it are dropped rather than played late, all at once. Where the
+ * browser does not expose `navigator.userActivation`, every start counts as
+ * requested with transient activation.
+ *
  * The context runs only while sound is on and the tab is visible: switching
  * sound off or hiding the tab fades the output to silence, then suspends the
  * context; switching on or showing the tab resumes it and fades back in.
@@ -37,6 +50,11 @@ export interface SoundEngineOptions {
 	readonly audioContextFactory?: AudioContextFactory;
 	/** Seed of the random variations of the noise textures and the ticks; random by default. */
 	readonly seed?: number;
+	/**
+	 * The page's user activation, read when the context is resumed; defaults to
+	 * `navigator.userActivation`. `null` where the browser does not expose it.
+	 */
+	readonly userActivation?: UserActivationLike | null;
 	/** Receives every failure; defaults to `reportError`, which logs without throwing. */
 	readonly onError?: (error: SoundEngineError) => void;
 }
@@ -49,6 +67,19 @@ const SCHEDULE_AHEAD_S = 0.01;
 
 /** Tolerance of comparisons between context times, which accumulate rounding errors. */
 const CLOCK_TOLERANCE_S = 1e-6;
+
+/** What the engine reads of the page's user activation (`UserActivation`). */
+export interface UserActivationLike {
+	/** Whether the page has transient activation: a click or key press, now or a few seconds ago. */
+	readonly isActive: boolean;
+}
+
+/** The page's `navigator.userActivation`, or `null` where the browser has none. */
+function browserUserActivation(): UserActivationLike | null {
+	const host: { readonly navigator?: { readonly userActivation?: UserActivationLike } } =
+		globalThis;
+	return host.navigator?.userActivation ?? null;
+}
 
 /** Creates a browser AudioContext, or throws a SoundEngineError when Web Audio is missing. */
 export function createBrowserAudioContext(): AudioContextLike {
@@ -65,6 +96,9 @@ function reportUncaught(error: unknown): void {
 	}
 }
 
+/** A one-shot sound, played on a running context. */
+type OneShot = (context: AudioContextLike, master: MasterChain) => void;
+
 function toEngineError(cause: unknown): SoundEngineError {
 	return cause instanceof SoundEngineError
 		? cause
@@ -79,6 +113,13 @@ class WebAudioSoundEngine implements SoundEngine {
 	#unlocked = false;
 	#unavailable = false;
 	#pendingResumes = 0;
+	/**
+	 * Whether one of the pending `resume()` calls was made with transient
+	 * activation, which every browser allows to start the context.
+	 */
+	#startActivated = false;
+	/** One-shot sounds requested while the context starts, played once it runs. */
+	#held: OneShot[] = [];
 	#context: AudioContextLike | null = null;
 	#master: MasterChain | null = null;
 	#hum: ReleasableVoice | null = null;
@@ -90,12 +131,15 @@ class WebAudioSoundEngine implements SoundEngine {
 	readonly #random: RandomSource;
 	readonly #createContext: AudioContextFactory;
 	readonly #onError: (error: SoundEngineError) => void;
+	readonly #userActivation: UserActivationLike | null;
 
 	constructor(options: SoundEngineOptions) {
 		this.#enabled = options.enabled;
 		this.#reducedMotion = options.reducedMotion;
 		this.#createContext = options.audioContextFactory ?? createBrowserAudioContext;
 		this.#onError = options.onError ?? reportUncaught;
+		this.#userActivation =
+			options.userActivation === undefined ? browserUserActivation() : options.userActivation;
 		this.#random = createRandom(options.seed ?? Math.floor(Math.random() * 2 ** 32));
 	}
 
@@ -128,12 +172,7 @@ class WebAudioSoundEngine implements SoundEngine {
 	}
 
 	powerOn(): void {
-		this.#guard(() => {
-			const context = this.#playableContext();
-			const master = this.#master;
-			if (context === null || master === null) {
-				return;
-			}
+		this.#playOneShot((context, master) => {
 			this.#relay ??= createRelayBuffer(context, this.#random);
 			playPowerOn(context, master.input, context.currentTime + SCHEDULE_AHEAD_S, this.#relay);
 		});
@@ -160,13 +199,11 @@ class WebAudioSoundEngine implements SoundEngine {
 	}
 
 	crackle(durationMs: number): void {
-		this.#guard(() => {
-			if (this.#reducedMotion || !Number.isFinite(durationMs) || durationMs <= 0) {
-				return;
-			}
-			const context = this.#playableContext();
-			const master = this.#master;
-			if (context === null || master === null) {
+		if (!Number.isFinite(durationMs) || durationMs <= 0) {
+			return;
+		}
+		this.#playOneShot((context, master) => {
+			if (this.#reducedMotion) {
 				return;
 			}
 			const now = context.currentTime;
@@ -189,13 +226,8 @@ class WebAudioSoundEngine implements SoundEngine {
 	}
 
 	tick(): void {
-		this.#guard(() => {
+		this.#playOneShot((context, master) => {
 			if (this.#reducedMotion) {
-				return;
-			}
-			const context = this.#playableContext();
-			const master = this.#master;
-			if (context === null || master === null) {
 				return;
 			}
 			const now = context.currentTime;
@@ -289,11 +321,21 @@ class WebAudioSoundEngine implements SoundEngine {
 		}
 	}
 
-	/** Resumes the context unless the tab is hidden; never rejects. */
+	/**
+	 * Resumes the context unless the tab is hidden; never rejects. A start
+	 * still pending when another `resume()` is needed, and requested without
+	 * transient activation only, may have been refused by the browser: the
+	 * sounds held for it are dropped. A start requested with transient
+	 * activation is allowed: its sounds stay held until it runs.
+	 */
 	#resume(context: AudioContextLike): Promise<void> {
 		if (this.#hidden || context.state === 'running' || context.state === 'closed') {
 			return Promise.resolve();
 		}
+		if (this.#pendingResumes > 0 && !this.#startActivated) {
+			this.#held = [];
+		}
+		this.#startActivated ||= this.#userActivation?.isActive ?? true;
 		this.#pendingResumes += 1;
 		let resumed: Promise<void>;
 		try {
@@ -304,11 +346,14 @@ class WebAudioSoundEngine implements SoundEngine {
 		return resumed
 			.then(
 				() => {
-					if (!this.#shouldRun()) {
+					if (this.#shouldRun()) {
+						this.#playHeld(context);
+					} else {
 						this.#scheduleSuspend();
 					}
 				},
 				(cause: unknown) => {
+					this.#held = [];
 					this.#report(
 						new SoundEngineError('resume-failed', 'The audio context could not resume.', { cause }),
 					);
@@ -316,6 +361,9 @@ class WebAudioSoundEngine implements SoundEngine {
 			)
 			.finally(() => {
 				this.#pendingResumes -= 1;
+				if (this.#pendingResumes === 0) {
+					this.#startActivated = false;
+				}
 			});
 	}
 
@@ -325,6 +373,7 @@ class WebAudioSoundEngine implements SoundEngine {
 		if (context === null) {
 			return;
 		}
+		this.#held = [];
 		this.#rampOutput(context);
 		this.#releaseCrackles(context.currentTime);
 		const hum = this.#hum;
@@ -417,13 +466,39 @@ class WebAudioSoundEngine implements SoundEngine {
 		return this.#textures;
 	}
 
-	/** The context when one-shot sounds may play: sound on, tab visible, context running or resuming. */
-	#playableContext(): AudioContextLike | null {
+	/**
+	 * Plays `play` when sound is on and the tab is visible: at once when the
+	 * context runs, once it runs when it is starting (`#held`), and not at all
+	 * otherwise.
+	 */
+	#playOneShot(play: OneShot): void {
 		const context = this.#context;
-		if (context === null || !this.#enabled || this.#hidden) {
-			return null;
+		const master = this.#master;
+		if (context === null || master === null || !this.#enabled || this.#hidden) {
+			return;
 		}
-		return context.state === 'running' || this.#pendingResumes > 0 ? context : null;
+		if (context.state === 'running') {
+			this.#guard(() => {
+				play(context, master);
+			});
+		} else if (this.#pendingResumes > 0) {
+			this.#held.push(play);
+		}
+	}
+
+	/** Plays the one-shot sounds held while the context started, once it runs. */
+	#playHeld(context: AudioContextLike): void {
+		const held = this.#held;
+		const master = this.#master;
+		this.#held = [];
+		if (context.state !== 'running' || master === null) {
+			return;
+		}
+		for (const play of held) {
+			this.#guard(() => {
+				play(context, master);
+			});
+		}
 	}
 
 	#guard(action: () => void): void {

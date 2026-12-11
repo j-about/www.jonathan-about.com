@@ -30,6 +30,28 @@ export function gateSoundToggle(page: Page): Locator {
 	return gate(page).getByRole('button', { name: SEED.labels.sound });
 }
 
+/**
+ * Clicks a button of the gate before the application runs. WebKit holds the
+ * rendering of a page as sparse as the gate until its module scripts have
+ * run, so the click cannot wait for animation frames to find the button
+ * stable: it waits for the button to be visible, then clicks its centre.
+ */
+export async function clickEarly(button: Locator): Promise<void> {
+	await expect(button).toBeVisible();
+	await button.click({ force: true });
+}
+
+/** Clicks the gate away from its buttons, which does nothing but count as an interaction. */
+export async function clickGateBackground(page: Page): Promise<void> {
+	await expect(gate(page)).toBeVisible();
+	await gate(page).click({ position: { x: 2, y: 2 }, force: true });
+}
+
+/** Waits until the application has taken the gate over from the inline script. */
+export async function waitForApplicationGate(page: Page): Promise<void> {
+	await expect.poll(() => page.evaluate(() => window.jaGate?.ready ?? false)).toBe(true);
+}
+
 /** The element the intro engine renders into. */
 export function introStage(page: Page): Locator {
 	return page.locator('.gate-stage');

@@ -2,6 +2,7 @@ export {
 	createBrowserAudioContext,
 	createSoundEngine,
 	type SoundEngineOptions,
+	type UserActivationLike,
 } from './engine.ts';
 export { SoundEngineError, type SoundEngineErrorCode } from './errors.ts';
 export { dbToGain, gainToDb } from './levels.ts';

@@ -327,7 +327,11 @@ export interface FakePeriodicWave {
 	readonly disableNormalization: boolean;
 }
 
-/** How the fake answers `resume()`. */
+/**
+ * How the fake answers `resume()`: it starts the context, rejects, or leaves
+ * the promise pending, as a browser does when its autoplay policy refuses to
+ * start the context, until the context starts (`start`).
+ */
 export type ResumeBehaviour = 'resolve' | 'reject' | 'pending';
 
 export class FakeAudioContext implements AudioContextLike {
@@ -341,6 +345,8 @@ export class FakeAudioContext implements AudioContextLike {
 	readonly buffers: FakeAudioBuffer[] = [];
 	readonly periodicWaves = new Map<PeriodicWave, FakePeriodicWave>();
 	readonly destination: FakeAudioNode;
+	/** Resolutions of the `resume()` calls left pending. */
+	readonly #pendingResumes: (() => void)[] = [];
 
 	constructor(sampleRate = 48000) {
 		this.sampleRate = sampleRate;
@@ -357,12 +363,22 @@ export class FakeAudioContext implements AudioContextLike {
 		switch (this.resumeBehaviour) {
 			case 'resolve':
 				return Promise.resolve().then(() => {
-					this.state = 'running';
+					this.start();
 				});
 			case 'reject':
 				return Promise.reject(new Error('NotAllowedError: resume refused.'));
 			case 'pending':
-				return new Promise<void>(() => undefined);
+				return new Promise<void>((resolve) => {
+					this.#pendingResumes.push(resolve);
+				});
+		}
+	}
+
+	/** Starts the context: it runs, and every `resume()` left pending resolves. */
+	start(): void {
+		this.state = 'running';
+		for (const resolve of this.#pendingResumes.splice(0)) {
+			resolve();
 		}
 	}
 
