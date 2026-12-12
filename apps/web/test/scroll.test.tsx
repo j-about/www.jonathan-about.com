@@ -2,12 +2,13 @@
 
 import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { BrowserRouter, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BrowserRouter, type NavigateFunction, useLocation, useNavigate } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	createdByBrowser,
 	keyHistoryEntries,
 	keyHistoryEntry,
+	SCROLL_STORAGE_KEY,
 	useScrollRestoration,
 } from '../app/lib/scroll.ts';
 
@@ -270,5 +271,248 @@ describe('useScrollRestoration', () => {
 			window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
 		});
 		expect(window.history.scrollRestoration, 'the entry the browser has created').toBe('manual');
+	});
+});
+
+describe('the position of the first location', () => {
+	/** Lays the document out `height` pixels high in a window 800 pixels high. */
+	function layOut(height: number): void {
+		vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(height);
+		vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+	}
+
+	beforeEach(() => {
+		vi.resetModules();
+		window.sessionStorage.clear();
+		window.scrollTo(0, 0);
+		// A page that scrolls.
+		layOut(2000);
+	});
+
+	/** Makes the document one loaded by a navigation of `type`, as Navigation Timing reports it. */
+	function loadedBy(type: NavigationTimingType): void {
+		const entry = {
+			name: window.location.href,
+			entryType: 'navigation',
+			startTime: 0,
+			duration: 0,
+			type,
+			toJSON: () => ({ type }),
+		};
+		vi.spyOn(performance, 'getEntriesByType').mockImplementation((entryType) =>
+			entryType === 'navigation' ? [entry] : [],
+		);
+	}
+
+	/** Loads a new document at `/legal#terms`, in the entry of `abc12345`: the module starts again. */
+	async function loadDocument(): Promise<typeof import('../app/lib/scroll.ts')> {
+		window.sessionStorage.setItem(
+			SCROLL_STORAGE_KEY,
+			JSON.stringify({ abc12345: 900, def67890: 40 }),
+		);
+		window.history.replaceState({ key: 'abc12345', idx: 0 }, '', '/legal#terms');
+		return import('../app/lib/scroll.ts');
+	}
+
+	it('is left to the first layout, which finds the position kept before a reload', async () => {
+		loadedBy('reload');
+		const scroll = await loadDocument();
+		function Restoration(): ReactNode {
+			scroll.useScrollRestoration();
+			return null;
+		}
+		const scrollTo = vi.spyOn(window, 'scrollTo');
+		render(
+			<BrowserRouter>
+				<Restoration />
+			</BrowserRouter>,
+		);
+		expect(
+			scrollTo,
+			'the first location is not placed before it is laid out',
+		).not.toHaveBeenCalled();
+		expect(scroll.keptPosition('abc12345'), 'the entry shown').toBe(900);
+		expect(scroll.keptPosition('def67890'), 'another entry').toBe(40);
+		expect(scroll.keptPosition('ghi13579'), 'an entry never shown').toBeUndefined();
+		window.scrollTo(0, 120);
+		window.dispatchEvent(new Event('scroll'));
+		expect(scroll.keptPosition('abc12345'), 'after a scroll of the document').toBe(900);
+		// Laid out again as it is hidden, the page moves without a scroll event.
+		window.scrollTo(0, 100);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(JSON.parse(window.sessionStorage.getItem(SCROLL_STORAGE_KEY) ?? '{}')).toEqual({
+			abc12345: 120,
+			def67890: 40,
+		});
+	});
+
+	it('is recorded as the document is hidden for an entry shown without a scroll since', async () => {
+		loadedBy('navigate');
+		const scroll = await loadDocument();
+		function Restoration(): ReactNode {
+			scroll.useScrollRestoration();
+			return null;
+		}
+		render(
+			<BrowserRouter>
+				<Restoration />
+			</BrowserRouter>,
+		);
+		window.scrollTo(0, 60);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(JSON.parse(window.sessionStorage.getItem(SCROLL_STORAGE_KEY) ?? '{}')).toEqual({
+			abc12345: 60,
+			def67890: 40,
+		});
+	});
+
+	/** The positions kept in `sessionStorage`. */
+	function keptPositions(): unknown {
+		return JSON.parse(window.sessionStorage.getItem(SCROLL_STORAGE_KEY) ?? '{}');
+	}
+
+	it('is none for an entry shown while the page is split into screens, as high as the window', async () => {
+		loadedBy('back_forward');
+		const scroll = await loadDocument();
+		function Restoration(): ReactNode {
+			scroll.useScrollRestoration();
+			return null;
+		}
+		render(
+			<BrowserRouter>
+				<Restoration />
+			</BrowserRouter>,
+		);
+		expect(scroll.keptPosition('abc12345'), 'the position kept before').toBe(900);
+		layOut(800);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(keptPositions(), 'hidden while split').toEqual({ def67890: 40 });
+	});
+
+	it('is forgotten when the page is split into screens after its last scroll', async () => {
+		loadedBy('navigate');
+		const scroll = await loadDocument();
+		function Restoration(): ReactNode {
+			scroll.useScrollRestoration();
+			return null;
+		}
+		render(
+			<BrowserRouter>
+				<Restoration />
+			</BrowserRouter>,
+		);
+		window.scrollTo(0, 120);
+		window.dispatchEvent(new Event('scroll'));
+		// A resize splits the page, which its measure takes back to the top of the window.
+		layOut(800);
+		window.scrollTo(0, 0);
+		window.dispatchEvent(new Event('scroll'));
+		window.dispatchEvent(new Event('pagehide'));
+		expect(keptPositions(), 'split after a scroll').toEqual({ def67890: 40 });
+		// Laid out again, the page scrolls at the top, then is split without a scroll.
+		layOut(2000);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(keptPositions(), 'scrolling again, at the top').toEqual({ abc12345: 0, def67890: 40 });
+		window.dispatchEvent(new Event('scroll'));
+		layOut(800);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(keptPositions(), 'split without a scroll since').toEqual({ def67890: 40 });
+	});
+
+	it('is forgotten each time the terminal splits the page into screens, the first location shown included', async () => {
+		loadedBy('back_forward');
+		const scroll = await loadDocument();
+		let navigate: NavigateFunction | null = null;
+		function Restoration(): ReactNode {
+			scroll.useScrollRestoration();
+			navigate = useNavigate();
+			return null;
+		}
+		render(
+			<BrowserRouter>
+				<Restoration />
+			</BrowserRouter>,
+		);
+		/** Splits the page of the entry of `key` into screens, as the terminal does. */
+		const split = (key: string): void => {
+			layOut(800);
+			scroll.forgetPosition(key);
+		};
+		/** Shows the entry of `key` at `address`, as Back and Forward do. */
+		const traverse = (key: string, idx: number, address: string): void => {
+			const state = { key, idx };
+			window.history.replaceState(state, '', address);
+			act(() => {
+				window.dispatchEvent(new PopStateEvent('popstate', { state }));
+			});
+		};
+		const scrollTo = vi.spyOn(window, 'scrollTo');
+		// The document is loaded again into its entry, which the terminal's first layout splits.
+		split('abc12345');
+		act(() => {
+			navigate?.('/skills');
+		});
+		const pushed = stateKey();
+		if (typeof pushed !== 'string') {
+			throw new Error('the router pushed an entry without a key');
+		}
+		// The page scrolls again.
+		layOut(2000);
+		traverse('abc12345', 0, '/legal#terms');
+		expect(
+			scrollTo,
+			'the first location, split, shown again where the page scrolls: at the top',
+		).toHaveBeenLastCalledWith(0, 0);
+
+		window.scrollTo(0, 300);
+		window.dispatchEvent(new Event('scroll'));
+		traverse(pushed, 1, '/skills');
+		// A resize splits the pages into screens.
+		split(pushed);
+		traverse('abc12345', 0, '/legal#terms');
+		split('abc12345');
+		traverse(pushed, 1, '/skills');
+		split(pushed);
+		layOut(2000);
+		traverse('abc12345', 0, '/legal#terms');
+		expect(
+			scrollTo,
+			'an entry shown again while split, then where the page scrolls: at the top',
+		).toHaveBeenLastCalledWith(0, 0);
+	});
+
+	it('is recorded as the document is hidden when the terminal has forgotten it since the last scroll', async () => {
+		loadedBy('navigate');
+		const scroll = await loadDocument();
+		function Restoration(): ReactNode {
+			scroll.useScrollRestoration();
+			return null;
+		}
+		render(
+			<BrowserRouter>
+				<Restoration />
+			</BrowserRouter>,
+		);
+		window.scrollTo(0, 0);
+		window.dispatchEvent(new Event('scroll'));
+		// At the top, a resize splits the page without a scroll, then lays it out again.
+		layOut(800);
+		scroll.forgetPosition('abc12345');
+		layOut(2000);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(keptPositions(), 'where the page scrolls again').toEqual({
+			abc12345: 0,
+			def67890: 40,
+		});
+	});
+
+	it('is the position kept after Back or Forward from another document, and none otherwise', async () => {
+		loadedBy('back_forward');
+		const returned = await loadDocument();
+		expect(returned.keptPosition('abc12345'), 'Back or Forward').toBe(900);
+		vi.resetModules();
+		loadedBy('navigate');
+		const typed = await loadDocument();
+		expect(typed.keptPosition('abc12345'), 'an address typed').toBeUndefined();
 	});
 });

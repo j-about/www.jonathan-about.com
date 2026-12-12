@@ -24,21 +24,26 @@
  * the first block of the `?page` screen for a new page, the last block for a
  * command's output, the first block of the screen the visitor moves to. A
  * split for any other change keeps the screen of the focused block, or of the
- * anchor. When the page scrolls instead, a new page scrolls to its fragment's
- * target, a page that leaves fit mode scrolls to its anchor, and a page split
- * again in scroll mode keeps the focused element on the display if it was
- * there (`app/lib/focus.ts`), and otherwise the block at the top of the
- * window where it was. When a link changes the fragment, or opens a page at
- * one (React Router pushes or replaces the location; links to a fragment of
- * the output are followed by `app/lib/fragment-links.ts`), the fragment's
- * target takes focus once it is shown, on its screen or scrolled into view;
- * so it does for a fragment that the browser navigates to itself, typed in
- * the address bar, a new entry that the router reports as a pop
+ * anchor. Each split into screens forgets the scroll position recorded for
+ * the entry shown, whose address names its screen (`forgetPosition`,
+ * `app/lib/scroll.ts`). When the page scrolls instead, a new page scrolls to
+ * its fragment's target, a page that leaves fit mode scrolls to its anchor,
+ * and a page split again in scroll mode keeps the focused element on the
+ * display if it was there (`app/lib/focus.ts`), and otherwise the block at
+ * the top of the window where it was. When a link changes the fragment, or
+ * opens a page at one (React Router pushes or replaces the location; links to
+ * a fragment of the output are followed by `app/lib/fragment-links.ts`), the
+ * fragment's target takes focus once it is shown, on its screen or scrolled
+ * into view; so it does for a fragment that the browser navigates to itself,
+ * typed in the address bar, a new entry that the router reports as a pop
  * (`createdByBrowser`, `app/lib/scroll.ts`), where the browser would move
- * focus to the document. The location the document was loaded at leaves focus
- * where the browser puts it; when the page scrolls, focus on an element that
- * the scroll to the fragment's target takes off the display moves to the
- * target, or to the first block on the display
+ * focus to the document. When the page scrolls, the location the document was
+ * loaded at returns to the position kept for its entry after a reload, or
+ * after Back or Forward from another document (`keptPosition`,
+ * `app/lib/scroll.ts`), and otherwise scrolls to its fragment's target; it
+ * leaves focus where the browser puts it, but focus on an element that this
+ * scroll takes off the display moves to the fragment's target if it is on the
+ * display, and otherwise to the first block on the display
  * (`keepFocusedElementOnDisplay`). Focus on the output itself, which a
  * browser can give it while it scrolls on its own before the first split,
  * moves to the fragment's target or the first block on the display once the
@@ -101,7 +106,7 @@ import {
 	showAllBlocks,
 	showScreen,
 } from './screens.ts';
-import { createdByBrowser } from './scroll.ts';
+import { createdByBrowser, forgetPosition, keptPosition } from './scroll.ts';
 
 export type ScreensMode = 'fit' | 'scroll';
 
@@ -245,6 +250,12 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const createdWithinPageRef = useRef(false);
 	/** Whether the location shown is the one the document was loaded at. */
 	const documentLocationRef = useRef(true);
+	/**
+	 * The position kept for the entry of the location the document was loaded at, after a reload
+	 * or after Back or Forward from another document (`keptPosition`, `app/lib/scroll.ts`);
+	 * `undefined` for any other location.
+	 */
+	const documentPlaceRef = useRef<number | undefined>(undefined);
 	const [state, setState] = useState<ScreensState>(INITIAL_STATE);
 	const planRef = useRef<ScreenPlan>({ mode: 'fit', screens: [{ start: 0, end: 0 }] });
 	const blocksRef = useRef<HTMLElement[]>([]);
@@ -268,6 +279,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		popWithinPageRef.current = restored && withinPage;
 		createdWithinPageRef.current = created && withinPage;
 		documentLocationRef.current = previous === null;
+		documentPlaceRef.current = previous === null ? keptPosition(location.key) : undefined;
 		lastShownRef.current = { key: location.key, pathname: location.pathname };
 		shownRef.current = location;
 		restoredRef.current = restored;
@@ -426,7 +438,11 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				changes?.watchEnd(element, null);
 				setState({ position: 1, count: 1, mode: 'scroll' });
 				replacePageParameter(shown, 1);
-				if (fragment !== null) {
+				const place = wanted === 'address' ? documentPlaceRef.current : undefined;
+				if (place !== undefined) {
+					window.scrollTo(0, place);
+					keepFocusedElementOnDisplay(element, fragment);
+				} else if (fragment !== null) {
 					scrollToTop(fragment);
 					if (documentLocationRef.current) {
 						keepFocusedElementOnDisplay(element, fragment);
@@ -437,6 +453,10 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 					scrollToTop(anchor);
 				}
 			} else {
+				const shownKey = lastShownRef.current?.key;
+				if (shownKey !== undefined) {
+					forgetPosition(shownKey);
+				}
 				present(
 					anchorBlock === -1 ? indexRef.current : Math.max(0, screenOf(plan, anchorBlock)),
 					wanted === 'address' && popWithinPageRef.current

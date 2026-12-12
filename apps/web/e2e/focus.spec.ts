@@ -60,6 +60,21 @@ async function recordFocusOfFirstKey(page: Page): Promise<void> {
 	});
 }
 
+/**
+ * Whether focus is on the document, where the browser leaves it as it loads a
+ * page, or on an element inside the window.
+ */
+function focusOnDocumentOrDisplay(page: Page): Promise<boolean> {
+	return page.evaluate(() => {
+		const active = document.activeElement;
+		if (active === null || active === document.body) {
+			return true;
+		}
+		const box = active.getBoundingClientRect();
+		return box.bottom > 0 && box.top < window.innerHeight;
+	});
+}
+
 /** A window in which /contact takes several screens, with a mouse or a touch screen. */
 const SPLIT_VIEWPORT = { width: 480, height: 640 };
 
@@ -553,6 +568,173 @@ test.describe('focus after a link to a fragment of the page', () => {
 			await expectFocusOnDisplay(page, 'after Back');
 		});
 	}
+
+	for (const typed of [false, true]) {
+		test(`a reload of /legal${typed ? ' at a fragment typed in the address bar' : ''} returns to its place once laid out, and so does Back from another document, when it scrolls`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(scrollingWindow.viewport);
+			await page.goto('/legal');
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+			if (typed) {
+				await typeFragment(page, first.slug);
+				await expect(output(page).locator(`section#${first.slug}`)).toBeFocused();
+			}
+			const address = page.url();
+			const scrollY = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY));
+			/**
+			 * Scrolls the page to `place`, away from the top and from the section of the address, and
+			 * lets the browser report the scroll, as it does before the visitor goes on.
+			 */
+			const scrollTo = async (place: number): Promise<void> => {
+				await page.evaluate((top) => window.scrollTo(0, top), place);
+				await expect.poll(scrollY).toBe(place);
+				await nextFrames(page);
+			};
+			/** Expects the page at `place` once laid out, focus on the document or on the display. */
+			const expectAt = async (place: number, label: string): Promise<void> => {
+				await expect(page).toHaveURL(address);
+				await waitForTerminal(page);
+				await expect.poll(scrollY, { message: `${label}: the place left` }).toBe(place);
+				await nextFrames(page);
+				expect(await scrollY(), `${label}: the page stays there`).toBe(place);
+				expect(
+					await focusOnDocumentOrDisplay(page),
+					`${label}: focus on the document, where the browser leaves it, or on the display`,
+				).toBe(true);
+			};
+
+			await scrollTo(900);
+			await page.reload();
+			await expectAt(900, 'after the reload');
+
+			await scrollTo(700);
+			await page.goto('/robots.txt');
+			await page.goBack();
+			await expectAt(700, 'after Back from another document');
+		});
+	}
+
+	test('Back from another document to the entry of a fragment left while /legal was split starts at its section, once /legal scrolls', async ({
+		page,
+	}) => {
+		const terminal = page.locator('.terminal');
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto(`/legal#${section.slug}`);
+		await waitForTerminal(page);
+		await expect(terminal).toHaveAttribute('data-screens', 'fit');
+		await expect(output(page).locator(`section#${section.slug}`)).toBeInViewport();
+		await expect(pagerPosition(page), 'split, the screen of the section').not.toHaveText(/^1\//);
+		await page.goto('/robots.txt');
+		// A window where /legal scrolls, as a phone turned upright again.
+		await page.setViewportSize(scrollingWindow.viewport);
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`/legal(\\?page=\\d+)?#${section.slug}$`));
+		await waitForTerminal(page);
+		await expect(terminal).toHaveAttribute('data-screens', 'scroll');
+		const sectionTop = (): Promise<number> =>
+			page.evaluate(
+				(slug) =>
+					Math.round(document.getElementById(slug)?.getBoundingClientRect().top ?? Number.NaN),
+				section.slug,
+			);
+		await expect.poll(sectionTop, { message: 'the section at the top of the window' }).toBe(0);
+		await nextFrames(page);
+		expect(await sectionTop(), 'the section stays there').toBe(0);
+		expect(await page.evaluate(() => window.scrollY), 'the page scrolled to it').toBeGreaterThan(0);
+		expect(
+			await focusOnDocumentOrDisplay(page),
+			'focus on the document, where the browser leaves it, or on the display',
+		).toBe(true);
+	});
+
+	/** Follows the link of the menu to /skills and waits until that page is shown. */
+	async function followMenuToSkills(page: Page): Promise<void> {
+		await page.getByRole('navigation').getByRole('link', { name: 'skills', exact: true }).click();
+		await expect(page).toHaveURL(/\/skills(\?page=\d+)?$/);
+		await expect(pagePrompt(page)).toContainText('skills');
+	}
+
+	/**
+	 * Goes Back to the entry of /legal, at the fragment `slug` or at none, in a window where /legal
+	 * scrolls, and expects it at the section of the fragment, or at the top, and staying there.
+	 */
+	const expectBackAtSectionOrTop = async (page: Page, slug: string | null): Promise<void> => {
+		await page.setViewportSize(scrollingWindow.viewport);
+		await page.goBack();
+		await expect(page).toHaveURL(
+			new RegExp(`/legal(\\?page=\\d+)?${slug === null ? '' : `#${slug}`}$`),
+		);
+		await expect(output(page).locator(`section#${section.slug}`)).toBeAttached();
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+		const place = (): Promise<number> =>
+			page.evaluate(
+				(id) =>
+					Math.round(
+						id === null
+							? window.scrollY
+							: (document.getElementById(id)?.getBoundingClientRect().top ?? Number.NaN),
+					),
+				slug,
+			);
+		const label = slug === null ? 'the top of the page' : 'the section at the top of the window';
+		await expect.poll(place, { message: label }).toBe(0);
+		await nextFrames(page);
+		expect(await place(), `${label}, where it stays`).toBe(0);
+		expect(
+			await focusOnDocumentOrDisplay(page),
+			'focus on the document, where the browser leaves it, or on the display',
+		).toBe(true);
+	};
+
+	for (const atFragment of [false, true]) {
+		test(`Back to the entry that /legal${atFragment ? ' at a fragment' : ''} was loaded in while split, left by a link of the menu, starts at ${atFragment ? 'its section' : 'the top'} once /legal scrolls`, async ({
+			page,
+		}) => {
+			const terminal = page.locator('.terminal');
+			await page.setViewportSize(scrollingWindow.viewport);
+			await page.goto(atFragment ? sectionAddress : '/legal');
+			await waitForTerminal(page);
+			await expect(terminal).toHaveAttribute('data-screens', 'scroll');
+			// A place away from the top and from the section, kept for the entry as the document is hidden.
+			await page.evaluate(() => window.scrollTo(0, 300));
+			await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(300);
+			await nextFrames(page);
+			await page.goto('/robots.txt');
+			// The document is loaded again into the entry while /legal is split.
+			await page.setViewportSize({ width: 1280, height: 800 });
+			await page.goBack();
+			await waitForTerminal(page);
+			await expect(terminal).toHaveAttribute('data-screens', 'fit');
+			await followMenuToSkills(page);
+			await expectBackAtSectionOrTop(page, atFragment ? section.slug : null);
+		});
+	}
+
+	test('Back to the entry of a link of the contents that a resize split at the top of /legal, left by a link of the menu, starts at its section once /legal scrolls', async ({
+		page,
+	}) => {
+		const terminal = page.locator('.terminal');
+		await page.setViewportSize(scrollingWindow.viewport);
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		await expect(terminal).toHaveAttribute('data-screens', 'scroll');
+		await output(page).locator(`.toc a[href="#${section.slug}"]`).focus();
+		await page.keyboard.press('Enter');
+		await expect(output(page).locator(`section#${section.slug}`)).toBeFocused();
+		// Back at the top, where a resize that splits the page does not scroll it.
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(0);
+		await nextFrames(page);
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await expect(terminal).toHaveAttribute('data-screens', 'fit');
+		await expect(page, 'split, the screen of the section').toHaveURL(
+			new RegExp(`/legal\\?page=\\d+#${section.slug}$`),
+		);
+		await followMenuToSkills(page);
+		await expectBackAtSectionOrTop(page, section.slug);
+	});
 
 	test('Back and Forward keep focus on the screen shown when /legal is split', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
