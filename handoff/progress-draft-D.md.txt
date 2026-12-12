@@ -1,0 +1,33 @@
+### Review of `119e64b`
+
+The independent review of `119e64b`, the changes since `31d89cc` (four reviewers, one per area
+changed; one skeptic for each finding, all minor; then a completeness critic; 12 agents) upheld 6
+findings and refuted 1. Two fix lanes worked in separate worktrees; an independent verifier checked
+each lane against the specification, and correction stages fixed what it raised. The lanes' commits
+are integrated one topic per commit; before the push, `biome ci`, `typecheck`, `types:check`,
+`pnpm test`, the website build and its bundle-size check passed on each of them.
+
+| ID  | Area        | Severity | Finding | Resolution |
+| --- | ----------- | -------- | ------- | ---------- |
+| D1  | focus       | minor    | In Firefox, the start script's task queued from `load` stops even when the focus it gives back does not land (a block focused only until blur has lost its `tabindex`), so focus stays on the document | fixed in `dec816e` |
+| D2  | focus       | minor    | At an address with a fragment, a key that moves no focus pressed before the gate's first frame cancels connect's first-frame focus, so focus is on the document after load (WebKit) | fixed in `d23515b` |
+| D3  | focus       | minor    | When the application cannot start, focus that Tab put on the output falls to the document as the start script lays the page out as a document (Firefox) | fixed in `dec816e` |
+| D4  | focus       | minor    | In Firefox, a fragment typed in the address bar on a page that scrolls focuses the page heading, which ends off the display (already the case at `31d89cc`) | fixed in `a0fffda`, with `5393c68` and `1241d77` |
+| D5  | layout      | minor    | The docs say `e2e/labels.spec.ts` checks the longest labels of the status bar, but it never sets or shows the cookie settings label | fixed in `7205ec9` |
+| D6  | engineering | minor    | The descriptions of `e2e/reflow.spec.ts` in docs/architecture.md and docs/accessibility.md leave out its two tests of ASCII logos | fixed in `47b93cb` |
+
+Refuted:
+
+- "docs/architecture.md's list of the intro browser tests leaves out the tests of the still
+  version's name at 320 × 568": the list already said the tests cover the still version with
+  reduced motion, which those tests play; no sentence of the docs had become false. The list now
+  names them, with every other check of these tests.
+
+The lanes found more defects; each is fixed in the commit named, with its tests:
+
+| ID  | Found while fixing | Resolution |
+| --- | ------------------ | ---------- |
+| X16 | Every entry the browser creates itself (a typed fragment, the skip link) had the same key, so a second fragment typed in the address bar was not shown | fixed in `5393c68` |
+| X17 | When the application never started at a fragment of `/legal` at 640 × 360, focus ended off the display after the scroll to the target: the page was laid out before `#content` took focus | fixed in `dec816e` |
+| X18 | In Chromium, a fragment typed in the address bar for a section of the same screen left focus on the document: the browser clears focus at the fragment after the application has moved it | fixed in `a0fffda` |
+| X19 | In WebKit, Back or Forward to an entry the browser created for a fragment brought its own scroll restoration back, which left the page at the fragment and focus off the display | fixed in `1241d77` |

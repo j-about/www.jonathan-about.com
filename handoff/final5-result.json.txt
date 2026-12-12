@@ -1,0 +1,452 @@
+{
+  "summary": "Fifth independent review of the final state: every change since 31d89cc and every finding of the fourth review, checked against the specification, with adversarial verification and a completeness critic",
+  "agentCount": 12,
+  "logs": [
+    "6 findings upheld, 1 refuted (completeness critic: 0 reported)"
+  ],
+  "result": {
+    "confirmed": [
+      {
+        "title": "Firefox: the head script's load-time give-back leaves focus on the document when the element that had focus was a block focused only until blur",
+        "severity": "minor",
+        "files": [
+          "apps/web/app/lib/start.ts:122",
+          "apps/web/app/lib/start.ts:111-120",
+          "apps/web/app/lib/focus.ts:85-100",
+          "docs/accessibility.md:47-52",
+          "docs/architecture.md:336-347"
+        ],
+        "specification": "docs/accessibility.md:47-52: \"At an address with a fragment, browsers can clear focus as they scroll to its target, ... Firefox as late as the end of its loading: the website gives focus back, without scrolling, to the element that had it, ... otherwise ... focus moves to the section if it is on the display, and else to the first block on the display.\" docs/architecture.md:347: \"Focus stays on something the visitor can see, and never falls back to the document\". Spec, Accessibility: \"WCAG 2.2 level AA ... visible focus that is never obscured ... Playwright keyboard tests\".",
+        "evidence": "I ran my own ja-r4v0 stack on the :rev5 images, with a focus probe that uses real keyboard input. Setup: Firefox (Playwright 1.65.2 image), intro seen, /legal#terms-of-use, layout read at DOMContentLoaded, Tab pressed 3 times before load, the client entry and the load event held so the application lays out before load (\"entry+load\" mode). The result was 0/3 at 1280x800 and 0/8 at 320x568, with tracing on and off. Every other cell of the matrix passed (Chromium 108/108, Firefox 54/54, WebKit 54/54).\n\nSequence from the focusin/focusout log:\n1. Tab reaches the skip link, then the output, then the \"Legal notice\" link.\n2. The application splits the page. \"Legal notice\" is now on a hidden screen, so keepFocusOnScreen focuses the first block of the shown screen with tabindex=-1: H3 \"Personal data\" at 1280x800, H2 \"Terms of use\" at 320x568.\n3. At load, Firefox scrolls to the fragment and clears focus (\"focusout H3 'Personal data' -> null\"). The blur handler of focusUntilBlur removes the tabindex.\n4. START_SCRIPT notes that H3 as `c`.\n\nIn the load task (start.ts:122) the code is `if(!e.closest(\"[data-screen-hidden]\")){e.focus({preventScroll:true});if(n(e))return}`. The H3 no longer takes focus, so `focus()` does nothing. `n(e)` (not hidden, inside the window) is true, so the task returns and never reaches the :target or first-block fallback. After load, document.activeElement is BODY. The same runs pass when the layout is not read before load, and with 1 or 2 Tabs.",
+        "fix": "In the START_SCRIPT load task, return only when focus actually landed: `e.focus({preventScroll:true});if(d.activeElement===e&&n(e))return`. Otherwise fall through to the :target or first-block step. Alternatively, give an element without tabindex the same tabindex=-1-until-blur treatment before focusing it. Add a Firefox case to focus.spec.ts: readLayoutWhenParsed, three Tabs, application laid out before load, at /legal#terms-of-use.",
+        "area": "sound-focus",
+        "upheld": 1,
+        "votes": 1,
+        "reasons": [
+          "I reproduced the finding on my own ja-r4v10 stack, running the :rev5 images in Firefox (Playwright 1.65.2 image). The probe is /tmp/claude-0/s/735918908498/scratchpad/r4v10/probe.cjs. Setup: intro-seen cookie, /legal#terms-of-use, layout read at DOMContentLoaded, 3 Tabs, the client entry held and then released, and load held by an image until the application had laid out (\"fit\", readyState \"interactive\").\n\nResults:\n- 1280x800: 3/3 fail. Before load, focus is on H3 'Personal data' with tabindex=-1, put there by keepFocusOnScreen → focusUntilBlur. After load, Firefox logs \"focusout H3[ti=null] 'Personal data' -> null rs=complete\", and after load plus 300 ms document.activeElement is BODY.\n- 320x568: 2/2 fail, the same sequence with H2#terms-of-use-title.\n- Control at 1280x800 without holding load: 2/2 pass (focus on SECTION#terms-of-use).\n\nCause, in the START_SCRIPT load task (apps/web/app/lib/start.ts:122): `if(!e.closest(\"[data-screen-hidden]\")){e.focus({preventScroll:true});if(n(e))return}`.\n- The noted element's tabindex=-1 was removed by focusUntilBlur's blur handler (apps/web/app/lib/focus.ts:85-115), so e.focus() does nothing.\n- n(e) checks only that e is not hidden and is inside the window, so it is true. The task returns before the :target / first-block fallback.\n- No later application path rescues it. keepFocusOnScreen ignores the body. keepFocusedElementOnDisplay explicitly leaves focus on the document. keepFocusOffOutput only handles the output.\n\nThis contradicts the documentation:\n- docs/architecture.md (Focus): \"Focus stays on something the visitor can see, and never falls back to the document\".\n- docs/architecture.md: \"focus the browser clears as it scrolls to the target goes back to the element that had it, or, when that element is no longer on the display, to the target or the first block on the display\".\n- docs/accessibility.md: \"the website gives focus back, without scrolling, to the element that had it ... otherwise ... focus moves to the section ... else to the first block on the display\".\n- The spec's \"visible focus\" requirement.\n\nThis whole give-back mechanism was added in 31d89cc..119e64b (git diff of start.ts), so this is a defect in the new code. The existing focus.spec.ts covers the held-load case only for the scrolling window, not for a split page where focus sits on a block focused until blur. Severity minor is reasonable: it needs Tab presses before a late Firefox load and an application that lays out first."
+        ]
+      },
+      {
+        "title": "C3 not fully resolved: a key that moves no focus, pressed before the gate's first frame, cancels connect's first-frame focus at a fragment address, so focus is on the document after load (WebKit)",
+        "severity": "minor",
+        "files": [
+          "apps/web/app/lib/gate.ts:198",
+          "apps/web/app/lib/gate.ts:184-186",
+          "docs/accessibility.md:67-70",
+          "apps/web/e2e/gate.spec.ts:583-640",
+          "apps/web/e2e/gate.spec.ts:187"
+        ],
+        "specification": "docs/accessibility.md:67-70: \"its connect button has focus from the first frame of the gate, at an address with a fragment too (where browsers skip `autofocus`, and Firefox and WebKit may clear focus as the page finishes loading: the website's script then gives it back, to connect or to the control that Tab or a click before then moved it to), without scrolling the page\". C3's accepted fix: \"The input flag should then only stop the script from moving focus to connect when the visitor has moved it elsewhere.\"",
+        "evidence": "GATE_SCRIPT (gate.ts:198) sets `u=true` on any pointerdown or keydown, and `function n(){...if(u||!h.hasAttribute(\"data-gate\"))return;...}` then never focuses connect. A key that moves no focus (Shift, an arrow, Page Down) pressed before the gate's first frame therefore leaves nothing focused. START_SCRIPT then has no element to give back, because nothing lost focus.\n\nProbe: WebKit (Playwright image), first visit (no intro cookie), /legal#terms-of-use, Shift pressed by page.keyboard 300 ms after parsing, client entry held 1.5 s. WebKit holds the gate's first frame until the module runs. After load, document.activeElement is BODY with the gate shown: 0/4 in this run, and earlier 0/3 and 0/2. The control at /legal without a fragment passes 2/2, because autofocus focuses connect. Firefox also failed occasionally when Shift was pressed at DOMContentLoaded.\n\nThe e2e tests do not catch this: the 'focus moved before the page has loaded' tests use openBeforeLoad (gate.spec.ts:583), which calls focusConnectEarly (gate.spec.ts:187) first, so no key is ever pressed before connect has focus.",
+        "fix": "Stop the first-frame focus only when the visitor has moved focus, i.e. when document.activeElement is no longer the body, as C3's fix proposed. Do not stop it on any keydown or pointerdown. For example, set `u` in a focusin listener, or set it only when keydown is Tab or pointerdown hits a control. Add a WebKit gate.spec case: a key pressed before the first frame (entry held), at /legal#terms-of-use, then connect focused after load.",
+        "area": "sound-focus",
+        "upheld": 1,
+        "votes": 1,
+        "reasons": [
+          "I reproduced the finding on 119e64b, so I could not refute it.\n\n**Code.** GATE_SCRIPT (apps/web/app/lib/gate.ts:198) sets `u=true` on every keydown and pointerdown, Shift included. Its first-frame step `function n(){...if(u||!h.hasAttribute(\"data-gate\"))return;...}` then never focuses connect. START_SCRIPT (apps/web/app/lib/start.ts:122) only gives back an element that a focusout without relatedTarget left. Nothing had focus here, so it has nothing to give back.\n\n**Probe.** My own stack ja-r4v13 ran the :rev5 images. WebKit ran in mcr.microsoft.com/playwright:v1.65.2-noble with no intro cookie and the client entry held 1.5 s. Shift was pressed 300 ms after `data-gate` was set. The script is /tmp/claude-0/s/735918908498/scratchpad/r4v13/probe.cjs.\n- **/legal#terms-of-use, Shift pressed:** document.activeElement was BODY after load with the gate shown, in 3 of 3 runs. In each run the keydown logged firstFrameDone=false, and the first frame came at about 1530 ms with active=BODY. No focusin ever reached connect.\n- **/legal without a fragment, same Shift:** connect focused in 3 of 3 runs. `autofocus` still applies after a key that moves no focus, so the script does not do \"as `autofocus` would\", which docs/architecture.md:473-474 claims.\n- **/legal#terms-of-use, no key:** connect focused in 3 of 3 runs.\n\ndocs/architecture.md:479-480 itself says WebKit holds the gate's rendering until the module scripts have run. So in WebKit, any key or press made while the page loads falls before the gate's first frame.\n\n**Documentation that does not match.** docs/accessibility.md:67-70 says, without condition, that connect \"has focus from the first frame of the gate, at an address with a fragment too\". Its only exception is a control \"that Tab or a click before then moved it to\". Shift moves no focus, yet connect never gets focus. apps/web/app/components/Gate.tsx:9-11 also states the first-frame focus without condition. Only the gate.ts JSDoc (gate.ts:184-186) and docs/architecture.md:476 state the \"pressed a pointer or a key\" exception.\n\n**Not what C3 asked for.** C3's accepted fix said the input flag should stop the move to connect only when the visitor has moved focus elsewhere. The W7 lane's own rationale says \"A key such as Shift never counts, because it moves no focus\". The first-frame step still counts it.\n\n**Tests.** No test covers this case. The 'focus moved before the page has loaded' e2e tests use openBeforeLoad (apps/web/e2e/gate.spec.ts:583-596), which calls focusConnectEarly first. The unit test 'also after a key pressed that moved no focus' (apps/web/test/gate.test.ts:403) presses Shift only after the first frame.\n\n**Severity.** Minor fits. The window is real in WebKit for the whole time the module loads, but nothing is visible yet. Enter and Escape still work with focus on the body.\n\nMy stack is down (`down -v`). The review checkout was not modified."
+        ]
+      },
+      {
+        "title": "Start-failure layout (Firefox): focus that Tab put on the scrolling output falls to the document when the head script lays the page out as a document",
+        "severity": "minor",
+        "files": [
+          "apps/web/app/lib/start.ts:122",
+          "apps/web/app/lib/focus.ts:23-31",
+          "apps/web/app/lib/focus.ts:214-223",
+          "docs/accessibility.md:53-56",
+          "docs/accessibility.md:90-95",
+          "docs/architecture.md:347"
+        ],
+        "specification": "docs/accessibility.md:53-56 (added by b33269e): \"Until the page is first split, the output scrolls on its own, and Firefox lets Tab focus it; once the page is split or scrolls, the output no longer does, and focus on it moves to the section of the address if it is on the display, and otherwise to the first block on the display, where the browser would leave it on the document.\" docs/accessibility.md:94-95: \"Focus stays where it was.\" docs/architecture.md:347: \"Focus stays on something the visitor can see, and never falls back to the document\".",
+        "evidence": "keepFocusOffOutput runs only in the application's layout (use-screens.ts, after each layout). START_SCRIPT's showPage `p()` (start.ts:122) sets data-screens to the fallback layout and scrolls to the target, but does nothing about focus on the output.\n\nProbe: Firefox, intro seen, /legal#terms-of-use, two Tabs before the start fails, which puts focus on DIV[data-output] because Firefox makes a scrolling element a Tab stop. The start then fails either way: the client entry aborted (error, so showPage runs at once), or held idle (showPage at 3 s after load). When the output stops scrolling, Firefox logs \"focusout DIV.output -> null\" and document.activeElement is BODY afterwards. Reproduced:\n- 1280x800: aborted entry 2/2, idle entry 1/1.\n- 640x360: aborted entry 1/1.\n\nThe W7 lane report lists this as an unhandled risk.",
+        "fix": "In showPage (START_SCRIPT `p`), when document.activeElement is the output, move focus as keepFocusOffOutput does: to the :target if it is on the display, else to the first [data-block] on the display, with tabindex=-1 until blur and without scrolling. Add a Firefox e2e case: Tab to the output, then the start fails. Alternatively, restrict the accessibility.md statements to the application's layout and drop \"Focus stays where it was\" for this case.",
+        "area": "sound-focus",
+        "upheld": 1,
+        "votes": 1,
+        "reasons": [
+          "I could not refute it: the defect is real at 119e64b, and the documentation says otherwise.\n\n**Code.** Only the application's layout moves focus off the output, through `keepFocusOffOutput` (apps/web/app/lib/focus.ts:214-223), called from use-screens.ts. The inline script's `showPage` (`p` in `START_SCRIPT`, apps/web/app/lib/start.ts:122) does four things:\n- sets `data-screens=\"scroll\"`;\n- puts the ASCII logos back in the Tab order;\n- scrolls to `:target`;\n- never touches focus.\n\nThe `START_SCRIPT` JSDoc says so itself: \"by default `showPage`, which moves neither focus nor anything else\". The load-task give-back in the same script does not help: it calls `focus()` on the output, which no longer scrolls and so cannot take focus. The output is on the display, so the script returns and focus stays on BODY.\n\n**Reproduced.** I ran my own stack, ja-r4v16 on the `:rev5` images, and drove Firefox through Playwright 1.65.2 in mcr.microsoft.com/playwright:v1.65.2-noble. Each run set the intro-seen cookie, held the client entry, pressed Tab twice and checked that `activeElement` was `[data-output]`. It then let the start fail:\n- **aborted:** the entry request was aborted (`showPage` runs at once);\n- **idle:** the entry was served as `export {};` (`showPage` runs 3 s after `load`).\n\nResults:\n- **/legal (no fragment):** aborted and idle, at 1280x800 and at 640x360, 2 runs each. Tab reached the output in 8 of 8 runs. In all 8, Firefox logged \"focusout DIV.output -> null\" right after `screens=scroll` (in the idle runs about 3.2 s after load), and `document.activeElement` ended as BODY.\n- **/legal#terms-of-use:** whether Tab reaches the output there depends on timing. It did in 4 of 12 runs (aborted 1280x800 once, idle 640x360 three times), and all 4 ended on BODY after the fallback.\n- **Control:** when the application does start (640x360, fragment), focus moved from the output to `SECTION#terms-of-use`. That rule exists only in the application's layout.\n\n**Documentation this contradicts:**\n- docs/accessibility.md:94-95, \"Without the website's script\" bullet: \"Focus stays where it was.\"\n- docs/architecture.md:330, the start-failure layout: \"It leaves focus where it is: nothing asked for it to move.\"\n- docs/architecture.md:347: \"Focus stays on something the visitor can see, and never falls back to the document\".\n- docs/accessibility.md:53-56, added in b33269e: \"once the page is split or scrolls, the output no longer does, and focus on it moves to the section of the address if it is on the display, and otherwise to the first block on the display\". In the fallback layout the page scrolls as a document, and focus on the output instead falls to the document.\n\nThe W7 lane report (/tmp/claude-0/s/735918908498/scratchpad/final-fix/r4-W7.md, risks) lists this exact case as not handled. No document mentions it as a limitation.\n\n**Severity:** minor fits. It is documentation that does not match the code, in a narrow case: Firefox, a failed start, and a keyboard visitor who Tabbed onto the output before the fallback. In the idle case that window lasts until 3 s after load.\n\n**Cleanup:** I brought ja-r4v16 down with `down -v`. I did not create a worktree, and the review checkout was mounted read-only and is unchanged."
+        ]
+      },
+      {
+        "title": "Pre-existing (not in 31d89cc..119e64b): in Firefox, a fragment change typed in the address bar on a page that scrolls leaves focus on the page heading, off the display",
+        "severity": "minor",
+        "files": [
+          "apps/web/app/lib/use-screens.ts:460-471",
+          "docs/accessibility.md:44-47"
+        ],
+        "specification": "docs/accessibility.md:44-47: \"Back and Forward within a page show the screen of the entry or return to its place, and focus that is then on the document, on a hidden screen or off the display moves to the section of the address if it is on the display, otherwise to the first block on the display.\" docs/architecture.md:347: \"Focus stays on something the visitor can see\".",
+        "evidence": "Probe at 640x360 (the page scrolls), intro seen:\n1. Load /legal#terms-of-use and Tab to the GitHub link of the output.\n2. page.goto('/legal#privacy-policy'). This is a same-document fragment navigation, which React Router sees as a POP.\n\nFirefox, 2/2 runs: Firefox clears focus (\"focusout A -> null\"). The pop effect at use-screens.ts:463-471 calls keepFocusOnDisplay while scrollY is still 0, so focusOnDisplay (bundle `Ci`) focuses the first block on display, H1 \"legal\" (focusin at scrollY=0). The page then scrolls to the section (scrollY=568), and the focused H1 ends off the display. The next Tab goes to \"Legal notice\" at the top. The same happens at 320x568 with text spacing applied.\n\nChromium and WebKit focus SECTION#privacy-policy (on display). The effect dates from bbb157e, an ancestor of 31d89cc, and the delta does not change it.",
+        "fix": "Run the pop-within-page focus rule once the fragment scroll has settled (after the scroll to the target, e.g. on the next frame or at scrollend). Or, when the fragment's target exists, prefer it over the first block, regardless of the scroll position at that moment. Add a Firefox e2e case for a fragment change in the address bar on a page that scrolls.",
+        "area": "sound-focus",
+        "upheld": 1,
+        "votes": 1,
+        "reasons": [
+          "I reproduced this on my own rev5 stack (ja-r4v19) at 640x360 with the intro seen. The page scrolls there (data-screens=\"scroll\"). Steps: load /legal#terms-of-use, Tab to the GitHub link at scrollY=1072, then change the fragment to #privacy-policy.\n\nFirefox 1572 in the Playwright image, two ways:\n- page.goto (Juggler calls browsingContext.loadURI from the parent, the same path as the address bar): 4 of 4 runs failed.\n- Real address-bar typing in headful Firefox under Xvfb (xdotool Ctrl+L, type the URL, Return): 2 of 2 runs failed.\n\nEvery Firefox run showed the same sequence:\n1. focusout A -> null, then popstate at scrollY=568.\n2. scrollY reads 0 and scrollIntoView on SECTION#privacy-policy leaves it at 0.\n3. keepFocusOnDisplay (use-screens.ts:463-471, via focus.ts:189-196 focusOnDisplay) calls focus({preventScroll:true}) on H1 \"legal\" at scrollY=0.\n4. hashchange, then Firefox scrolls to 568.\n\nFinal state: activeElement is H1#legal at top=-504, bottom=-480 in a 360 px window, so off the display. The next Tab goes to \"Legal notice\" and scrolls back to the top. With the same steps, Chromium and WebKit, and Firefox with a script-initiated location.href, end with focus on SECTION#privacy-policy at top=0, and Tab continues from there.\n\nThe code treats any POP with a new key on the same path as Back/Forward (popWithinPageRef, use-screens.ts:231-236), and that includes a fragment typed in the address bar. So the documented promise fails for a real user action:\n- docs/architecture.md:347: \"Focus stays on something the visitor can see\".\n- The pop rule (accessibility.md:44-47, architecture.md:366-369) says focus moves to the fragment's target if it is on the display.\n\nHere the website itself moves focus to an element that ends off the display, while the target is on the display.\n\nThis is a real documentation/code mismatch and accessibility inconsistency in Firefox. It is not a Playwright artifact, since the real address bar reproduces it. Severity minor (pre-existing) fits."
+        ]
+      },
+      {
+        "title": "The docs say e2e/labels.spec.ts tests the longest status-bar labels, but it never sets or shows the cookie settings label",
+        "severity": "minor",
+        "files": [
+          "docs/accessibility.md:193-197",
+          "docs/architecture.md:942-945",
+          "apps/web/e2e/labels.spec.ts:36-46",
+          "apps/web/e2e/labels.spec.ts:285-305",
+          "apps/web/app/components/StatusBar.tsx:105-109",
+          "apps/web/app/components/Terminal.tsx:479-481"
+        ],
+        "specification": "docs/accessibility.md:193-195: \"`e2e/labels.spec.ts` sets the longest labels Directus accepts, the gate's connect label (30 characters; it refuses 31), those of the menu, the `[ help ]` button, the status bar and the gate's controls, and checks at 320x568 ... each label whole inside its button and the window, on one line without text spacing\". The specification's status bar includes 'cookie settings' (<experience_spec> Terminal interface: \"a status bar (page `1/3` with Previous and Next, sound, replay, legal, cookie settings)\").",
+        "evidence": "LONGEST_SETTINGS (labels.spec.ts:36-46) sets ui_skip_intro, ui_sound, ui_sound_on/off, ui_previous, ui_next, ui_replay, ui_legal and ui_help, but not ui_cookie_settings (string(24)). The test sets no tracking IDs either. StatusBar.tsx renders the cookie-settings button only when `cookieSettings` is passed, and Terminal.tsx:479-481 passes it only when `chrome.tracking` is not null, which needs a valid GTM ID and a valid Cookiebot ID. A grep for cookie|tracking|gtm|Cookiebot in labels.spec.ts finds nothing, and the list of labels checked at lines 288-296 has no cookie label. So the e2e test never sets or renders this status-bar label at its maximum. Only apps/directus/test/unit/terminal-lengths.test.ts checks it, by arithmetic. The behaviour itself is correct: on my own stack I set ui_cookie_settings to 24 characters, with fake valid GTM and Cookiebot IDs and every other label at its maximum. At 320x568 (mouse and touch), 390x844 and 1280x800, with the application and with the client entry blocked, the button showed on one line, inside its button and the window, in Chromium (also with classic scroll bars), Firefox and WebKit. It wrapped only under WCAG text spacing. Only the documented test coverage is overstated.",
+        "fix": "Add ui_cookie_settings at 24 characters to LONGEST_SETTINGS, set valid GTM and Cookiebot IDs (with the Cookiebot and GTM requests stubbed, as consent.spec.ts does), and include the cookie settings label in the checked list. Otherwise, reword docs/accessibility.md:193-195 (and the list in docs/architecture.md:942-945) to say which status-bar labels the test covers and that the cookie settings label is checked only by terminal-lengths.test.ts.",
+        "area": "layout",
+        "upheld": 1,
+        "votes": 1,
+        "reasons": [
+          "The finding holds; the docs overstate what the test covers. docs/accessibility.md:193-195 says `e2e/labels.spec.ts` \"sets the longest labels Directus accepts, ... those of the menu, the `[ help ]` button, the status bar and the gate's controls\". docs/architecture.md:942-945 makes the same claim in shorter form.\n\nAt 119e64b, LONGEST_SETTINGS (apps/web/e2e/labels.spec.ts:36-46) sets nine fields: ui_skip_intro, ui_sound, ui_sound_on, ui_sound_off, ui_previous, ui_next, ui_replay, ui_legal and ui_help. It does not set ui_cookie_settings. The labels the test checks (lines 288-296) do not include it either. Searching labels.spec.ts for cookie, tracking, gtm or cookiebot finds only `clearCookies()` calls. The spec also sets no tracking IDs.\n\nui_cookie_settings is a status-bar label that Directus accepts up to 24 characters. The Directus schema has max_length 24 (sync site-settings JSON) and docs/content-model.md:88 lists it as string(24). That makes it the longest status-bar label; the others are 16.\n\nThe button is rendered only when `cookieSettings` is passed (StatusBar.tsx:105-109). Terminal.tsx:479-481 passes it only when `chrome.tracking !== null`, so the test never shows this label, at its maximum or otherwise.\n\nOther coverage does not close the gap. consent.spec.ts shows the button only with the seed value, `SEED.labels.cookieSettings`. The only check at maximum length is arithmetic, in apps/directus/test/unit/terminal-lengths.test.ts:98.\n\nlabels.spec.ts and this doc sentence were both added in 31d89cc..119e64b, so this is new documentation drift in the reviewed range. Severity minor fits: the doc claims coverage the test does not provide, and no specification behaviour is shown to fail."
+        ]
+      },
+      {
+        "title": "The reflow.spec.ts descriptions in architecture.md and accessibility.md leave out the two ASCII-logo width tests that 6be00ac added",
+        "severity": "minor",
+        "files": [
+          "docs/architecture.md:945-948",
+          "docs/accessibility.md:198-201",
+          "apps/web/e2e/reflow.spec.ts:1-8",
+          "apps/web/e2e/reflow.spec.ts:236-275",
+          "docs/typography.md:125-133"
+        ],
+        "specification": "<engineering_standards>: every statement of the documentation matches the code down to the smallest detail, and when the code changes, the documentation changes in the same commit.",
+        "evidence": "Commit 6be00ac (docs: state where 36 columns hold at 320 px and what a scroll bar takes) added `test.describe(`an ASCII logo of ${SMALLEST_VIEWPORT_COLUMNS} columns at 320x568`)` to apps/web/e2e/reflow.spec.ts:236-275, with two tests. The first is \"is drawn at the text size on a page split into screens, which shows no scroll bar\". The second is \"is drawn whole on a page that scrolls as a document, smaller beside a classic scroll bar\". The same commit extended the file's header comment to match (reflow.spec.ts:6-8) and cited the file for these facts in docs/typography.md:130. The two documents that list what each e2e file checks still describe reflow.spec.ts only as the reflow check. docs/architecture.md:945-948 reads: \"reflow (`e2e/reflow.spec.ts`: every page at 320x568 under text spacing, laid out by the application, without it when it cannot start and without JavaScript, with classic scroll bars in desktop Chromium, nothing scrolling sideways or passing the edges of the main area and the console)\". docs/accessibility.md:198-201 says that `e2e/reflow.spec.ts` \"loads every page and the 404 page at 320x568 under WCAG text spacing ... and checks that neither the page nor the output scrolls sideways and that no box passes the edges of the main area or of the console\". 6be00ac changed docs/architecture.md elsewhere but not this item. Both tests run and pass: they appear as tests 980 and 981 in my Firefox/WebKit run and passed in the Chromium run.",
+        "fix": "Add the two logo checks to both descriptions, for example: \"and an ASCII logo of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text size on a page split into screens, which shows no scroll bar, and drawn whole, smaller, beside a classic scroll bar on a page that scrolls as a document\".",
+        "area": "engineering-docs",
+        "upheld": 1,
+        "votes": 1,
+        "reasons": [
+          "The finding holds; this is real documentation drift of minor severity.\n\n1. **What the commit added.** Commit 6be00ac added a describe block at apps/web/e2e/reflow.spec.ts:236. It holds two tests:\n   - line 237: \"is drawn at the text size on a page split into screens, which shows no scroll bar\"\n   - line 252: \"is drawn whole on a page that scrolls as a document, smaller beside a classic scroll bar\"\n\n   The same commit extended the file's header comment to cover them (lines 6-8). It also cites the file in docs/typography.md:130.\n\n2. **What it left unchanged.** It did not touch the two places that list what each e2e file checks.\n   - docs/architecture.md:945-948 still lists `e2e/reflow.spec.ts` as only \"every page at 320x568 under text spacing, laid out by the application, without it when it cannot start and without JavaScript, with classic scroll bars in desktop Chromium, nothing scrolling sideways or passing the edges of the main area and the console\".\n   - docs/accessibility.md:198-201 likewise says the file \"loads every page and the 404 page at 320x568 under WCAG text spacing ... and checks that neither the page nor the output scrolls sideways and that no box passes the edges of the main area or of the console\".\n   - 6be00ac changed docs/architecture.md only at lines 300-306, not this list. Its stat shows no change to docs/accessibility.md.\n\n3. **Why the omission counts.** Both lists name every check of the other spec files down to small details. For example, the screens.spec.ts entry at architecture.md:941-942 includes its logo check of `SMALLEST_VIEWPORT_COLUMNS` columns, which is screens.spec.ts:621. So leaving out reflow.spec.ts's new logo checks is a mismatch, not a summary choice.\n\n4. **Not covered elsewhere.** No other entry in either list mentions the second check: a logo drawn whole and smaller beside a classic scroll bar on a page that scrolls as a document. The screens.spec.ts entry covers only the text-size-at-320x568 part, and from a different file.\n\nThis contradicts the engineering standard that every statement of the documentation matches the code down to the smallest detail, and that the documentation changes in the same commit as the code."
+        ]
+      }
+    ],
+    "rejected": [
+      {
+        "title": "architecture.md's list of the intro e2e tests leaves out the still-name tests at 320x568 that 119e64b added",
+        "severity": "minor",
+        "files": [
+          "docs/architecture.md:929-933",
+          "apps/web/e2e/intro.spec.ts:349-393",
+          "docs/intro.md:538-541",
+          "docs/accessibility.md:191-193"
+        ],
+        "specification": "<engineering_standards>: every statement of the documentation matches the code down to the smallest detail, and when the code changes, the documentation changes in the same commit.",
+        "evidence": "At 119e64b, docs/architecture.md:929-933 lists the contents of `e2e/intro.spec.ts` as: \"played under `Skip intro`, which ends it at any moment ...; the still version with reduced motion; Canvas 2D without WebGL; nothing drawn and audio suspended while the tab is hidden; the chunks loaded at idle on the gate and only by `replay` elsewhere; no CSP violation\". Commit 119e64b (fix(intro): still name wraps under text spacing) added `test.describe('still version on the smallest screen')` at apps/web/e2e/intro.spec.ts:349-393. It plays the still intro at 320x568, without and with WCAG text spacing, and checks that every letter of the name is inside the window, in reading order: on one line, and wrapped. The same commit added these tests to docs/intro.md:538-541 and docs/accessibility.md:191-193 (\"`e2e/intro.spec.ts` plays the still version of the intro at 320x568 and finds every letter of the name inside the window, in reading order: on one line, and with WCAG text spacing wrapped\"). It did not add them to architecture.md's inventory, which still lists the file's tests as if this group did not exist.",
+        "fix": "In the intro item of docs/architecture.md:929-933, add: \"the still name at 320x568, every letter inside the window in reading order, on one line without text spacing and wrapped with it\".",
+        "area": "engineering-docs",
+        "upheld": 0,
+        "votes": 1,
+        "reasons": [
+          "The specification says: \"Every statement matches the code down to the smallest detail; when the code changes, the documentation changes in the same commit.\" Both halves hold at 119e64b.\n\n1. No sentence in docs/architecture.md became false. Lines 929-933 say the intro tests in `e2e/intro.spec.ts` cover \"the still version with reduced motion\". The new group at apps/web/e2e/intro.spec.ts:349-393 is named 'still version on the smallest screen' and calls `page.emulateMedia({ reducedMotion: 'reduce' })`. It is a test of the still version with reduced motion, so the existing statement already describes it at its own level of detail.\n\n2. The architecture.md list is a selective summary, not a full inventory, so leaving out one test does not make it wrong:\n   - For intro.spec.ts it already omits three tests that four earlier reviews accepted: 'holding Enter connects once' (line 254), 'holding Enter on replay plays the intro once' (line 503), and 'a page opened while the intro plays is announced once' (line 527). These were added in c9140d4 and a84c755, which did not touch architecture.md.\n   - The command-line entry (lines 958-959) names 2 aspects of the roughly 20 tests in command-line.spec.ts. Help, unknown commands, Tab completion, history, ls/cd and the longest placeholder are not named.\n   Nothing in architecture.md claims the list is complete, so \"lists the file's tests as if this group did not exist\" is not a mismatch with the code.\n\n3. The documentation did change in the same commit. 119e64b updated the two documents that describe this behaviour and its tests in detail: docs/intro.md (the renderer text, the still-title.spec.ts row, and the list of the website's intro tests) and docs/accessibility.md (the reflow bullet and the test list). The architecture.md entry is a summary, and no statement in it needed to change.\n\nThe finding asks for more completeness in a summary; it does not show a statement that contradicts the code."
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "area": "sound-focus",
+        "covered": "Read the specification's experience_spec sections Sound, Intro, Terminal interface and Accessibility, and the 31d89cc..119e64b diff for my area: sound.ts, start.ts, gate.ts, focus.ts, use-screens.ts, Gate.tsx, focus/gate/sound e2e specs and support helpers, docs/sound.md, docs/architecture.md, docs/accessibility.md and the W7 report. Unit tests pass: web 37 files / 461 tests, sound 6 files / 62 tests.\n\n**C1 (touch unlock, 78a489f): resolved.** sound.ts unlocks at pointerdown for a mouse and at pointerup for touch and pen. Chromium confirms a tap has userActivation.isActive=false at pointerdown and true at pointerup. Tested in Chromium (host) and in Firefox and WebKit (Playwright image, PulseAudio), real input only, nothing evaluated before the input:\n- After a full reload, the first click, tap or key gives one AudioContext and one hum, running.\n- Connect by click, double click, tap, double tap or Enter plays the thump exactly once, with one hum.\n- With sound off, no context is created.\n- WebKit, connect replayed 6 s late: the thump is held and then dropped at the next click, with no late burst. Ticks stay spaced.\n- docs/sound.md Autoplay and the integration recipe match the code.\n\n**C3 (focus at load, 3cbbed3 + fe54748 + b33269e): resolved for the cases checked, except finding 2.** Gate at /legal#terms-of-use, first visit:\n- Connect has focus from the first frame.\n- Tab, Shift after the first frame, and a click on the sound toggle before load keep focus where the visitor put it after load, in Firefox and WebKit (3/3 each).\n- scrollY and the output's scrollTop stay 0.\n- A click on the gate background leaves focus on the body, as documented.\n\nIntro-seen matrix: /legal#terms-of-use and /legal, at 1280x800, 640x360 and 320x568, Tabs 1 to 3 before load, with the client entry held, entry and load held, and the application laid out before load. Focus was never on the document, always on the display, and the next Tab followed DOM order:\n- Chromium 108/108.\n- Firefox 54/54, with a 300 ms pre-wait because Firefox drops keys pressed at DOMContentLoaded.\n- WebKit 54/54.\n- With the layout read at DOMContentLoaded: Chromium 27/27, WebKit 27/27, Firefox 52/54 (finding 1).\n\n**fe54748 / b33269e regression checks.** In all three engines, with focus on a link of the output after load:\n- Resize 1280x800 → 640x360 → 320x568 → back (zoom is the same layout path): focus stays on the link, on the display.\n- Text spacing after load: focus stays in Chromium and Firefox. In WebKit the browser itself blurs the link when the style sheet is inserted, before any application code runs; not caused by the delta.\n- A click on text after load focuses main.\n- Back and Forward within the page are unaffected by the delta. keepFocusedElementOnDisplay runs only on the loaded document's own address layout. keepFocusOffOutput acts only when the output itself has focus.\n- Start-failure layout: finding 3.\n\n**Comment policy:** the comments added in start.ts, gate.ts, focus.ts, use-screens.ts and sound.ts describe runtime behaviour only.\n\n**Cleanup:** stack ja-r4v0 brought down with down -v, and the worktree /tmp/claude-0/s/735918908498/scratchpad/r4v0/wt removed. The probe scripts remain in /tmp/claude-0/s/735918908498/scratchpad/r4v0/probe/."
+      },
+      {
+        "area": "layout",
+        "covered": "Reviewed 119e64b (diff 31d89cc..119e64b) for the layout area, using my own stack ja-r4v1 (rev5 images, ports 18901/13901, now down -v) and my own worktree (removed).\n\nC2/C4/C9 resolved:\n- ui_gate_connect: column stays string(32); validation `^.{1,30}$`; FR/EN note and message say 30. My API calls: 30 characters accepted (200), 31 and 32 refused (400).\n- GATE_CONNECT_MAX_LENGTH = 36 - 2 - 4 = 30, and terminal-lengths.test.ts checks these sums. docs/content-model.md matches.\n- Gate row at 320x568 (mouse and touch) with a 30-character label (seed text, 'W'x30, many short words) in Chromium, Firefox and WebKit:\n  - one line, label inside the button (about 25.7 to 311.1 px), cursor 8.4 px wide before it;\n  - no row or document overflow; the 4 px focus-visible outline stays inside the window;\n  - with WCAG text spacing it wraps inside the button, still without overflow.\n\nC5/C7 resolved:\n- screens.ts measures exactly: outputHeight, outputOverflow by walking margin boxes, no EPSILON or tolerance. art-fit.ts fits exactly with --ascii-inline-reserve. layout-changes uses an exact IntersectionObserver check.\n- A targeted Tab walk over every screen (7 pages; 320x568, 360x640 and 390x844; mouse and touch; with and without spacing; 3 engines): 252/252 ok. No output or logo Tab stop, no scrollTopMax/scrollLeftMax on a split output, the fitted logo inside its box.\n- Full matrix probe: 8 pages x 4 sizes x spacing x (app, spacing injected before load, entry blocked, no JS) plus the gate, in Chromium (default and classic scroll bars), Firefox and WebKit: 1024 page loads.\n  - Every screen ends within the output area, compared exactly.\n  - No sideways scroll, no clipping, no label outside its button, no button smaller than 24 px (44 px on touch).\n  - The only Tab stop outside links and buttons is the logo box without the application, as documented.\n  - axe found no violations apart from artefacts of my no-JS approximation.\n  - No repeated re-splits in the 2 s after load in any engine.\n- Firefox and WebKit leave a focused control partly below the fold after Tab. I reproduced the same on a plain HTML page, so it is browser behaviour, not a site defect.\n\nC6 resolved: measured 304 px and 36 columns on split pages. Beside Chromium's 15 px classic bar: 289 px and 34 columns, and logos of 35/36 columns drawn at 13.76/13.38 px within the output. This matches terminal.ts, app.css, typography.md, extensions.md, content-model.md and architecture.md.\n\nC8 resolved: /contact has no sideways overflow under text spacing in any mode or engine; the grid uses minmax(0, 1fr).\n\n.button now uses overflow-wrap: anywhere:\n- With seed values and with every label at its Directus maximum (including cookie settings at 24, skip intro 32, command label 20, connect 30), no label wraps without text spacing in any engine or size, classic scroll bar included.\n- Labels wrap inside their button only under text spacing.\n- Completions are unaffected.\n\nThe website's own e2e specs labels, reflow and screens in my worktree: 83 passed in Chromium and chromium-mobile, 165 passed in Firefox and WebKit.\n\nUnit tests: web 461, shared 37, directus 159, all passed.\n\nAdded comments follow the comment policy. Docs match the measurements, except the labels.spec coverage claim reported above."
+      },
+      {
+        "area": "intro-cms",
+        "covered": "I found no defects in the intro-cms area. Both earlier findings are resolved at 119e64b. My stack was ja-r4v2 on the :rev5 images, ports 18902 and 13902, with my own worktree. Both are removed and the stack is down with -v.\n\n**C10 (title length) is resolved.**\n- `title_text` has the validation `_or(_null, _regex ^.{0,17}$)` with a French and English message that says how to fix the value.\n- Through the API, null, '', 17 W and 'ÉLODIE ÉÉÉÉÉÉÉÉÉÉ' are accepted, and 18 W is refused with FAILED_VALIDATION.\n- In the Studio suite, 8/8 passed. Its screenshot shows the French message (\"Écrivez 17 caractères au plus, espaces compris…\") followed by Directus's rule list, and the preview warning.\n- I checked by hand in the French Studio:\n  - 17 characters give no warning and 18 characters do.\n  - The notes of `title_text` and `full_name` state the limit.\n  - With `profile.full_name` set to 'Jean-Baptiste de La Rochefoucauld', the intro preview warns: \"Le titre est le nom du profil en capitales, qui compte 33 caractères… Saisissez un titre de 17 caractères au plus dans le champ Titre.\" The profile name was restored afterwards.\n- I ran `computeLayout` and every figure in docs/intro.md and docs/content-model.md matches:\n  - seed name: 10.67 px pitch and 17.79 px letters at 320 × 568, 13 px pitch at 390 × 844, 20.49 px at 1280 × 720;\n  - 17 characters: 14.55 px at 320, 16.37 px at 360, 17.74 px at 390;\n  - 18 characters: 13.72 px at 320.\n\n**C11 (still title under text spacing) is resolved.** At 320 × 568 with the WCAG text spacing, the still name wraps onto two centred lines (64.7–255.3 px). It stays on one line without spacing, at 360 and 390 px, and at 1280 px.\n- Chromium, Firefox and WebKit give the same result.\n- The longest titles the Studio accepts also stay inside the screen:\n  - 17 W in one word: 14 + 3 letters within 3.5–316.5 px;\n  - the two-word title: two lines.\n- The animated title is readable at 9 s at 320, 360, 390 and 1280 px, both for the seed name and for a 17-character title.\n\n**Intro chunk stays on demand.** The literal 14 px in `layout.ts` keeps the terminal module out of the intro chunk:\n- In the :rev5 image, the entry imports the intro and three.js chunks only dynamically, and the intro chunk imports only three.js.\n- bundle-size gives 1 file per page, within the 100 kB budget.\n- The end-to-end tests 'the gate loads the engine … once it is interactive, at low priority' and 'pages seen after the gate do not load the engine until replay' pass in all 6 projects.\n\n**Test suites:**\n\n| Suite | Result |\n|---|---|\n| intro unit | 123 passed |\n| shared unit | 37 passed |\n| Directus unit | 159 passed |\n| intro-preview unit | 67 passed |\n| other extensions' unit tests | all passed |\n| Directus integration on jonathan-about-directus:rev5 | 7/7 |\n| Studio | 8/8 |\n| types:check | matches the versioned schema |\n| harness `still-title.spec.ts` | 3/3 |\n| website `intro.spec.ts`, Chromium projects | 33/33 |\n| intro subset in the container (Firefox, WebKit) | 25/25 |\n\n**Documentation and comments:**\n- docs/intro.md, docs/content-model.md, docs/extensions.md, docs/accessibility.md and the Studio README match the code, and their links resolve. docs/seed-mapping.md is still correct (`title_text` stays empty).\n- The French and English translation rows are complete.\n- The comments added by the commits describe the code only.\n\nTwo things I left unreported:\n- A title made of characters outside the Basic Multilingual Plane (for example math-bold letters or emoji) is refused earlier than the preview's character count suggests: 9 math-bold letters were refused. The lane recorded this as a known risk, and these characters are not in the terminal face.\n- docs/PROGRESS.md does not yet record the title-limit decisions, because the reviews of a4e951a and 31d89cc are not recorded there either. The PROGRESS commit is still pending."
+      },
+      {
+        "area": "engineering-docs",
+        "covered": "Scope: 31d89cc..119e64b, 10 commits: 78a489f, 3cbbed3, fe54748, b33269e, b6062b6, fc2e482, 3d2036f, 6be00ac, 5f1fad7, 119e64b. None of C1-C11 is in the engineering-docs area. Their areas are sound, focus, layout, cms-intro and completeness.\n\nCommit messages: all 10 follow Conventional Commits and end with exactly the two trailer lines (Co-Authored-By, Claude-Session). None of the bodies contains a model identifier. Docs change in the same commit as the code, apart from the two list omissions reported. No added line cites a commit hash; the only hex-like strings are UUID fragments and a phone number.\n\nEach commit is green: in a separate worktree I checked out each of the 10 commits and ran `biome ci .`, `pnpm typecheck`, `pnpm types:check` and `pnpm -r run test`. All returned 0 on every commit.\n\nDependencies and secrets: no package.json, lockfile, Dockerfile, CI or compose file changed, so there is no new dependency or version. gitleaks 8.30.1 over the range found no leaks.\n\nComment policy: I scanned every comment added in the changed source, test and CSS files, including app.css, terminal.ts, art-fit.ts, screens.ts, focus.ts, layout.ts, gate.ts, the e2e specs and supports, and the Directus schema and tests. None mentions development decisions, change history or future work.\n\nFrench appears only in Studio translations and notes, the intro-preview messages, and tests that assert those Studio texts. Other matches were false positives (× and −, the name ÉLODIE).\n\nREADME.md, DEPLOYMENT.md and docs/PROGRESS.md are unchanged in the range.\n\nChanged doc statements checked against the code:\n- content-model.md row sums: menu 20+4=24; sound toggle 16+2+8+4=30; gate 2+4+30=36; skip intro 32.\n- Schema validations: ui_gate_connect `^.{1,30}$`; title_text `_or(_null, ^.{0,17}$)`. Columns 32, 40 and 60, with trim set.\n- Studio notes and validation messages in FR and EN.\n- extensions.md intro-preview warnings, with harness `?title=`.\n- typography.md: cell 1228/2048 em = 8.39 px at 14 px, TITLE_MAX_WIDTH 0.9. Classic scroll bar 15 px leaves 289 px, 34 columns at 14 px, 35 at about 13.8 px and 36 at about 13.4 px. My Chromium probe on /projects/suretbon measured 289 px, 34 columns at 14 px, 13.76 px and 13.38 px, with no box scroll.\n- The gate shows no scroll bar (`html[data-gate] body { overflow: hidden }`).\n- The anchors exist.\n- sound.md code matches sound.ts.\n- The labels, gate, intro and still-title spec descriptions in intro.md and accessibility.md match the tests.\n\nLive API on my own ja-r4v3 stack (:rev5 images): title_text of 18 characters is refused with 400, 17 characters and null are accepted. ui_gate_connect of 31 characters is refused with 400, 30 is accepted. I restored both values afterwards.\n\nSuites run on 119e64b in my own worktree, under flock:\n- Web e2e, Chromium and chromium-mobile: 504 passed, 2 skipped.\n- Web e2e in the container, Firefox, WebKit and their mobile projects: 965 passed, 16 skipped, exit 0.\n- Directus Studio suite: 8 of 8 passed, including the refusal of a too-long title.\n- Directus integration suite (DIRECTUS_IMAGE=jonathan-about-directus:rev5): 7 of 7 passed.\n\nNot checkable at this stage: definition-of-done item 9 (the final message is not written yet) and PROGRESS.md entries for this review, which the parent adds later.\n\nCleanup: I brought ja-r4v3 down with `down -v` and removed my worktrees r4v3/wt and r4v3/pc. The review checkout /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 is untouched, clean at 119e64b."
+      }
+    ]
+  },
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Review"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 2,
+      "title": "Verify"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 3,
+      "title": "Completeness"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "review:sound-focus",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "acf3697d57ce4d378",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796984788460,
+      "queuedAt": 1796984788457,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Read the specification's experience_spec sections Sound, In…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796989012203,
+      "tokens": 168742,
+      "toolCalls": 126,
+      "durationMs": 4223742,
+      "resultPreview": "{\"findings\":[{\"title\":\"Firefox: the head script's load-time give-back leaves focus on the document when the element that had focus was a block focused only until blur\",\"severity\":\"minor\",\"files\":[\"apps/web/app/lib/start.ts:122\",\"apps/web/app/lib/start.ts:111-120\",\"apps/web/app/lib/focus.ts:85-100\",\"docs/accessibility.md:47-52\",\"docs/architecture.md:336-347\"],\"specification\":\"docs/accessibility.md:…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "review:layout",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "abaf9a0dae854dca2",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796984788461,
+      "queuedAt": 1796984788457,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Reviewed 119e64b (diff 31d89cc..119e64b) for the layout are…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796990550043,
+      "tokens": 253063,
+      "toolCalls": 192,
+      "durationMs": 5761050,
+      "resultPreview": "{\"findings\":[{\"title\":\"The docs say e2e/labels.spec.ts tests the longest status-bar labels, but it never sets or shows the cookie settings label\",\"severity\":\"minor\",\"files\":[\"docs/accessibility.md:193-197\",\"docs/architecture.md:942-945\",\"apps/web/e2e/labels.spec.ts:36-46\",\"apps/web/e2e/labels.spec.ts:285-305\",\"apps/web/app/components/StatusBar.tsx:105-109\",\"apps/web/app/components/Terminal.tsx:479…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "review:intro-cms",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "a3b337c8cdfb3f7b0",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796989012205,
+      "queuedAt": 1796984788457,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I found no defects in the intro-cms area. Both earlier find…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796991468124,
+      "tokens": 298929,
+      "toolCalls": 108,
+      "durationMs": 2455919,
+      "resultPreview": "{\"findings\":[],\"covered\":\"I found no defects in the intro-cms area. Both earlier findings are resolved at 119e64b. My stack was ja-r4v2 on the :rev5 images, ports 18902 and 13902, with my own worktree. Both are removed and the stack is down with -v.\\n\\n**C10 (title length) is resolved.**\\n- `title_text` has the validation `_or(_null, _regex ^.{0,17}$)` with a French and English message that says h…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "review:engineering-docs",
+      "phaseIndex": 1,
+      "phaseTitle": "Review",
+      "agentId": "ad92ad6b686869b24",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796990550046,
+      "queuedAt": 1796984788457,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Scope: 31d89cc..119e64b, 10 commits: 78a489f, 3cbbed3, fe54…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796992628219,
+      "tokens": 91475,
+      "toolCalls": 130,
+      "durationMs": 2078173,
+      "resultPreview": "{\"findings\":[{\"title\":\"architecture.md's list of the intro e2e tests leaves out the still-name tests at 320x568 that 119e64b added\",\"severity\":\"minor\",\"files\":[\"docs/architecture.md:929-933\",\"apps/web/e2e/intro.spec.ts:349-393\",\"docs/intro.md:538-541\",\"docs/accessibility.md:191-193\"],\"specification\":\"<engineering_standards>: every statement of the documentation matches the code down to the smalles…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 5,
+      "label": "verify:sound-focus:Firefox: the head script's load-time giv:1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a9f714b5eaa829b5d",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796991468126,
+      "queuedAt": 1796989012234,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I reproduced the finding on my own ja-r4v10 stack, running …",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796991611128,
+      "tokens": 114818,
+      "toolCalls": 20,
+      "durationMs": 143002,
+      "resultPreview": "{\"refuted\":false,\"reason\":\"I reproduced the finding on my own ja-r4v10 stack, running the :rev5 images in Firefox (Playwright 1.65.2 image). The probe is /tmp/claude-0/s/735918908498/scratchpad/r4v10/probe.cjs. Setup: intro-seen cookie, /legal#terms-of-use, layout read at DOMContentLoaded, 3 Tabs, the client entry held and then released, and load held by an image until the application had laid out…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 6,
+      "label": "verify:sound-focus:C3 not fully resolved: a key that moves :1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "ae7cce43012e67138",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796991611130,
+      "queuedAt": 1796989012234,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I reproduced the finding on 119e64b, so I could not refute …",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796991779644,
+      "tokens": 122464,
+      "toolCalls": 21,
+      "durationMs": 168514,
+      "resultPreview": "{\"refuted\":false,\"reason\":\"I reproduced the finding on 119e64b, so I could not refute it.\\n\\n**Code.** GATE_SCRIPT (apps/web/app/lib/gate.ts:198) sets `u=true` on every keydown and pointerdown, Shift included. Its first-frame step `function n(){...if(u||!h.hasAttribute(\\\"data-gate\\\"))return;...}` then never focuses connect. START_SCRIPT (apps/web/app/lib/start.ts:122) only gives back an element th…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 7,
+      "label": "verify:sound-focus:Start-failure layout (Firefox): focus th:1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "aba9e0aa56dddac6b",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796991779646,
+      "queuedAt": 1796989012234,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I could not refute it: the defect is real at 119e64b, and t…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796992023157,
+      "tokens": 124181,
+      "toolCalls": 22,
+      "durationMs": 243511,
+      "resultPreview": "{\"refuted\":false,\"reason\":\"I could not refute it: the defect is real at 119e64b, and the documentation says otherwise.\\n\\n**Code.** Only the application's layout moves focus off the output, through `keepFocusOffOutput` (apps/web/app/lib/focus.ts:214-223), called from use-screens.ts. The inline script's `showPage` (`p` in `START_SCRIPT`, apps/web/app/lib/start.ts:122) does four things:\\n- sets `dat…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 8,
+      "label": "verify:sound-focus:Pre-existing (not in 31d89cc..119e64b): :1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a820292d607943597",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796992023160,
+      "queuedAt": 1796989012234,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "I reproduced this on my own rev5 stack (ja-r4v19) at 640x36…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796992346208,
+      "tokens": 122853,
+      "toolCalls": 26,
+      "durationMs": 323048,
+      "resultPreview": "{\"refuted\":false,\"reason\":\"I reproduced this on my own rev5 stack (ja-r4v19) at 640x360 with the intro seen. The page scrolls there (data-screens=\\\"scroll\\\"). Steps: load /legal#terms-of-use, Tab to the GitHub link at scrollY=1072, then change the fragment to #privacy-policy.\\n\\nFirefox 1572 in the Playwright image, two ways:\\n- page.goto (Juggler calls browsingContext.loadURI from the parent, the…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 9,
+      "label": "verify:layout:The docs say e2e/labels.spec.ts tests th:1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a9d01abef199aa196",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796992346211,
+      "queuedAt": 1796990550079,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "The finding holds; the docs overstate what the test covers.…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796992370366,
+      "tokens": 86473,
+      "toolCalls": 6,
+      "durationMs": 24155,
+      "resultPreview": "{\"refuted\":false,\"reason\":\"The finding holds; the docs overstate what the test covers. docs/accessibility.md:193-195 says `e2e/labels.spec.ts` \\\"sets the longest labels Directus accepts, ... those of the menu, the `[ help ]` button, the status bar and the gate's controls\\\". docs/architecture.md:942-945 makes the same claim in shorter form.\\n\\nAt 119e64b, LONGEST_SETTINGS (apps/web/e2e/labels.spec.…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 10,
+      "label": "verify:engineering-docs:architecture.md's list of the intro e2e :1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "ae3de79e3e9507e30",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796992628230,
+      "queuedAt": 1796992628228,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "The specification says: \"Every statement matches the code d…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796992713956,
+      "tokens": 115018,
+      "toolCalls": 15,
+      "durationMs": 85726,
+      "resultPreview": "{\"refuted\":true,\"reason\":\"The specification says: \\\"Every statement matches the code down to the smallest detail; when the code changes, the documentation changes in the same commit.\\\" Both halves hold at 119e64b.\\n\\n1. No sentence in docs/architecture.md became false. Lines 929-933 say the intro tests in `e2e/intro.spec.ts` cover \\\"the still version with reduced motion\\\". The new group at apps/we…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 11,
+      "label": "verify:engineering-docs:The reflow.spec.ts descriptions in archi:1",
+      "phaseIndex": 2,
+      "phaseTitle": "Verify",
+      "agentId": "a3be171dccd8ca79b",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796992628248,
+      "queuedAt": 1796992628247,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "The finding holds; this is real documentation drift of mino…",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796992656732,
+      "tokens": 88628,
+      "toolCalls": 6,
+      "durationMs": 28483,
+      "resultPreview": "{\"refuted\":false,\"reason\":\"The finding holds; this is real documentation drift of minor severity.\\n\\n1. **What the commit added.** Commit 6be00ac added a describe block at apps/web/e2e/reflow.spec.ts:236. It holds two tests:\\n   - line 237: \\\"is drawn at the text size on a page split into screens, which shows no scroll bar\\\"\\n   - line 252: \\\"is drawn whole on a page that scrolls as a document, sm…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 12,
+      "label": "completeness",
+      "phaseIndex": 3,
+      "phaseTitle": "Completeness",
+      "agentId": "a399bf7fd8a4e5b00",
+      "model": "claude-opus-5-5",
+      "state": "done",
+      "startedAt": 1796992713963,
+      "queuedAt": 1796992713960,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "lastToolSummary": "Gap review of 119e64b (diff 31d89cc..119e64b). I ran it on …",
+      "promptPreview": "You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit 119e64b, in /tmp/claude-0/s/735918908498/scratchpad/wt-rev5 (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is /tmp/claude-0/s/735918908498/scratchpad/prompt.txt; read the sections name…",
+      "promptFramed": true,
+      "lastProgressAt": 1796995333475,
+      "tokens": 90492,
+      "toolCalls": 91,
+      "durationMs": 2619512,
+      "resultPreview": "{\"findings\":[],\"covered\":\"Gap review of 119e64b (diff 31d89cc..119e64b). I ran it on my own stack, ja-r4v9 (:rev5 images, ports 18909/13909), and in my own worktree. I looked for what the four reviewers had left out, and found no defects.\\n\\n1. Lighthouse on the final build. No reviewer had run scripts/lighthouse.sh (under flock). It exited 0:\\n   - All 21 content runs (7 URLs x 3) and the 3 gate …"
+    }
+  ],
+  "totalTokens": 1677136,
+  "totalToolCalls": 763
+}

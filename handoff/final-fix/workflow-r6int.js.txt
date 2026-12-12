@@ -1,0 +1,146 @@
+export const meta = {
+  name: 'sixth-review-history-integration',
+  description: 'Re-apply the history lane of the sixth-review fixes onto the integration branch as small green commits, each with its docs and tests, verified independently and corrected until nothing is open',
+  phases: [
+    { title: 'Integrate', detail: 'one integrator re-applies fix/r6-history onto integrate/final as topic commits' },
+    { title: 'Verify', detail: 'an independent verifier checks the tree, each commit and the docs; corrections until nothing is open' },
+  ],
+}
+
+const REPO = '/home/user/www.jonathan-about.com'
+const S = '/tmp/claude-0/s/735918908498/scratchpad'
+const LOCK = S + '/heavy.lock'
+const WT = S + '/wt-int'
+const BRANCH = 'int/r6-history'
+const BASE = 'fe67414'
+
+function environmentText(stack) {
+  return `
+SESSION ENVIRONMENT (cloud container; read it carefully)
+- 4 CPUs and 16 GB shared with up to three other agents. Wrap EVERY full browser suite (website host or container run, intro and sound browser suites), every Lighthouse run, and every Directus integration or Studio suite in: flock ${LOCK} <command>. This serialises heavy runs between agents. Never run two of them yourself at once.
+- The container can restart: if docker info fails, start the daemon with: start-stop-daemon --start --background --no-close --exec /usr/bin/dockerd --pidfile /var/run/docker-ssd.pid --make-pidfile -- -p /var/run/docker.pid >> /var/log/docker.log 2>&1 (remove stale /var/run/docker-ssd.pid and /var/run/docker.pid first), then restart your own stack. Commit each finished fix as soon as it passes its checks, so that a restart loses no work.
+- Foreground sleep is not available: wait with bounded until-loops (timeout 600 bash -c 'until <check>; do :; done' with a short sleep inside the loop is fine) or background commands.
+- Docker images: build from your worktree with: docker build --network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --build-arg https_proxy=$HTTPS_PROXY --build-arg NODE_IMAGE=session/node26-ca -f apps/web/Dockerfile -t jonathan-about-web:${stack.tag} . (and the same with apps/directus/Dockerfile and jonathan-about-directus:${stack.tag}). The NODE_IMAGE override and proxy arguments are needed only in this session (its HTTPS proxy re-signs TLS); never commit them. For the same reason scripts/stack.sh up cannot build here; CI's local-stack job runs it.
+- Your stack: Compose project ${stack.project}, DIRECTUS_PORT=${stack.directusPort}, WEB_PORT=${stack.webPort}. Create ${S}/stack-${stack.tag}/.env as a copy of ${S}/stack-web/.env with those two ports, and ${S}/stack-${stack.tag}/override.yaml setting image: jonathan-about-directus:${stack.tag} for service jonathan-about-directus and image: jonathan-about-web:${stack.tag} for jonathan-about-web. Start: docker compose -p ${stack.project} --env-file ${S}/stack-${stack.tag}/.env -f compose.yaml -f ${S}/stack-${stack.tag}/override.yaml up -d --no-build --wait (from your worktree). Rebuild the images and recreate containers after code changes; use down -v for a clean database. Never stop, restart or modify any other Compose project (ja-int and every other ja-* project belong to others). Bring your stack down with -v when you finish.
+- Website e2e: E2E_ENV_FILE=${S}/stack-${stack.tag}/.env E2E_COMPOSE_PROJECT=${stack.project} E2E_COMPOSE_FILE=<compose.yaml and your override, joined with ':'; read apps/web/e2e/support/stack.ts> CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome pnpm --filter @jonathan-about/web test:e2e -- --trace off (Chromium projects, on the host), then pnpm --filter @jonathan-about/web test:e2e:container with the same variables (Firefox and WebKit in the Playwright image). Read apps/web/e2e/container.sh, the intro and sound container scripts, apps/directus/package.json and .github/workflows/ci.yml for the exact commands CI runs, including the Directus integration and Studio suites; check how they pick ports and project names before running them so that they never touch another agent's stack.
+- Ad-hoc browser scripts: require('playwright') with NODE_PATH=/opt/node-tools/node_modules; Chromium at /opt/pw-browsers/chromium-1243/chrome-linux64/chrome. The website treats the HeadlessChrome user agent as a crawler (no gate): set a regular Chrome user agent string to see the gate and the intro.
+- Actionlint: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 ; shellcheck: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable <files>.
+`
+}
+
+const RULES = `
+RULES
+- The build specification is ${S}/prompt.txt: read the sections your findings cite, word for word (experience_spec from line 63, cms_spec from line 182, deployment_contract from line 246, engineering_standards from line 375, content_seed from line 398), and the parts of the docs and code involved, before changing anything. The specification wins over the docs and the current code.
+- Fix properly, at the root cause, to enterprise standards: strict TypeScript, no any, no casts or non-null assertions that hide a real case, small cohesive modules, tests that fail before the fix and pass after it (say so in your report), no flaky waits. Never skip, disable or loosen a test to get green; change an existing assertion only when the behaviour it checks legitimately changes, and say why.
+- For every GitHub-hosted dependency piece you implement against (React, React Router, Vite, Rolldown, Directus, Pino, Playwright, three.js, Vue, Cookiebot/GTM docs if on GitHub, etc.), consult BOTH Context7 AND DeepWiki (at most 3 searches each per piece), and confirm against the installed sources in node_modules or inside the built image.
+- Pins: Directus 12.7.0, Node.js 26.14.0, TypeScript 7.0.2, React 19.3.1, Vue.js 3.5.47, Three.js 0.187.0, never substituted. Add a dependency only if indispensable: latest stable, exact version, then pnpm install, pnpm install --frozen-lockfile, pnpm peers check and pnpm audit --audit-level moderate must pass. Docker images pinned by digest.
+- Language: everything in the repository is in English (code, docs, commit messages), except Studio labels and help notes in the versioned configuration, which are in French. Website content stays in English.
+- Comment policy: comments only explain the code and how it works; never decisions, changes, history, review findings or future work. No finding ids (R12, G3) anywhere in the repository.
+- Documentation: every doc you touch, and every doc that describes what you changed (README.md, DEPLOYMENT.md, docs/*.md, .env.example files), must match the code exactly: names, paths, numbers, commands. Prose wrapped at 100 columns like the neighbouring text; Markdown tables aligned (python3 ${S}/mdtable.py has format_table/parse_table helpers); pnpm exec biome ci . clean.
+- docs/PROGRESS.md belongs to the integrator: change in it only a statement that a commit of yours makes false, in that commit. Put what must be recorded there (departures from the specification with reasons, open questions for Jonathan written in French and addressing him with "tu", manual checks) in progress_notes.
+- Nothing secret enters the repository. The repository is public under MIT: nothing whose licence forbids redistribution. Do not consult the live website www.jonathan-about.com in any form (live site, search results, archives, caches).
+- Git: work only in your worktree on its branch; never push, never touch master or integrate/final, no tags; rewriting your own commits on your branch is allowed, nothing before them. Conventional Commits, small and coherent, each leaving the branch green (biome, typecheck, unit tests). The lefthook pre-commit hook runs biome and gitleaks: never bypass it. End every commit message with exactly these two lines after a blank line:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0149y61TVKd4vcL4KZ89F6Xx
+  Never put a model identifier anywhere else. Leave git status clean at the end.
+`
+
+const VERIFY_LIST = `
+VERIFICATION (run all of it on your final commit and report exact numbers): pnpm exec biome ci . ; shellcheck on the shell scripts CI checks ; actionlint ; pnpm typecheck ; pnpm types:check ; pnpm --filter @jonathan-about/fonts build:check ; pnpm --filter @jonathan-about/share-image check ; pnpm test ; pnpm --filter @jonathan-about/web build && pnpm --filter @jonathan-about/web bundle-size ; pnpm audit --audit-level moderate ; images rebuilt from your final commit ; the website e2e suite on the host (Chromium projects) and in the container (Firefox and WebKit) against your stack ; the Directus integration and Studio suites if anything under apps/directus or the configuration changed ; the intro and sound browser suites if packages/intro or packages/sound changed ; Lighthouse (apps/web/scripts/lighthouse.sh with CHROME_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome) if anything the website serves changed ; git status clean.
+`
+
+
+const TASK = `
+You are the integrator of one fix lane into the integration branch of the monorepo ${REPO} (public MIT repository, pnpm 12.29.0 workspace, Biome 2.6.10, SHA-256 git objects).
+
+Context. The sixth independent review of the final state (commit 47b93cb) raised seven findings (${S}/final6-result.json; readable copy ${S}/final-fix/r6-findings.md). Two fix lanes fixed them, each checked by independent verifiers until nothing was open:
+- the gate lane (branch fix/r6-gate, E1 and E6), already integrated on integrate/final as two commits on top of 47b93cb: git log --oneline 47b93cb..${BASE};
+- the history lane (branch fix/r6-history, E2, E3, E4, E5, E7 and its own X1 and X2), whose work is 47b93cb..fix/r6-history (14 commits, head c36ab50). Its full report, with every stage, verification and correction, is ${S}/final-fix/r6-W12.md; read it, especially the last correction's progress_notes (a fold plan) and risks, and the verifiers' regressions.
+
+The history lane's commits cannot go to master as they are: several code commits change behaviour without the documentation that describes it (it lands in later docs and test commits: a087400, 4f72fb1, 9a2c6dd, c36ab50), and later commits correct earlier ones (8aec390 and 06c2b38 correct the position logic of d66af32; 9a2c6dd and c36ab50 correct doc wording). The specification (${S}/prompt.txt, engineering_standards and working_method) requires: Conventional Commits, small and coherent; from the commit that adds CI onwards, each one leaves master green; when the code changes, the documentation changes in the same commit.
+
+YOUR TASK. In the existing worktree ${WT}, on its branch ${BRANCH} (it starts at ${BASE}, the head of integrate/final; dependencies are installed; work only there), re-apply the history lane as topic commits:
+1. Group the lane's changes into a few coherent topics, each one commit that carries its code, its unit and browser tests and every documentation change that describes it (docs/architecture.md, docs/accessibility.md, the JSDoc and header comments of the files it touches, and any statement of docs/PROGRESS.md that the change makes false: fix such a statement in the same commit, and touch nothing else in PROGRESS.md). A later correction is folded into the commit it corrects, so that no commit carries a defect a later one fixes. Suggested topics (follow the lane's fold plan, adapt where the code requires): focus outside the output after Back and Forward (E3); a fragment that names nothing in the output, and what the docs say of entries the browser creates (E2, E7); the Firefox re-keying through the Navigation API (E4); the place of an entry after a reload and the positions forgotten while a page is split (E5 with its corrections); the position of the last scroll when the document is hidden (X1); focus on the main area when a page change leaves the menu link off the display (X2). Browser tests belong with the fix they prove unless a test spans several topics, in which case it goes with the last of them.
+2. The gate lane already edited the same two documents (docs/architecture.md and docs/accessibility.md: the Gate, Start and test-list paragraphs, the browser-matrix sentence). Keep both lanes' changes: every word the history lane added or removed relative to 47b93cb must be added or removed in your result relative to ${BASE}, and every change of the gate lane must stay. Prose wrapped at 100 columns like the neighbouring text.
+3. The final tree must equal the combination of both lanes exactly: for every path outside docs/, git diff ${BASE} HEAD -- <path> must equal git diff 47b93cb fix/r6-history -- <path> (the two lanes touch disjoint code); for docs/architecture.md and docs/accessibility.md, the word-level changes must match as described in 2 (check with git diff --word-diff=porcelain and a script, and report the check); no other file changes, except a docs/PROGRESS.md statement fixed under rule 1 (report it).
+4. Each commit must be green on its own: run on every commit, in a detached worktree of your own (git worktree add --detach ${S}/int-check <commit>; remove it at the end): pnpm install --frozen-lockfile --offline, pnpm exec biome ci ., pnpm typecheck, pnpm types:check, pnpm test, pnpm --filter @jonathan-about/web build and bundle-size; and, for every commit that changes the website's behaviour or its browser tests, build the web image from that commit and run the browser test files it touches against your stack, on the host (Chromium projects) and in the container (Firefox and WebKit). On the final commit run the whole VERIFICATION list, with the whole website suite in all six projects.
+5. Messages: Conventional Commits in English, a body that says what the commit changes and how, without finding ids, commit hashes or the history of the lane, each ending with exactly the two trailer lines given in the rules. Never push, never touch master or integrate/final (the integrator fast-forwards it after review), never rewrite ${BASE} or anything before it; you may rewrite your own commits on ${BRANCH} while you work.
+`
+
+const SCHEMA_INT = {
+  type: 'object',
+  properties: {
+    head: { type: 'string' },
+    commits: { type: 'array', items: { type: 'object', properties: { hash: { type: 'string' }, subject: { type: 'string' }, contents: { type: 'string', description: 'which lane changes it carries (lane commits, files, doc paragraphs)' }, checks: { type: 'string', description: 'every check run on it, with exact results' } }, required: ['hash', 'subject', 'contents', 'checks'] } },
+    tree_check: { type: 'string', description: 'how the final tree was compared with both lanes, and the result' },
+    verification: { type: 'string' },
+    progress_notes: { type: 'string' },
+    risks: { type: 'string' },
+  },
+  required: ['head', 'commits', 'tree_check', 'verification', 'progress_notes', 'risks'],
+}
+
+const SCHEMA_VERIFY = {
+  type: 'object',
+  properties: {
+    issues: { type: 'array', items: { type: 'object', properties: { commit: { type: 'string' }, severity: { type: 'string', enum: ['blocker', 'major', 'minor'] }, summary: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' } }, required: ['commit', 'severity', 'summary', 'evidence', 'fix'] } },
+    verdict: { type: 'string' },
+  },
+  required: ['issues', 'verdict'],
+}
+
+const STACK_I = { project: 'ja-si2', directusPort: 18771, webPort: 13771, tag: 'si2' }
+const STACK_V = { project: 'ja-wi2', directusPort: 18781, webPort: 13781, tag: 'wi2' }
+
+function verifyBrief(report) {
+  return `
+You are an independent verifier. An integrator has re-applied the history lane of the sixth-review fixes (branch fix/r6-history, 47b93cb..c36ab50) onto the integration branch as topic commits: branch ${BRANCH} in the worktree ${WT}, starting at ${BASE} (the head of integrate/final, which already carries the gate lane: git log --oneline 47b93cb..${BASE}). Do not trust its report (below). Do not modify ${WT} or its branch; for anything that writes, use a detached worktree of your own (git worktree add --detach ${S}/int-verify <commit>; remove it at the end).
+
+The task it was given:
+${TASK}
+
+Check, and report only what you substantiate:
+- The final tree equals the combination of both lanes (rule 3 of the task); run the comparison yourself.
+- Every commit ${BASE}..${BRANCH} is green on its own (rule 4): run biome ci, typecheck, types:check and pnpm test on each, the web build and bundle-size on each, and the browser test files each commit touches against a stack built from that commit, on the host and in the container, for at least the commits that change behaviour; the whole website suite on the final commit in all six projects.
+- Each commit is small and coherent, carries the documentation of the behaviour it changes (no statement of the docs, JSDoc or header comments false at that commit about what that commit changed, and none left for a later commit to fix), and no commit carries a defect that a later commit fixes.
+- The documentation at the final commit is exact against the code (docs/architecture.md Focus, Rendering and test lists; docs/accessibility.md Screens, Keyboard and test lists; any PROGRESS.md statement touched), and both lanes' doc changes are present.
+- Commit messages: Conventional Commits, English, the two trailer lines exactly, no model identifier, no finding id, no commit hash, no lane history; comments explain code only.
+${environmentText(STACK_V)}
+INTEGRATOR REPORT:
+${JSON.stringify(report, null, 1)}
+`
+}
+
+function fixBrief(report, verification) {
+  return `
+${TASK}
+${RULES}${environmentText(STACK_I)}${VERIFY_LIST}
+YOU ARE NOW THE CORRECTION STAGE. The integrator already built ${BRANCH} (its report and an independent verifier's result follow). For each issue: check it yourself; if real, fix it on ${BRANCH} (rewriting your own commits on it is allowed and expected when a commit must carry its docs or a fold); if not real, say precisely why. Then re-run the per-commit checks on every commit that changed and the whole VERIFICATION list on the final commit. Your report covers the whole branch.
+
+INTEGRATOR REPORT BEFORE YOUR STAGE:
+${JSON.stringify(report, null, 1)}
+
+VERIFIER RESULT:
+${JSON.stringify(verification, null, 1)}
+`
+}
+
+phase('Integrate')
+let current = await agent(`${TASK}
+${RULES}${environmentText(STACK_I)}${VERIFY_LIST}
+FINAL ANSWER: the structured report: head, one entry per commit (hash, subject, what it carries, every check with its exact result), tree_check, verification (every command of the list with its exact result on the final commit), progress_notes (anything the integrator of docs/PROGRESS.md must record), risks.`, { label: 'integrate:W12', phase: 'Integrate', schema: SCHEMA_INT })
+const stages = [{ kind: 'integration', result: current }]
+if (current) {
+  for (let round = 1; round <= 4; round += 1) {
+    const verification = await agent(verifyBrief(current), { label: 'verify' + round + ':W12-int', phase: 'Verify', schema: SCHEMA_VERIFY })
+    stages.push({ kind: 'verification', round, result: verification })
+    const open = verification ? verification.issues.length : -1
+    log('W12 integration: ' + (verification ? open + ' open issue(s) after verification ' + round : 'verifier ' + round + ' returned nothing'))
+    if (open === 0 || round === 4) break
+    const correction = await agent(fixBrief(current, verification), { label: 'correct' + round + ':W12-int', phase: 'Verify', schema: SCHEMA_INT })
+    if (!correction) break
+    stages.push({ kind: 'correction', round, result: correction })
+    current = correction
+  }
+}
+return stages

@@ -1,0 +1,973 @@
+# Lane report W9
+
+Focus lane W9 (fix/r5-focus): D1, D2, D3, D4 and its own X1–X4. Stages in order: report (head 01bad24), verification (found a major regression), correction (head c26c7f2), verification2 (found X4's docs symptom), correction2 (head 88fe742, NOT independently verified). On integrate/final these lane commits were regrouped into topic commits dec816e, d23515b, 5393c68, a0fffda, 1241d77 (same final code as 88fe742).
+
+## Stage: report
+
+**branch:** fix/r5-focus
+
+**head:** 01bad24
+
+### findings
+
+#### item 1
+
+**id:** D1
+
+**status:** fixed
+
+**what:** Reproduced in Firefox on the reviewed image: intro seen, /legal#terms-of-use, layout read at DOMContentLoaded, three Tabs, application laid out before load. The load task returned because the noted block was on the display, but focus() had not landed on it (its until-blur tabindex was already gone), so focus stayed on the document. Fixed at the root in apps/web/app/lib/start.ts. START_SCRIPT now has one shared helper chain: h(e) puts tabindex -1 on the element until blur and focuses it without scrolling; g(e) applies h to e if it is on the display, otherwise to the first [data-block] on the display; n(e) tells whether e is not hidden and lies inside the window. The load task gives focus back to the noted element, then checks that document.activeElement is that element and that it is on the display. Otherwise it falls through to g(:target), so: the section of the address, then the first block on the display. The JSDoc of START_SCRIPT and the header of apps/web/app/lib/focus.ts describe the rule. docs/architecture.md (Start, Focus) was made exact.
+
+**tests:** Unit, apps/web/app/lib/start.test.tsx: new tests that the load task gives focus back so that it lands, and that it falls through to the target and then to the first block on the display. They fail against the reviewed START_SCRIPT (5 start tests failed before) and pass after. One existing assertion was legitimately changed: 'leaves focus where it is' became 'leaves focus where it is on the display', with the elements now placed on the display, because focus off the display is now moved by design. E2e, apps/web/e2e/focus.spec.ts: the D1 test (intro seen, /legal#terms-of-use, readLayoutWhenParsed, three Tabs, application laid out before load, 1280x800 and 320x568) uses the new expectFocusOnDisplay and expectTabGoesOn helpers in e2e/support/terminal.ts. Before the fix it failed in Firefox at both sizes. It passes after the fix in all projects. The bug is specific to Firefox, so this test already passed before the fix in Chromium and WebKit.
+
+#### item 2
+
+**id:** D2
+
+**status:** fixed
+
+**what:** Reproduced in WebKit on the reviewed image: Shift pressed before the gate's first frame (client entry held) at /legal#terms-of-use left nothing focused after load. GATE_SCRIPT's input flag was set on any key or pointer press. Fixed by sharing START_SCRIPT's rule. START_SCRIPT's keydown and mousedown bookkeeping now records focusMoved (a Tab keydown, or a pointer press that moves focus) on window.jaStart. apps/web/app/lib/start.ts's ApplicationStart type has focusMoved. GATE_SCRIPT (apps/web/app/lib/gate.ts) dropped its own u flag and pointerdown listener: its first-frame rAF loop now stops only when s.focusMoved is set or the gate is gone. A click away from the gate's controls is a pointer press that moves focus, so it still stops the first-frame focus. The docs say so (Gate.tsx JSDoc, docs/accessibility.md Gate, docs/architecture.md Gate and intro). docs/architecture.md no longer says the script does as autofocus would: it now describes the actual rule (connect is focused at the first frame unless the visitor moved focus with Tab or a pointer press). The order in gate.ts o() was also fixed so that #content is focused before showPage runs (part of X2 below).
+
+**tests:** Unit, apps/web/app/lib/gate.test.ts: two new tests. A key that moves no focus does not stop the first-frame focus. A Tab or a pointer press that moved focus does stop it. retireGateScript now sets focusMoved. The 2 new tests failed against the reviewed GATE_SCRIPT and pass after. E2e, apps/web/e2e/gate.spec.ts: 'connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate', at /legal#terms-of-use with the client entry held, in all projects. Before the fix it failed in both Chromium projects and in WebKit. It passes after the fix everywhere. In Firefox it passes but cannot exercise the defect, because Firefox drops key events sent before its first paint. Connect is found by its data-gate-action attribute because Firefox lays nothing out while the stylesheet is held, so a role query finds nothing.
+
+#### item 3
+
+**id:** D3
+
+**status:** fixed
+
+**what:** Reproduced in Firefox: in the start-failure layout (client entry aborted, or not started 3 s after load), showPage turns the output into a page that does not scroll, so focus that Tab had put on the output fell to the document. showPage (START_SCRIPT p()) now applies the same rule as keepFocusOffOutput when focus is on the output: g(:target), so the section of the address if it is on the display, otherwise the first block on the display, focused until blur and without scrolling. The scroll to the target that follows (y()) re-applies g only if focus ended off the display. docs/accessibility.md (Without the website's script) and docs/architecture.md (Start: what the start-failure layout does with focus) now describe exactly this; the inexact 'Focus stays where it was' and 'leaves focus where it is' are replaced.
+
+**tests:** Unit, start.test.tsx: tests for showPage moving focus off the output to the target on the display, else the first block on the display. They fail before the fix and pass after. E2e, apps/web/e2e/start.spec.ts: 'focus that Tab moved before the failure', 8 cases per project (aborted and idle entry, /legal and /legal#terms-of-use, 1280x800 and 640x360, two Tabs before the failure). They assert that focus is on the display and never on the document, and that the next Tab continues in reading order. On the reviewed image the Firefox cases failed (for example /legal at 1280x800 and 640x360, and the fragment at 640x360 for both failure kinds). All pass after the fix in all projects.
+
+#### item 4
+
+**id:** D4
+
+**status:** fixed
+
+**what:** Reproduced in Firefox at 640x360 with page.goto to the same path and another fragment: the pop-within-page rule ran before the window had scrolled to the target, so focus went to the page heading, which then ended off the display. Reproduced in WebKit too (the typed-fragment tests failed 3 times per engine before the fix). Fixed at the root, so that a fragment the browser navigates to itself is no longer treated as Back or Forward. apps/web/app/lib/scroll.ts: keyHistoryEntry() returns the key it creates. The popstate listener records the keys of entries the browser created in a module Set. createdByBrowser(key) is exported. apps/web/app/lib/use-screens.ts: restoredRef replaces navigationRef and is true only for a Pop to an entry the browser did not just create. popWithinPage applies only to such traversals. A typed fragment's target takes focus with focusUntilBlur, like a link of the contents, which also removes the race with the browser's own scroll. When the page scrolls, the scroll to the target uses window.scrollBy(0, rect.top) (scrollToTop) instead of scrollIntoView, because Firefox's scrollIntoView left the target short of the top in that layout. The behaviour of Back and Forward within a page is unchanged, as the existing tests show. Docs: docs/accessibility.md Screens ('A fragment typed in the address bar does as such a link: its section is shown, at the top of the window when the page scrolls, and takes focus'), docs/architecture.md Focus and routing (createdByBrowser), the header of focus.ts, and the header of fragment-links.ts.
+
+**tests:** E2e, apps/web/e2e/focus.spec.ts typed-fragment test, all projects. It keeps the current query, asserts that the document stayed the same through a window.e2eSameDocument marker, types the new fragment on a page that scrolls, and checks that focus is on the section, the section is on the display, and the next Tab continues from it. It then goes Back to the first section and checks that its heading is in the viewport and focus is on the display. Before the fix it failed 3 times in Firefox and 3 times in WebKit, and in Chromium focus ended on BODY (see X3). After the fix the typed, Back/Forward and skip-link tests pass: 33 on the host, 65 in the container. Unit, scroll.test.tsx: createdByBrowser returns [false, true, true] for the entries, and false for an entry reached again.
+
+#### item 5
+
+**id:** X1
+
+**status:** fixed
+
+**what:** Each history entry the browser creates itself (a fragment typed in the address bar) got the key 'default'. As a result, a second typed fragment was not shown, because useScreens saw the same location key. Fixed in apps/web/app/lib/scroll.ts (keyHistoryEntries gives each entry without a key a key of its own at popstate) and apps/web/app/entry.client.tsx. docs/architecture.md (routing) and the header of fragment-links.ts were updated.
+
+**tests:** Unit, scroll.test.tsx: the history entry keys test. It failed before the fix with keys ['ekomspjz','default','default'] and passes after, with distinct keys. E2e: the typed-fragment test in focus.spec.ts types two fragments in a row.
+
+#### item 6
+
+**id:** X2
+
+**status:** fixed
+
+**what:** In the start-failure layout at /legal#terms-of-use, 640x360, without any Tab, focus was left off the display after the scroll to the target. This happened in all engines when the entry never started. GATE_SCRIPT's o() called showPage before focusing #content. Fixed together with D3: o() focuses #content first, then calls showPage, and START_SCRIPT's y() re-applies g(:target) after the scroll if focus is off the display.
+
+**tests:** E2e, start.spec.ts at /legal#terms-of-use 640x360 'never starts'. It failed before the fix in both Chromium projects and in WebKit (2 cases each) and passes after in all projects. Unit: start.test.tsx tests for the focus after the scroll to the target.
+
+#### item 7
+
+**id:** X3
+
+**status:** fixed
+
+**what:** In Chromium, a fragment typed on the same screen left focus on the document. The browser's fragment-anchor invoke clears focus to the body when the target is not focusable, after popstate and before hashchange, so after the application's pop rule had run. Fixed by the same createdByBrowser change as D4: the target of a browser-created entry takes focus until blur.
+
+**tests:** E2e, the typed-fragment test in focus.spec.ts, fit mode, in the Chromium projects. Before the fix, focus was on BODY. After the fix it passes.
+
+### commits
+
+- 22440e1 fix(web): keep focus on the display wherever the start script moves it
+
+- 8d75843 fix(web): give connect focus at the gate's first frame unless the visitor moved it
+
+- c98c3b0 fix(web): give each history entry the browser creates a key of its own
+
+- 9ebe0ae fix(web): scroll a page that scrolls to its fragment's target by the document
+
+- b6054e6 docs: list the focus tests around load, start failure and typed fragments
+
+- 6f3169e test(web): find the gate's connect button by its attribute while Firefox has laid nothing out
+
+- 01bad24 fix(web): focus the target of a fragment the browser navigates to itself
+
+**verification:** All checks ran on the final commit 01bad24.
+
+Static checks
+- pnpm exec biome ci .: clean, 471 files checked.
+- shellcheck (scripts/*.sh, packages/*/e2e/*.sh, apps/*/e2e/*.sh, apps/*/scripts/*.sh): exit 0.
+- actionlint 1.7.12: exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: exit 0.
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: exit 0.
+- pnpm audit --audit-level moderate: No known vulnerabilities.
+
+pnpm test: 109 files, 1,145 tests, all passing.
+- web: 37 files, 471 tests
+- directus: 17 files, 159 tests
+- intro: 17 files, 123 tests
+- ops: 6 files, 84 tests
+- intro-preview: 5 files, 67 tests
+- sound: 6 files, 62 tests
+- studio: 7 files, 42 tests
+- ascii-art: 2 files, 39 tests
+- shared: 5 files, 37 tests
+- fonts: 1 file, 30 tests
+- education-order: 3 files, 18 tests
+- intro-validation: 2 files, 9 tests
+- share-image: 1 file, 4 tests
+
+Build and bundle
+- pnpm --filter @jonathan-about/web build && bundle-size: 90.9 kB Brotli / 104.9 kB gzip per page, within the 100 kB budget.
+- Client entry: 332,400 raw / 90,929 Brotli / 104,929 gzip. At 119e64b it was 332,041 / 90,902 / 104,787, so the change is +359 raw, +27 Brotli, +142 gzip.
+
+Inline script sizes (raw / gzip -9 / Brotli -11)
+
+| Script | Now | At 119e64b |
+|---|---|---|
+| START_SCRIPT | 2,155 / 912 / 768 | 2,002 / 840 / 700 |
+| GATE_SCRIPT | 1,501 / 749 / 600 | 1,563 / 763 / 615 |
+| Both together | 3,656 / 1,455 / 1,242 | 3,565 / 1,397 / 1,185 |
+
+Images
+- Rebuilt from the final commit: jonathan-about-web:sf 57fe9e6ee392 and jonathan-about-directus:sf 3c83e764fc36.
+- The served entry is entry.client-Bcg1Tnnp.js, the same as the local HEAD build.
+
+Website e2e (flock, CI commands) against stack ja-sf, image content-identical to HEAD
+- Container (Firefox and WebKit): 1,021 passed, 16 skipped, 0 failed, 15.5 min.
+- Host (Chromium projects and the stack tests): 532 passed, 2 skipped, 0 failed, 5.3 min.
+- Smoke run of the new tests in Chromium after the final image rebuild: 29 passed.
+
+Lighthouse (apps/web/scripts/lighthouse.sh, CHROME_PATH set, flock)
+- Exit 0, assertions passed.
+- 8 URLs × 3 runs: /, /contact, /education, /legal, /projects, /projects/suretbon, /skills, and the gate at /.
+- 100 in performance, accessibility, best-practices and SEO for every URL.
+- LCP median about 755 to 905 ms, CLS 0, TBT about 0.
+
+Suites not run: the Directus integration and Studio suites, and the intro and sound browser suites, because nothing under apps/directus, the configuration, packages/intro or packages/sound changed.
+
+Reviewers' focus matrix
+- Probe: r4v0 focus.cjs, run on my stack.
+- Combinations per engine and read setting: /legal#terms-of-use and /legal; 1280x800, 640x360 and 320x568; 1 to 3 Tabs before load; entry held, entry and load held, and application laid out before load. That is 54 combinations, one run each.
+
+| Engine | Layout read at DOMContentLoaded | Layout not read |
+|---|---|---|
+| Chromium | 54/54 OK | 54/54 OK |
+| WebKit | 54/54 OK | 54/54 OK |
+| Firefox | 54/54 OK | 25 OK, 29 flagged |
+
+- Every one of the 29 flagged Firefox runs is one where Firefox dropped every Tab sent before its first paint: no keydown reached the page before load, and focus never moved. The reviewers' own log showed the same pattern, with 28 such runs.
+- In all 295 runs where keys reached the page: focus was never on the document, always on the display after load, and the next Tab followed reading order.
+
+Final state
+- Stack ja-sf brought down with -v.
+- The temporary image tag jonathan-about-web:sf-before was removed.
+- git status is clean.
+
+**progress_notes:** Departures and decisions to record
+- Gate, first-frame focus of connect: only a visitor who moved focus stops it, meaning a Tab or a pointer press (focusMoved, the same rule START_SCRIPT uses). A key that moves no focus (Shift, an arrow) no longer stops it. A click on the gate away from its controls still stops it, as a pointer press. Unlike native autofocus, focus then stays where the visitor put it. docs/architecture.md no longer claims the script does as autofocus would.
+- Fragment typed in the address bar: its section now takes focus, like a link of the contents. The browser-created history entry is told apart from Back and Forward with createdByBrowser. Back and Forward within a page keep their documented visible-focus rule, unchanged.
+- Scroll to the target on a page that scrolls: done with window.scrollBy(0, top of the target). Firefox's scrollIntoView left the target short of the top in that layout. This assumes no scroll-margin or scroll-padding, and the CSS has none.
+- Start-failure layout: focus that Tab put on the output moves to the section of the address if it is on the display, otherwise to the first block on the display. It is focused until blur, without scrolling. The docs now say this instead of 'focus stays where it was'.
+- Focus matrix: Firefox drops key events sent before its first paint when nothing reads the layout. 29 of 54 runs with 'layout not read' therefore had no Tab reaching the page. Focus stayed in its initial state, which is a browser artefact, not a defect of the website.
+
+Measurements for docs/measurements.md (the integrator re-measures)
+
+| Item | Raw | gzip -9 | Brotli -11 |
+|---|---|---|---|
+| START_SCRIPT | 2,155 | 912 | 768 |
+| GATE_SCRIPT | 1,501 | 749 | 600 |
+| Both together | 3,656 | 1,455 | 1,242 |
+| Client entry | 332,400 | 104,929 | 90,929 |
+
+- bundle-size: 90.9 kB Brotli, 104.9 kB gzip per page.
+
+Question for Jonathan (French, tu)
+- Quand tu tapes un fragment (#section) dans la barre d'adresse, la section s'affiche et prend le focus, comme avec un lien du sommaire. Back et Forward, eux, gardent le focus là où il est s'il reste visible. Ça te convient, ou préfères-tu que le focus reste où il était aussi pour un fragment tapé ?
+
+Manual checks
+- Real Firefox: open /legal#terms-of-use with a slow connection and press Tab several times during load. Focus stays visible and never falls to the page.
+- Safari: press Shift before the gate appears at /legal#terms-of-use. Connect has focus once the page has loaded.
+- Each browser, with NVDA and VoiceOver: type a fragment in the address bar on a page that scrolls. The section is announced and the next Tab continues from it.
+- Start-failure page (script blocked, or entry never started): press Tab twice before the failure appears. Focus stays on a visible block.
+
+**risks:** - createdByBrowser depends on browsers reporting a browser-created entry through popstate with no history state. This holds in Chromium, Firefox and WebKit today, and the e2e tests check it.
+- D2 cannot be exercised in Firefox, because Firefox drops key events sent before its first paint. The Firefox case passes, but proves nothing there.
+- The D1 e2e test also passed before the fix in Chromium and WebKit, because the bug is specific to Firefox. Only the Firefox runs and the unit tests guard it.
+- The focus matrix ran once per combination. Timing-sensitive load paths could differ on slower machines.
+- scrollToTop uses window.scrollBy and assumes no scroll-margin or scroll-padding. Adding either to the CSS would offset the target.
+- docs/measurements.md still quotes older inline script and bundle sizes. The integrator must update them with the figures above.
+
+## Stage: verification
+
+### findings
+
+#### item 1
+
+**id:** D1
+
+**resolved:** True
+
+**evidence:** I read the diff of apps/web/app/lib/start.ts. The load task now returns only when `d.activeElement===e&&n(e)`; otherwise it falls through to `g(:target)`, which picks the section on the display, else the first block on the display, focused until blur. That is what docs/accessibility.md (Screens) and docs/architecture.md (Start, Focus) require. I ran the reviewer's probe (r4v10/probe.cjs) in Firefox in the Playwright 1.65.2 image against my ja-wf stack. Setup: intro seen, /legal#terms-of-use, layout read at DOMContentLoaded, 3 Tabs, entry and load held, data-screens=fit before load. Lane image: 4/4 PASS at 1280x800 and 4/4 at 320x568, focus on SECTION#terms-of-use[ti=-1]. Same harness on the baseline image (rev5, 119e64b): 2/2 FAIL, active=BODY. The new focus.spec D1 test passed in all six projects in my runs.
+
+#### item 2
+
+**id:** D2
+
+**resolved:** True
+
+**evidence:** GATE_SCRIPT dropped its own `u` flag. Its first-frame step now stops only on `s.focusMoved`, which START_SCRIPT sets on mousedown or a Tab keydown. A key such as Shift therefore no longer cancels the focus on connect. I ran the reviewer's probe (r4v13) with the base URL changed. It covers WebKit, /legal#terms-of-use, the entry held 1.5 s, and Shift pressed 300 ms after data-gate. Lane image: 4/4 ended with BUTTON[connect] focused and the gate shown. In Chromium (host, regular UA): 3/3 connect focused. Tab before the first frame in WebKit: focus followed Tab (connect). Baseline image: 2/2 ended with focus on BODY. The docs (accessibility.md Gate, architecture.md Gate and intro, Gate.tsx, gate.ts JSDoc) now state the Tab-or-pointer-press rule that the code applies. As the lane disclosed, the new gate.spec case cannot exercise the defect in Firefox.
+
+#### item 3
+
+**id:** D3
+
+**resolved:** True
+
+**evidence:** START_SCRIPT's showPage now records whether focus is on the output (`x`) and then applies `g(a)` at once. After the scroll to the target (or at load), `y()` re-applies `g(a)` to focus that is off the display. I ran the reviewer's probe (r4v16) in Firefox in the Playwright image, with an aborted entry and with an idle entry (`export {};`), at 1280x800 and 640x360, 2 runs each. At /legal, Tab reached the output in 8/8 runs, and every run ended on P, the first block on the display. At /legal#terms-of-use, every run ended on SECTION#terms-of-use or a link, always on the display. Baseline image, /legal at 1280x800 (abort and idle): focus on the output, then BODY. The docs ('Without the website's script' bullet, architecture.md Start) match the code. The new start.spec cases passed in all projects.
+
+#### item 4
+
+**id:** D4
+
+**resolved:** True
+
+**evidence:** Probe d4.cjs: load /legal#terms-of-use, Tab to the GitHub link, then type #privacy-policy and #legal-notice with page.goto, keeping the query and checking the document stays the same. In Firefox, WebKit and Chromium at 640x360, 1280x800 and 320x568, focus ends on the typed section, on the display (for example top=0 bottom=480 at 640x360), and the next Tab goes on to the following link. Baseline image, Firefox 640x360: H1 'legal' at top=-504 (off the display), then BODY after the second typed fragment. The second fragment staying on BODY is the X1 'default' key issue, which the lane also fixed. Note: the fix for this finding causes the regression reported below.
+
+### regressions
+
+#### item 1
+
+**file:** apps/web/app/lib/scroll.ts
+
+**severity:** major
+
+**summary:** createdByBrowser() keeps every key that keyHistoryEntries gave a browser-created entry for the life of the document. Back or Forward to an entry made by a typed fragment is then handled as a freshly typed fragment (use-screens.ts: restoredRef false, popWithinPage false, then focusUntilBlur on the target). This bypasses the documented Back/Forward rule and ignores where scroll restoration puts the page. Focus lands on the target even when the visitor's focus is visible elsewhere, or when the target is entirely off the display. This contradicts the scroll.ts header ('createdByBrowser tells them apart'), the createdByBrowser JSDoc ('rather than an entry reached again with Back or Forward'), docs/accessibility.md and docs/architecture.md (Back and Forward within a page move only focus the visitor cannot see), the architecture.md test list ('told apart from entries reached again'), and the lane's claim that Back and Forward are unchanged.
+
+**scenario:** Reproduced on lane HEAD 01bad24, image jonathan-about-web:wf, in all three engines, with Playwright probes. (1) 640x360, where /legal scrolls: open /legal, type /legal#legal-notice (same document), focus the first link of #terms-of-use (scrollY 1072), press Back, then Forward. Lane: focus on SECTION#legal-notice at top=-864, bottom=-528 in a 360 px window, so off the display, in Chromium, Firefox and WebKit. Baseline 119e64b: H2#terms-of-use-title at top=0, on the display, in all three. (2) Back from /skills to that typed /legal#legal-notice entry: lane leaves focus on SECTION#legal-notice at top=-864; an entry created by a contents link gives MAIN#content on the display. (3) 1280x800 (fit): load /legal#privacy-policy, type #terms-of-use, press Back, focus the command line (visible), press Forward. Lane: focus moves to SECTION#terms-of-use in all engines. Baseline Chromium kept it on the command line, as does Back/Forward to a router-created entry. The lane's typed-fragment e2e test misses this because it never moves or scrolls between typing and Back. The unit test 'keeps the key of an entry reached again' only uses a key the browser never created.
+
+**fix:** Treat an entry as browser-created only at the popstate that created it. In keyHistoryEntries, keep a single `let createdKey: string | null` set to `keyHistoryEntry()` at every popstate (null when the entry already has a key), and make `createdByBrowser(key)` return `key === createdKey`. An entry reached again already has its key and is therefore a restore. I built this change as a local image: all three scenarios then follow the Back/Forward rule (H2 on the display after Forward in Chromium and Firefox, command line kept in Chromium fit mode, MAIN after Back from /skills). Typed fragments still focus their section on the display in Firefox and WebKit at 640x360 and 1280x800. Update scroll.test.tsx to check createdByBrowser right after each pop, and add a pop back to a browser-created entry expecting false. Add e2e cases in focus.spec.ts: at 640x360, type a fragment, focus a link further down, go Back and Forward, then expectFocusOnDisplay; at 1280x800, focus the command line, go Forward to a typed entry, and expect the command line still focused. Correct the createdByBrowser JSDoc and the architecture.md test list.
+
+**verdict:** D1–D4 are resolved on lane HEAD 01bad24. One major regression in the lane's own diff blocks a clean pass.
+
+D1–D4 each reproduce on the baseline image (119e64b) with the reviewers' probes, or my equivalents, and are gone on a stack built from 01bad24 in the engines involved.
+
+Checks I ran on 01bad24, all green:
+- Web unit tests: 471 passed.
+- biome ci and typecheck: clean.
+- bundle-size: 90.9 kB Brotli / 104.9 kB gzip per page, within budget; served entry is entry.client-Bcg1Tnnp.js.
+- Host e2e (E2E_BROWSERS=chromium,chromium-mobile, as CI runs it): 532 passed, 2 skipped.
+- Container e2e (Firefox and WebKit): 1021 passed, 16 skipped.
+
+Other review items:
+- Commits: Conventional Commits with both trailers.
+- No commit hash cited, no finding ids or history in comments, no non-English text added.
+- CSP: the inline scripts are nonced, unaffected.
+- No test weakened: the one renamed start test now places its elements on the display, as the new rule requires.
+
+The regression: `createdByBrowser` remembers browser-created entry keys for the whole document. Back or Forward to an entry made by a typed fragment is then treated as a new typed fragment. In all three engines, focus ends on a section entirely off the display when the visitor had read on in a page that scrolls; the baseline kept it on the display. In split (fit) mode, visible focus such as the command line is taken away, a regression from the baseline in Chromium; in Firefox and WebKit the baseline already moved it. This contradicts the docs and the lane's claim that Back and Forward are unchanged.
+
+A one-line fix (remember only the key created at the latest popstate) resolves it, and I confirmed this in a local image without losing the D4, X1 or X3 behaviour.
+
+Cleanup: my ja-wf stack is down with -v, the verify-wf worktree is removed, the temporary :wf-fix image is deleted, and the lane worktree is unchanged (clean, 01bad24).
+
+## Stage: correction
+
+**branch:** fix/r5-focus
+
+**head:** c26c7f2
+
+### findings
+
+#### item 1
+
+**id:** D1
+
+**status:** fixed
+
+**what:** Unchanged in this stage; the verifier upheld it. Reproduced in Firefox on the reviewed image with this setup: intro seen, /legal#terms-of-use, layout read at DOMContentLoaded, three Tabs, application laid out before load. The load task of START_SCRIPT returned because the noted block was on the display, but focus() had not landed on it: its until-blur tabindex was already gone, so focus stayed on the document. The fix is in apps/web/app/lib/start.ts. START_SCRIPT now shares one small helper chain. h(e) gives e tabindex -1 until blur and focuses it without scrolling. g(e) applies h to e when e is on the display, and otherwise to the first [data-block] on the display. n(e) tells whether e is not hidden and lies inside the window. The load task gives focus back to the noted element and returns only when document.activeElement is that element and it is on the display. Otherwise it falls through to g(:target): the section of the address, then the first block on the display. The START_SCRIPT JSDoc, the header of apps/web/app/lib/focus.ts and docs/architecture.md (Start, Focus) describe this rule.
+
+**tests:** Unit tests in apps/web/test/start.test.tsx: the load task gives focus back so that it lands, and falls through to the target and then to the first block on the display. Against the reviewed START_SCRIPT, 5 start tests failed; all pass after the fix. One assertion changed legitimately: 'leaves focus where it is' became 'leaves focus where it is on the display', with the elements now placed on the display. E2e in apps/web/e2e/focus.spec.ts: 'a page loaded at a fragment and split into screens before it has loaded keeps focus on the display after three Tabs', at 1280x800 and 320x568. It failed in Firefox before the fix and passes in all six projects after it. The bug is specific to Firefox, so the test also passed before the fix in Chromium and WebKit. The verifier reproduced 2/2 failures (BODY) on the baseline and 8/8 passes on the lane with probe r4v10.
+
+#### item 2
+
+**id:** D2
+
+**status:** fixed
+
+**what:** Unchanged in this stage; the verifier upheld it. Reproduced in WebKit: Shift pressed before the gate's first frame, with the client entry held, at /legal#terms-of-use, left nothing focused after load. Fix: START_SCRIPT's keydown and mousedown bookkeeping now records window.jaStart.focusMoved, set by a Tab, or by a pointer press, which moves focus. ApplicationStart in apps/web/app/lib/start.ts has the new field. GATE_SCRIPT in apps/web/app/lib/gate.ts dropped its own input flag and pointerdown listener. Its first-frame loop now stops only when focusMoved is set or the gate is gone. A click on the gate away from its controls is a pointer press, so it still stops the first-frame focus, as the docs say: Gate.tsx JSDoc, docs/accessibility.md (Gate) and docs/architecture.md (Gate and intro). docs/architecture.md no longer says the script does as autofocus would. GATE_SCRIPT's o() now focuses #content before it calls showPage (see X2).
+
+**tests:** Unit tests in apps/web/test/gate.test.ts: a key that moves no focus does not stop the first-frame focus, and a Tab or a pointer press that moved focus does. Both failed before the fix and pass after it. E2e in apps/web/e2e/gate.spec.ts: 'connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate', at /legal#terms-of-use with the client entry held, in all six projects. Before the fix it failed in both Chromium projects and in WebKit; after it, it passes everywhere. Firefox drops key events sent before its first paint, so this test cannot exercise the defect there. The verifier reproduced it with probe r4v13: baseline 2/2 BODY, lane 4/4 connect focused in WebKit.
+
+#### item 3
+
+**id:** D3
+
+**status:** fixed
+
+**what:** Unchanged in this stage; the verifier upheld it. Reproduced in Firefox: in the start-failure layout (client entry aborted, or not started 3 s after load), showPage makes the output stop scrolling, and focus that Tab had put on the output fell to the document. The fix is in START_SCRIPT p() (showPage). When focus is on the output, p() applies g(:target), the same rule as keepFocusOffOutput: the section of the address if it is on the display, otherwise the first block on the display, focused until blur and without scrolling. After the scroll to the target, or at load when there is nothing to scroll to, y() applies g again to focus that ended off the display. Two docs no longer say that focus stays where it was: docs/accessibility.md (Without the website's script) and docs/architecture.md (Start). They now state this rule.
+
+**tests:** Unit tests in start.test.tsx: showPage moves focus off the output to the target on the display, else to the first block on the display, and focus off the display moves after the scroll. These tests failed before the fix and pass after it. E2e in apps/web/e2e/start.spec.ts: 'focus that Tab moved before the failure', 8 cases per project: aborted and idle entry, /legal and /legal#terms-of-use, 1280x800 and 640x360, two Tabs before the failure. Each case checks that focus is on the display and never on the document, and that the next Tab continues in reading order. On the reviewed image the Firefox cases failed. All cases pass after the fix in all six projects. The verifier reproduced it with probe r4v16: baseline, focus on the output and then BODY; lane 8/8 on the display.
+
+#### item 4
+
+**id:** D4
+
+**status:** fixed
+
+**what:** Reproduced in Firefox and WebKit at 640x360. With page.goto to the same path and another fragment, the pop-within-page rule ran before the window had scrolled to the target, so the page heading took focus and then ended off the display.
+
+The lane fixed this at the root:
+- A fragment the browser navigates to itself is no longer handled as Back or Forward. apps/web/app/lib/scroll.ts keys every entry the browser reports with popstate, and createdByBrowser(key) tells such an entry apart.
+- In apps/web/app/lib/use-screens.ts, restoredRef is false only for such an entry. Its target then takes focus with focusUntilBlur, as a link of the contents does.
+- A page that scrolls is scrolled to its target with window.scrollBy (scrollToTop), not scrollIntoView.
+
+This stage fixes the regression the verifier found, which I reproduced in Chromium, Firefox and WebKit with a probe on 01bad24. createdByBrowser remembered every key it had given in a Set, for the life of the document. Back or Forward to the entry of a typed fragment was then handled as a new typed fragment.
+- At 640x360, focus went to SECTION#legal-notice at top=-864, off the display, after Forward.
+- At 1280x800 in Chromium, Forward to the typed entry took focus away from the visible command line.
+
+Fix in apps/web/app/lib/scroll.ts: one module variable, createdKey, is set at every popstate to the key that keyHistoryEntry() gave, or to null when the entry already had a key. createdByBrowser(key) is now key === createdKey. An entry reached again already has its key, so it follows the documented Back and Forward rule. A new typed fragment is still told apart, because the router's location after a popstate is always that popstate's entry.
+
+With the fixed image:
+- Scenario 1 gives H2#terms-of-use-title on the display in all three engines.
+- Scenario 3 keeps the command line in Chromium. Firefox and WebKit move focus to the document themselves before popstate, also for router-created entries (probe blur.cjs: blur before popstate), so the documented rule then puts it on the section.
+- Typed fragments still focus their section on the display.
+
+I updated the createdByBrowser JSDoc, the scroll.ts header, docs/architecture.md (Focus, routing, unit and e2e test lists) and docs/accessibility.md (test list).
+
+**tests:** Unit test, apps/web/test/scroll.test.tsx:
+- New: 'tells an entry the browser has just created from one it created before, reached again'. Against the previous scroll.ts it failed with 'the typed entry, after Back: expected true to be false'; it passes after the fix.
+- 'gives every entry the browser creates a key of its own' now checks createdByBrowser as each entry is shown.
+
+E2e, apps/web/e2e/focus.spec.ts:
+- 'Back and Forward to the entry of a link of the contents / of a fragment typed in the address bar keep focus on the display when /legal scrolls'. This replaces the link-only test with both variants and adds Back from another page, read from its main area.
+- 'Forward to the entry of a fragment typed in the address bar leaves focus the visitor can see where it is, when /legal is split'. It records focus at popstate with an init script. When the browser keeps focus there, the command line must keep it; otherwise the section must take it.
+
+Against the lane image (01bad24), 8 failures:
+- The typed scroll variant in chromium, chromium-mobile, firefox, firefox-mobile, webkit and webkit-mobile.
+- The split Forward test in chromium and chromium-mobile.
+
+After the fix, all pass in the six projects. Unchanged and passing: the lane's typed-fragment test, 'fragments typed in the address bar one after another … Tab goes on from there', at 1280x800, 320x568 and 640x360.
+
+#### item 5
+
+**id:** X1
+
+**status:** fixed
+
+**what:** From the lane. Every history entry that the browser created itself, such as a fragment typed in the address bar, got the key 'default'. Because of that shared key, a second typed fragment was not shown. Fix in apps/web/app/lib/scroll.ts and apps/web/app/entry.client.tsx: keyHistoryEntries gives each keyless entry a key of its own at popstate, in a listener added before the router's. docs/architecture.md (routing) and the header of fragment-links.ts were updated. This stage keeps that behaviour and corrects only how createdByBrowser uses the keys (D4).
+
+**tests:** Unit test in scroll.test.tsx, 'gives every entry the browser creates a key of its own, which React Router reads'. Before the fix it failed with the keys ['…','default','default']; after it, every key is distinct. E2e: the typed-fragment test in focus.spec.ts types two fragments in a row, in all projects.
+
+#### item 6
+
+**id:** X2
+
+**status:** fixed
+
+**what:** From the lane. In the start-failure layout at /legal#terms-of-use, 640x360, with no Tab, focus ended off the display after the scroll to the target. This happened in all engines when the entry never started, because GATE_SCRIPT's o() called showPage before it focused #content. Fixed together with D3: o() now focuses #content first, and START_SCRIPT's y() applies g(:target) after the scroll to focus that is off the display.
+
+**tests:** E2e in start.spec.ts, /legal#terms-of-use at 640x360, 'never starts'. Before the fix it failed in both Chromium projects and in WebKit; after it, it passes in all projects. Unit tests in start.test.tsx cover focus after the scroll to the target.
+
+#### item 7
+
+**id:** X3
+
+**status:** fixed
+
+**what:** From the lane. In Chromium, a fragment typed on the same screen left focus on the document. The browser's fragment-anchor step clears focus to the body after popstate, so after the application's pop rule has run. The createdByBrowser change of D4 fixes it: the target of a browser-created entry takes focus until blur. After this stage's correction, only the entry the browser has just created gets this treatment.
+
+**tests:** E2e: the typed-fragment test in focus.spec.ts in fit mode, in the Chromium projects. Before the fix focus was on BODY; it passes after the fix and again on the final commit.
+
+### commits
+
+- 22440e1 fix(web): keep focus on the display wherever the start script moves it
+
+- 8d75843 fix(web): give connect focus at the gate's first frame unless the visitor moved it
+
+- c98c3b0 fix(web): give each history entry the browser creates a key of its own
+
+- 9ebe0ae fix(web): scroll a page that scrolls to its fragment's target by the document
+
+- b6054e6 docs: list the focus tests around load, start failure and typed fragments
+
+- 6f3169e test(web): find the gate's connect button by its attribute while Firefox has laid nothing out
+
+- 01bad24 fix(web): focus the target of a fragment the browser navigates to itself
+
+- c26c7f2 fix(web): follow the Back and Forward rule for entries of typed fragments
+
+**verification:** All checks ran on the final commit, c26c7f2.
+
+Static checks
+- pnpm exec biome ci .: 471 files checked, no fixes applied.
+- shellcheck (koalaman/shellcheck:stable) on scripts/*.sh, packages/*/e2e/*.sh, apps/*/e2e/*.sh and apps/*/scripts/*.sh, the CI list: exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: exit 0 (content.ts matches the versioned schema).
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: exit 0 (share-image.png matches its rendering).
+- pnpm audit --audit-level moderate: no known vulnerabilities found.
+
+pnpm test: exit 0, 109 files, 1,146 tests, all passing.
+
+| Package | Files | Tests |
+|---|---|---|
+| web | 37 | 472 (one new) |
+| directus | 17 | 159 |
+| intro | 17 | 123 |
+| ops | 6 | 84 |
+| intro-preview | 5 | 67 |
+| sound | 6 | 62 |
+| studio | 7 | 42 |
+| ascii-art | 2 | 39 |
+| shared | 5 | 37 |
+| fonts | 1 | 30 |
+| education-order | 3 | 18 |
+| intro-validation | 2 | 9 |
+| share-image | 1 | 4 |
+
+Build and bundle
+- pnpm --filter @jonathan-about/web build && bundle-size: every route 90.9 kB Brotli / 104.9 kB gzip, within the 100 kB budget.
+- Client entry entry.client-CSnEFzlt.js, measured with Node zlib as bundle-size does: 332,379 raw / 104,925 gzip -9 / 90,903 Brotli -11.
+  - Versus the lane's 01bad24: −21 raw, −4 gzip, −26 Brotli.
+  - Versus 119e64b: +338 raw, +138 gzip, +1 Brotli.
+
+Inline scripts (raw / gzip -9 / Brotli -11), unchanged in this stage
+
+| Script | Now | At 119e64b |
+|---|---|---|
+| START_SCRIPT | 2,155 / 912 / 768 | 2,002 / 840 / 700 |
+| GATE_SCRIPT | 1,501 / 749 / 600 | 1,563 / 763 / 615 |
+| Both together | 3,656 / 1,455 / 1,242 | 3,565 / 1,397 / 1,185 |
+
+Images
+- Rebuilt from c26c7f2: jonathan-about-web:sf 134a75143e68 and jonathan-about-directus:sf b1ab1b5a6537.
+- The image serves /app/build/client/assets/entry.client-CSnEFzlt.js, the same file as the local build.
+- The stack ja-sf was recreated with down -v and up before the suites.
+
+Website e2e (CI order and commands, under flock, against ja-sf)
+- test:e2e:container (Firefox, Firefox mobile, WebKit, WebKit mobile): 1,029 passed, 16 skipped, 0 failed, 17.1 min. That is 8 more tests than the lane's 1,021.
+- test:e2e on the host (E2E_BROWSERS=chromium,chromium-mobile, then the stack tests): 536 passed, 2 skipped, 0 failed, 6.0 min. That is 4 more than 532.
+- The new tests run against the lane image 01bad24, before this fix: 4 failed on the host and 4 in the container (see D4). Against the fixed image: 13/13 on the host and 25/25 in the container.
+
+Lighthouse (apps/web/scripts/lighthouse.sh, WEB_PORT=13767, CHROME_PATH set, flock)
+- Exit 0, all assertions passed.
+- 7 sitemap URLs × 3 runs, plus the gate at / × 3. Every run scored 100 in performance, accessibility, best practices and SEO.
+
+| URL | LCP median (ms) | CLS | TBT median (ms) |
+|---|---|---|---|
+| / | 759 | 0 | 0 |
+| /contact | 755 | 0 | 0 |
+| /education | 758 | 0 | 0 |
+| /legal | 908 | 0 | 0 |
+| /projects | 758 | 0 | 6 |
+| /projects/suretbon | 757 | 0 | 2 |
+| /skills | 757 | 0 | 0 |
+| gate at / | 754 | 0 | 1 |
+
+Not run, because nothing changed under apps/directus, the configuration, packages/intro or packages/sound:
+- the Directus integration and Studio suites;
+- the intro and sound browser suites.
+
+Reviewers' focus matrix (r4v0 focus.cjs and matrix.sh, copied and pointed at my stack, final image)
+- /legal#terms-of-use and /legal; 1280x800, 640x360 and 320x568; 1 to 3 Tabs before load; entry held, entry and load held, application laid out before load; layout read at DOMContentLoaded or not.
+- 324 runs, one per combination.
+
+| Engine | Layout read at DOMContentLoaded | Layout not read |
+|---|---|---|
+| Chromium | 54/54 OK | 54/54 OK |
+| WebKit | 54/54 OK | 54/54 OK |
+| Firefox | 54/54 OK | 28 OK, 26 flagged |
+
+- In each of the 26 flagged Firefox runs, Firefox dropped every Tab sent before its first paint. The only keydown recorded is the probe's Tab after load (ready=complete), so focus never left the document's initial state. The next Tab then went to the first link after the target, on the display.
+- In every run where a Tab reached the page before load:
+  - focus was never on the document;
+  - focus was on the display after load;
+  - the next Tab followed reading order.
+
+Final state
+- Stack ja-sf brought down with -v; no ja-sf container is left.
+- My temporary override for the lane image was removed.
+- git status is clean.
+
+**progress_notes:** Departures and decisions to record
+- **Gate, first-frame focus of connect.** Only a visitor who moved focus stops it: a Tab or a pointer press, recorded as jaStart.focusMoved by the start script, the same rule START_SCRIPT uses. A key that moves no focus (Shift, an arrow) no longer stops it. A click on the gate away from its controls still stops it, as a pointer press, and the docs say so. Unlike native autofocus, focus then stays where the visitor put it. docs/architecture.md no longer claims the script does as autofocus would.
+- **Fragment typed in the address bar.** Its section is shown, at the top of the window when the page scrolls, and takes focus, as a link of the contents does. Only the entry the browser has just created is handled this way: createdByBrowser holds the key given at the latest popstate. Back and Forward to such an entry later follow the documented Back and Forward rule: focus the visitor can see stays, other focus moves to the section if it is on the display, else to the first block on the display.
+- **Browsers moving focus on Back and Forward.** Firefox, and WebKit for entries created by the browser, move focus to the document themselves when Back or Forward returns to an entry with a fragment, before popstate. In those browsers the documented rule then puts focus on the section, so a command line that had focus is not kept. Chromium keeps it. This is documented behaviour, not a defect.
+- **Scroll to the target on a page that scrolls.** It is done with window.scrollBy(0, top of the target), because Firefox's scrollIntoView left the target short of the top in that layout. This assumes no scroll-margin or scroll-padding, and the CSS has none.
+- **Start-failure layout.** Focus that Tab put on the output moves to the section of the address if it is on the display, otherwise to the first block on the display, until blur and without scrolling. After the scroll to the target, focus off the display moves the same way. The docs say this now, instead of 'focus stays where it was'.
+- **Focus matrix.** When nothing reads the layout, Firefox drops key events sent before its first paint. 26 of the 54 Firefox runs with the layout not read therefore had no Tab reaching the page. Focus stayed in the document's initial state, which is a browser artefact, not a defect.
+
+Measurements for docs/measurements.md (the integrator re-measures)
+
+| Item | Raw | gzip -9 | Brotli -11 |
+|---|---|---|---|
+| START_SCRIPT | 2,155 | 912 | 768 |
+| GATE_SCRIPT | 1,501 | 749 | 600 |
+| Both together | 3,656 | 1,455 | 1,242 |
+| Client entry (entry.client-CSnEFzlt.js) | 332,379 | 104,925 | 90,903 |
+
+- bundle-size: 90.9 kB Brotli, 104.9 kB gzip per page.
+- Test counts: pnpm test 1,146 (web 472). Website e2e: 1,029 passed in the container and 536 passed on the host.
+
+Question for Jonathan (French, tu)
+- Quand tu tapes un fragment (#section) dans la barre d'adresse, la section s'affiche et prend le focus, comme avec un lien du sommaire. Si tu reviens ensuite sur cette entrée avec Précédent ou Suivant, la règle habituelle s'applique : le focus reste où il est s'il est visible, sinon il va à la section (ou au premier bloc visible). Ça te convient, ou préfères-tu que le focus reste aussi où il était pour un fragment tapé ?
+
+Manual checks
+- Real Firefox: open /legal#terms-of-use on a slow connection and press Tab several times during load. Focus stays visible and never falls to the page.
+- Safari: press Shift before the gate appears at /legal#terms-of-use. Connect has focus once the page has loaded.
+- Each browser, with NVDA and VoiceOver: on a page that scrolls, type a fragment in the address bar. The section is announced and the next Tab continues from it. Read on further down, then press Back and Forward: focus stays on something visible.
+- Start-failure page (script blocked, or the entry never starts): press Tab twice before the failure appears. Focus stays on a visible block.
+
+**risks:** - createdByBrowser relies on two browser behaviours: an entry the browser creates for a fragment arrives at popstate without a history state key, and an entry reached again keeps the key written into its state. Chromium, Firefox and WebKit do this today; the unit and e2e tests check it. If two popstates were ever handled before one render, only the latest entry would count as new. That is still correct, because the router then shows that latest entry.
+- The split-page Forward test exercises the 'focus the visitor can see is kept' branch only in Chromium. Firefox and WebKit move focus to the document before popstate, so there the test checks that the section takes focus instead.
+- D2 cannot be exercised in Firefox, which drops key events sent before its first paint. The D1 e2e test fails before the fix only in Firefox, so the unit tests guard D1 in the other engines.
+- The focus matrix ran once per combination, so timing-sensitive load paths could differ on slower machines.
+- scrollToTop uses window.scrollBy and assumes no scroll-margin or scroll-padding on the targets.
+- An artefact for future test authors, not a defect: in WebKit, Playwright's fill() types into a command line that is off the display without scrolling it into view. Scroll restoration then records a place where the focused field is off the display. A real visitor always types into a visible field. The new Back-from-another-page step focuses the main area for this reason.
+- docs/measurements.md still quotes older inline-script and bundle sizes. The integrator must apply the figures above.
+
+## Stage: verification2
+
+### findings
+
+#### item 1
+
+**id:** D1
+
+**resolved:** True
+
+**evidence:** Reproduced the reviewer's setup with a copy of the r4v10 probe in Firefox (Playwright 1.65.2 image). Setup: intro seen, /legal#terms-of-use, layout read at DOMContentLoaded, 3 Tabs, client entry and load held, application laid out before load. Baseline :rev5 image (119e64b) on port 13778: 1280x800 3/3 FAIL and 320x568 2/2 FAIL, document.activeElement=BODY after load. Lane image built from c26c7f2 (jonathan-about-web:wf, entry.client-CSnEFzlt.js) on port 13777: 1280x800 3/3 PASS and 320x568 2/2 PASS. Focus ends on SECTION#terms-of-use[tabindex=-1], on the display. Chromium 2/2 and WebKit 2/2 also pass on the lane. Code: the START_SCRIPT load task now returns only when `d.activeElement===e&&n(e)`; otherwise it calls g(:target), which focuses the target if it is on the display, else the first [data-block] on the display, with tabindex -1 until blur. This matches the rule in docs/accessibility.md:47-52 and docs/architecture.md (Start, Focus), both updated. The new e2e 'three Tabs' test passed in all six projects in my runs.
+
+#### item 2
+
+**id:** D2
+
+**resolved:** True
+
+**evidence:** WebKit probe (copy of the r4v13 probe): first visit, /legal#terms-of-use, Shift pressed 300 ms after data-gate is set, client entry held 1.5 s. The log shows `keydown Shift firstFrameDone=false` at about 308 ms and the first frame at about 1530 ms. Baseline: frag-shift 3/3 BODY. Lane: 3/3 and then 2/2 BUTTON[connect] focused. The no-key control focused connect 3/3 on both. Chromium on the lane: 2/2 connect. Code: GATE_SCRIPT dropped its own `u` flag and pointerdown listener. Its first-frame step now stops only on `s.focusMoved`, which START_SCRIPT sets on a Tab keydown or a mousedown. A key that moves no focus no longer cancels it, which is what docs/accessibility.md (Gate) now says ('a key that moves no focus, such as Shift, has not'). docs/architecture.md and the Gate.tsx JSDoc were updated to match. Unit tests in gate.test.ts cover both cases. The new gate.spec test passed in all six projects.
+
+#### item 3
+
+**id:** D3
+
+**resolved:** True
+
+**evidence:** Firefox probe (copy of the r4v16 probe): intro seen, two Tabs onto [data-output], then the client entry aborted or idle. At /legal, 1280x800 and 640x360: baseline 4/4 ended on BODY after the fallback layout; lane 4/4 ended on the first block P, on the display, with screens=scroll. At /legal#terms-of-use: 8 lane runs. When Tab reached the output, focus went to SECTION#terms-of-use on the display; otherwise it stayed on the visible link Tab had reached. Code: showPage (p) now records whether the output had focus before the layout and applies g(a). After the scroll to the target, y() applies g(a) to focus that ended off the display; focus on the document stays there, as documented. docs/accessibility.md ('Without the website's script') and docs/architecture.md (Start) were updated. The new start.spec 'focus that Tab moved before the failure' cases passed in all six projects.
+
+#### item 4
+
+**id:** D4
+
+**resolved:** True
+
+**evidence:** Probe at 640x360, intro seen: load /legal#terms-of-use, Tab to the GitHub link (scrollY 1072), then page.goto('/legal#privacy-policy'), then page.goto('/legal#legal-notice'). Baseline Firefox: H1 'legal' focused at top=-504, off the display, after the first typed fragment, and BODY after the second (the shared 'default' key). Baseline WebKit and Chromium: BODY after the second. Lane in Firefox, WebKit and Chromium: SECTION#privacy-policy and then SECTION#legal-notice focused at top=0, and the next Tab goes on to the next link. Back and Forward through typed entries kept focus on the display in Firefox and Chromium. Code: scroll.ts keys each browser-created entry at popstate, and createdByBrowser matches only the key given at the latest popstate. use-screens treats only that entry as a fragment link (focusUntilBlur). scrollToTop (window.scrollBy) replaces scrollIntoView. The skip link behaves the same on baseline and lane (probe, 1280x800 and 640x360, pressed twice). The reported defect is gone. A pre-existing, timing-dependent WebKit case remains on Back and Forward to a typed entry (see regressions).
+
+### regressions
+
+#### item 1
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** The lane added a docs sentence (architecture.md:378, Focus) saying that Back and Forward 'also to the entry of a fragment typed before' return the page to its place and keep focus on the display. In standalone WebKit (Playwright 1.65.2) this is not reliably true, and the lane's e2e test does not catch it. The behaviour itself is pre-existing: :rev5 (119e64b) gives the same result. The lane's diff adds the doc claim and a test that suggests the case is covered.
+
+**scenario:** WebKit, viewport 640x360 (the page scrolls), intro seen. Steps:
+1. Open /legal.
+2. page.goto('/legal#legal-notice') or '#privacy-policy', as typed in the address bar.
+3. Focus the first link of section#terms-of-use (scrollY 1072).
+4. goBack, then goForward.
+
+WebKit scrolls to the fragment before popstate. The app then restores 1072 and keepFocusOnDisplay (use-screens.ts:490) focuses H2#terms-of-use-title. About 100 ms after hashchange, WebKit scrolls back to the fragment (logged: `scrollTo([0,1072])`, `focus() H2#terms-of-use-title`, `hashchange`, `scroll y=208`).
+
+Result: H2 at top=864 (legal-notice) or top=504 (privacy-policy) in a 360 px window, off the display, and the page is not at its place. The next Tab jumps the page to 1072.
+
+Reproduced on the lane:
+- 3/3 with a link of the contents entry before the typed entry;
+- 3/3 with /legal before it;
+- 1/14 in a longer typed/Back/Forward chain;
+- 2/3 in an uninstrumented probe under CPU load, where the section was focused at top=-504 with scrollY 1072.
+
+Without load, standalone WebKit ended at the fragment, not the recorded place, 6/6. On :rev5 the same steps give the same off-display H2.
+
+The lane's test 'Back and Forward to the entry of a fragment typed in the address bar keep focus on the display when /legal scrolls' and my copy of it with a 1 s wait passed 9/9 in the runner's webkit and webkit-mobile projects. The test therefore does not guard the documented claim.
+
+**fix:** After a pop to an entry whose address has a fragment, apply the restoration and the focus rule again once the browser's own fragment scroll has happened. For example, in the pop effect of use-screens.ts:
+- listen once for the `hashchange` that follows the popstate and for the `scroll` it causes (or `scrollend` where available);
+- then scroll back to the recorded place and call keepFocusOnDisplay(element, fragmentTarget(...)) again.
+
+Add a WebKit check that waits past hashchange plus one scroll before asserting focus on the display. Otherwise, narrow the new sentence in docs/architecture.md:378 so it no longer claims this case for WebKit.
+
+#### item 2
+
+**file:** docs/PROGRESS.md
+
+**severity:** minor
+
+**summary:** docs/PROGRESS.md:330-332 still says that when the application cannot start, the start script lays the page out 'with focus left where it is'. After 22440e1, START_SCRIPT's showPage moves focus off the output and moves off-display focus to the target or the first block on the display. The lane may not edit PROGRESS.md, and its report describes the new rule in progress_notes but does not name this sentence for replacement.
+
+**scenario:** Firefox, intro seen, /legal, two Tabs put focus on [data-output], then the client entry aborts. Focus moves to the first block P (verified 4/4 on the lane image), while PROGRESS.md says focus is left where it is.
+
+**fix:** The integrator rewrites docs/PROGRESS.md:330-332 with the rule now in docs/accessibility.md ('Without the website's script'). Focus is kept while the visitor can see it. Focus on the output, or focus taken off the display by the layout or its scroll, moves to the section of the fragment (or the kept block) if it is on the display, otherwise to the first block on the display.
+
+**verdict:** All four findings in W9.json (D1, D2, D3, D4) are resolved on c26c7f2; I reproduced each one on the baseline image (:rev5, 119e64b) and saw it gone on the lane's image. No new behavioural regression was found. Two minor documentation regressions remain:\n- docs/architecture.md:378: a new sentence says Back and Forward to a typed fragment's entry return the page to its place and keep focus on the display. Standalone WebKit can leave focus off the display there. This is pre-existing at 119e64b, and the lane's e2e test misses it.\n- docs/PROGRESS.md:330-332: the integrator still needs to replace 'with focus left where it is'.\n\nChecks run on the lane's HEAD (my worktree, my images, stack ja-wf):\n- biome ci: pass.\n- web typecheck: pass.\n- web unit tests: 472/472 passed.\n- Host e2e (Chromium projects plus stack tests): 536 passed, 2 skipped.\n- Container e2e (Firefox and WebKit): 1029 passed, 16 skipped.\n- Lighthouse: exit 0, all assertions passed.\n- bundle-size: 90.9 kB Brotli per page, within the 100 kB budget.\n\nCode review of the diff:\n- No skipped or weakened tests.\n- Comments explain the code, with no finding IDs or hashes.\n- Commits follow Conventional Commits with both trailers.\n- The repository text is in English.\n- No CSP impact: the inline scripts are nonced.\n\nCleanup: stack ja-wf is down with -v, the baseline container is removed, and the verify-wf worktree is removed. The lane's worktree was not touched.
+
+## Stage: correction2
+
+**branch:** fix/r5-focus
+
+**head:** 88fe742
+
+### findings
+
+#### item 1
+
+**id:** D1
+
+**status:** fixed
+
+**what:** Unchanged in this stage; the verifier upheld it (reviewed image 119e64b: BODY after load in Firefox, 3/3 at 1280x800 and 2/2 at 320x568; lane image: 5/5 on SECTION#terms-of-use, on the display).
+
+Fix in apps/web/app/lib/start.ts. START_SCRIPT has one small helper chain:
+- h(e) gives e tabindex -1 until blur and focuses it without scrolling.
+- g(e) applies h to e if e is on the display, otherwise to the first [data-block] on the display.
+- n(e) tells whether e is not hidden and lies inside the window.
+
+The load task gives focus back to the noted element. It returns only when document.activeElement is that element and the element is on the display. Otherwise it falls through to g(:target), the section of the address, then the first block on the display.
+
+The START_SCRIPT JSDoc, the header of apps/web/app/lib/focus.ts and docs/architecture.md (Start, Focus) describe this rule.
+
+**tests:** Unit, apps/web/test/start.test.tsx: the load task gives focus back so that it lands, and falls through to the target, then to the first block on the display. These failed against the reviewed START_SCRIPT (5 start tests) and pass now.
+
+One assertion changed legitimately: 'leaves focus where it is' became '... where it is on the display', with the elements placed on the display.
+
+E2e, apps/web/e2e/focus.spec.ts: 'a page loaded at a fragment and split into screens before it has loaded keeps focus on the display after three Tabs, at 1280x800 / 320x568'.
+- Before the fix: fails in Firefox.
+- After the fix: passes in all six projects, also in this stage's full runs.
+
+#### item 2
+
+**id:** D2
+
+**status:** fixed
+
+**what:** Unchanged in this stage; the verifier upheld it (WebKit, Shift before the gate's first frame at /legal#terms-of-use with the client entry held: BODY 3/3 on the baseline; BUTTON connect focused 5/5 on the lane).
+
+START_SCRIPT's keydown and mousedown bookkeeping records window.jaStart.focusMoved. A Tab sets it, and so does a pointer press that moves focus (ApplicationStart in start.ts).
+
+GATE_SCRIPT (apps/web/app/lib/gate.ts) dropped its own input flag and its pointerdown listener. Its first-frame loop now stops only on focusMoved or when the gate is gone. A click on the gate away from its controls is a pointer press, so it still stops the first-frame focus, as documented.
+
+Docs updated to match: Gate.tsx JSDoc, docs/accessibility.md (Gate), docs/architecture.md (Gate and intro). The architecture doc no longer claims the script does as autofocus would.
+
+GATE_SCRIPT's o() focuses #content before it calls showPage (X2).
+
+**tests:** Unit, apps/web/test/gate.test.ts: a key that moves no focus does not stop the first-frame focus, and a Tab or a pointer press that moved focus does. Both failed before the fix and pass after it.
+
+E2e, apps/web/e2e/gate.spec.ts: 'connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate', at /legal#terms-of-use with the client entry held, in all six projects.
+- Before the fix: failed in both Chromium projects and in WebKit.
+- Now: passes everywhere.
+- Firefox drops key events sent before its first paint, so it cannot exercise this case.
+
+#### item 3
+
+**id:** D3
+
+**status:** fixed
+
+**what:** Unchanged in this stage; the verifier upheld it (Firefox, two Tabs onto [data-output], then the entry aborted or idle: baseline 4/4 ended on BODY; lane 4/4 on the first block P, or on SECTION#terms-of-use at the fragment).
+
+START_SCRIPT's p() (showPage) applies g(:target) when focus is on the output, the same rule as keepFocusOffOutput: the section of the address if it is on the display, else the first block on the display. The element takes focus until blur, without scrolling. After the scroll to the target, or at load when there is nothing to scroll to, y() applies g again to focus that ended off the display.
+
+The docs now state this rule instead of 'focus stays where it was': docs/accessibility.md (Without the website's script) and docs/architecture.md (Start).
+
+**tests:** Unit, start.test.tsx: showPage moves focus off the output to the target on the display, else to the first block on the display, and focus that is off the display moves after the scroll. Failed before the fix, pass after.
+
+E2e, apps/web/e2e/start.spec.ts: 'focus that Tab moved before the failure', 8 cases per project:
+- aborted and idle entry;
+- /legal and /legal#terms-of-use;
+- 1280x800 and 640x360;
+- two Tabs before the failure.
+
+Each case checks that focus is on the display, never on the document, and that the next Tab goes on in reading order. The Firefox cases failed on the reviewed image; all pass in the six projects, also in this stage's full runs.
+
+#### item 4
+
+**id:** D4
+
+**status:** fixed
+
+**what:** A fragment the browser navigates to itself is no longer handled as Back or Forward:
+- apps/web/app/lib/scroll.ts keys each entry that popstate reports.
+- createdByBrowser(key) is key === createdKey: only the entry keyed at the latest popstate counts as new. An entry reached again already has its key, so it follows the documented Back and Forward rule.
+- apps/web/app/lib/use-screens.ts gives the target of such a new entry focus with focusUntilBlur, as a link of the contents does.
+- A page that scrolls is scrolled to its target with window.scrollBy (scrollToTop).
+
+The verifier upheld the reported defect as fixed. It also flagged a sentence the lane added to docs/architecture.md (Focus): Back and Forward 'also to the entry of a fragment typed before' return the page to its place and keep focus on the display. Standalone WebKit could break that sentence. I reproduced it and fixed the cause in code (X4), so the sentence is now exact; it was not narrowed.
+
+The docs now list the new tests:
+- docs/architecture.md: routing paragraph, unit and e2e test lists;
+- docs/accessibility.md: Keyboard test list.
+
+**tests:** Lane tests, all still passing:
+- scroll.test.tsx: 'tells an entry the browser has just created from one it created before, reached again', and 'gives every entry the browser creates a key of its own…'.
+- focus.spec.ts: 'Back and Forward to the entry of a link of the contents / of a fragment typed in the address bar keep focus on the display when /legal scrolls', 'Forward to the entry of a fragment typed in the address bar leaves focus the visitor can see where it is, when /legal is split', and 'fragments typed in the address bar one after another at 1280x800 / 320x568 / 640x360 … Tab goes on from there'.
+
+New e2e for the verifier's case, 'Back and Forward between the entries of a link of the contents and of a fragment typed after it return each to its place, focus on the display, when /legal scrolls':
+- Waits for each hashchange plus three frames.
+- Checks the place of each entry, focus on the display, the next Tab, and that the typed entry keeps history.scrollRestoration 'manual'.
+- Passes in all six projects.
+
+See X4 for before and after.
+
+#### item 5
+
+**id:** X1
+
+**status:** fixed
+
+**what:** From the lane. Every entry the browser created itself got React Router's key 'default', so a second typed fragment was not shown. keyHistoryEntries (apps/web/app/lib/scroll.ts, wired in apps/web/app/entry.client.tsx before the router) gives each keyless entry a key of its own at popstate. This stage keeps that behaviour.
+
+**tests:** Unit, scroll.test.tsx: 'gives every entry the browser creates a key of its own, which React Router reads'. Before the fix the keys were […, 'default', 'default']; after it every key is distinct.
+
+E2e: the typed-fragment test in focus.spec.ts types two fragments in a row, in all projects.
+
+#### item 6
+
+**id:** X2
+
+**status:** fixed
+
+**what:** From the lane. In the start-failure layout at /legal#terms-of-use, 640x360, with no Tab, focus ended off the display after the scroll to the target when the entry never started. Cause: GATE_SCRIPT's o() called showPage before it focused #content. o() now focuses #content first, and START_SCRIPT's y() applies g(:target) after the scroll.
+
+**tests:** E2e, start.spec.ts: /legal#terms-of-use at 640x360, 'never starts'.
+- Before the fix: failed in both Chromium projects and in WebKit.
+- After the fix: passes in all projects.
+
+Unit tests in start.test.tsx cover focus after the scroll.
+
+#### item 7
+
+**id:** X3
+
+**status:** fixed
+
+**what:** From the lane. In Chromium, a fragment typed on the same screen left focus on the document: the browser's fragment-anchor step clears focus after the application's pop rule has run. Fixed by the createdByBrowser handling of D4: the target of the entry the browser has just created takes focus until blur.
+
+**tests:** E2e: the typed-fragment test of focus.spec.ts in fit mode, Chromium projects. Before the fix focus was on BODY; it passes after the fix, also in this stage's host run.
+
+#### item 8
+
+**id:** X4
+
+**status:** fixed
+
+**what:** Found from the verifier's docs regression. The defect was already present at 119e64b.
+
+In WebKit, an entry the browser creates for a fragment gets history.scrollRestoration 'auto'. This covers a fragment typed in the address bar and a link it follows, such as the skip link. Chromium and Firefox give the new entry the 'manual' mode of the entry shown, as the HTML spec says. I measured the reading in all three engines: WebKit 'auto', Chromium and Firefox 'manual'.
+
+Effect at 640x360: on Back or Forward to that entry, WebKit scrolls to the fragment before popstate. After the application has restored the entry's place and applied the focus rule, WebKit scrolls back to the fragment. The page then ends away from its place, with focus off the display (H2 at top 504 or 864 in a 360 px window). This breaks the Focus rule (docs/architecture.md, Focus).
+
+Root fix in apps/web/app/lib/scroll.ts. useScrollRestoration turns the browser's restoration off on the entry shown, as before, and now also on every entry that popstate reports, through a popstate listener. That is the moment the browser creates such an entry. The pagehide/pageshow handling is unchanged.
+
+Docs updated: the scroll.ts header, and in docs/architecture.md the routing paragraph and the unit and e2e test lists. The new sentence states that restoration is off while the document is shown, is turned off on each popstate entry, and why. docs/accessibility.md (Keyboard test list) also lists the new tests.
+
+Consulted for React Router: DeepWiki and Context7 confirm that BrowserRouter updates in startTransition and that the router's own ScrollRestoration sets 'manual' only at mount. Confirmed against the installed react-router 8.5.3 (dist/development/lib/dom/lib.js) and happy-dom 21.0.4 (per-entry scrollRestoration; pushState copies it).
+
+**tests:** Probe /tmp/claude-0/s/735918908498/scratchpad/w9d/mix.cjs, WebKit 640x360. Steps: /legal, a link of the contents, a typed fragment, a later link, then Back and Forward.
+- Image of c26c7f2: 4/4 failed (page at the fragment, H2#terms-of-use-title off the display).
+- Fixed image: 4/4 at the place left (y=1072) with focus on the display.
+- Firefox and Chromium: 4/4 each after the fix.
+- The verifier's d4.cjs 'mixed': 3/3 off the display before, on the display after.
+
+Unit, scroll.test.tsx: new test 'turns the browser's own restoration off on the entry shown and on every entry the browser reports'. Before the fix: expected 'auto' to be 'manual'. Passes after.
+
+E2e, focus.spec.ts:
+- The parametrized 'Back and Forward to the entry of … keep focus on the display when /legal scrolls' now asserts history.scrollRestoration 'manual' on the new entry. Against the old image it failed 6/6 in webkit and webkit-mobile (repeat-each 3).
+- The new 'Back and Forward between the entries of a link of the contents and of a fragment typed after it …' test.
+- After the fix: targeted runs with repeat-each 3 gave 97/97 in the container and 49/49 on the host, then the full suites passed.
+
+### commits
+
+- 22440e1 fix(web): keep focus on the display wherever the start script moves it
+
+- 8d75843 fix(web): give connect focus at the gate's first frame unless the visitor moved it
+
+- c98c3b0 fix(web): give each history entry the browser creates a key of its own
+
+- 9ebe0ae fix(web): scroll a page that scrolls to its fragment's target by the document
+
+- b6054e6 docs: list the focus tests around load, start failure and typed fragments
+
+- 6f3169e test(web): find the gate's connect button by its attribute while Firefox has laid nothing out
+
+- 01bad24 fix(web): focus the target of a fragment the browser navigates to itself
+
+- c26c7f2 fix(web): follow the Back and Forward rule for entries of typed fragments
+
+- 88fe742 fix(web): turn the browser's scroll restoration off on every entry it reports
+
+**verification:** All checks ran on the final commit, 88fe742.
+
+**Static checks** (all clean)
+- pnpm exec biome ci . — 471 files checked, no fixes applied.
+- shellcheck (koalaman/shellcheck:stable) on CI's list (scripts/*.sh packages/*/e2e/*.sh apps/*/e2e/*.sh apps/*/scripts/*.sh) — exit 0.
+- actionlint 1.7.12 (pinned digest) — exit 0.
+- pnpm typecheck — exit 0.
+- pnpm types:check — exit 0 (content.ts matches the versioned schema).
+- pnpm --filter @jonathan-about/fonts build:check — exit 0.
+- pnpm --filter @jonathan-about/share-image check — exit 0 (share-image.png matches its rendering).
+- pnpm audit --audit-level moderate — no known vulnerabilities found.
+
+**pnpm test** — exit 0: 109 files, 1,147 tests, all passing.
+
+| Package | Tests |
+|---|---|
+| web | 473 (lane: 472, plus 1 new) |
+| directus | 159 |
+| intro | 123 |
+| ops | 84 |
+| intro-preview | 67 |
+| sound | 62 |
+| studio | 42 |
+| ascii-art | 39 |
+| shared | 37 |
+| fonts | 30 |
+| education-order | 18 |
+| intro-validation | 9 |
+| share-image | 4 |
+
+**Build and bundle**
+- pnpm --filter @jonathan-about/web build && bundle-size: every route 90.9 kB Brotli / 104.9 kB gzip, within the 100 kB budget.
+- Client entry entry.client-CJYj5gxE.js (Node zlib): 332,434 raw / 104,940 gzip -9 / 90,925 Brotli -11. Against c26c7f2 that is +55 raw / +15 gzip / +22 Brotli.
+
+**Inline scripts** (raw / gzip -9 / Brotli -11), unchanged in this stage
+
+| Script | Now | At 119e64b |
+|---|---|---|
+| START_SCRIPT | 2,155 / 912 / 768 | 2,002 / 840 / 700 |
+| GATE_SCRIPT | 1,501 / 749 / 600 | 1,563 / 763 / 615 |
+| Both | 3,656 / 1,455 / 1,242 | 3,565 / 1,397 / 1,185 |
+
+**Images**
+- Rebuilt from 88fe742: jonathan-about-web:sf c6e6c6e3696f and jonathan-about-directus:sf 09a877880506.
+- The stack serves entry.client-CJYj5gxE.js, the same file as the local build.
+- Stack ja-sf was recreated with down -v and up before the suites.
+
+**Website e2e** (CI commands, under flock, against ja-sf)
+
+| Suite | Projects | Passed | Skipped | Failed | Time | Lane |
+|---|---|---|---|---|---|---|
+| test:e2e:container | Firefox, Firefox mobile, WebKit, WebKit mobile | 1,033 | 16 | 0 | 17.0 min | 1,029 |
+| test:e2e (host, E2E_BROWSERS=chromium,chromium-mobile) | Chromium projects, then the stack tests | 538 | 2 | 0 | 5.9 min | 536 |
+
+**Lighthouse** (apps/web/scripts/lighthouse.sh, WEB_PORT=13767, CHROME_PATH set, under flock)
+- Exit 0; assertion-results.json is empty, so every assertion passed.
+- 7 sitemap URLs × 3 runs, plus the gate at / × 3. Every run scored 100 in performance, accessibility, best practices and SEO.
+
+| URL | LCP median (ms) | CLS | TBT median (ms) |
+|---|---|---|---|
+| / | 756 | 0 | 0 |
+| /contact | 758 | 0 | 0 |
+| /education | 756 | 0 | 0 |
+| /legal | 906 | 0 | 0 |
+| /projects | 756 | 0 | 0 |
+| /projects/suretbon | 754 | 0 | 0 |
+| /skills | 755 | 0 | 0 |
+| gate at / | 755 | 0 | 0 |
+
+**Not run**: the Directus integration and Studio suites, and the intro and sound browser suites. Nothing under apps/directus, the configuration, packages/intro or packages/sound changed on the branch.
+
+**Reviewers' focus matrix** (r4v0 focus.cjs and matrix.sh, copied to /tmp/claude-0/s/735918908498/scratchpad/w9d/matrix and pointed at ja-sf, final image)
+- Coverage: /legal#terms-of-use and /legal; 1280x800, 640x360 and 320x568; 1 to 3 Tabs before load; entry held, entry and load held, application laid out before load; layout read at DOMContentLoaded or not.
+- 324 runs, one per combination.
+
+| Engine | Layout read at DOMContentLoaded | Layout not read |
+|---|---|---|
+| Chromium | 54/54 OK | 54/54 OK |
+| WebKit | 54/54 OK | 54/54 OK |
+| Firefox | 54/54 OK | 27 OK, 27 flagged |
+
+- In all 27 flagged Firefox runs, Firefox dropped every Tab sent before its first paint. The only keydown recorded is the probe's Tab after load, so focus never left the document's initial state. The next Tab went to the first link after the target, on the display.
+- In all 297 runs where a Tab reached the page before load:
+  - focus was never on the document;
+  - focus was on the display after load;
+  - the next Tab followed reading order.
+
+**Final state**
+- Stack ja-sf brought down with -v; no ja-sf or Playwright container is left.
+- git status is clean.
+
+**progress_notes:** **Replace a sentence in docs/PROGRESS.md (the verifier's second regression).** Lines 330-332 still say the start script lays the page out "with focus left where it is". Replace that item's first sentence with:
+
+> When the application cannot start (its client entry fails to load or to evaluate, or it has not started 3 s after the window's `load` event), the inline start script lays the page out as without JavaScript. Focus stays where it was while the visitor can see it. Focus on the output, and focus that the layout or its scroll to the fragment's target (or to the block kept at the top) takes off the display, moves without scrolling to that section (or block) if it is on the display, and otherwise to the first block on the display.
+
+The rest of that item, from "While the gate shows", stays as it is.
+
+**Decisions and departures to record**
+- **Gate, first-frame focus of connect.**
+  - Only a visitor who moved focus stops it: a Tab or a pointer press, recorded as jaStart.focusMoved by the start script. This is the rule START_SCRIPT uses.
+  - A key that moves no focus (Shift, an arrow) no longer stops it.
+  - A click on the gate away from its controls still stops it, as a pointer press.
+  - Unlike native autofocus, focus then stays where the visitor put it. docs/architecture.md no longer claims the script does as autofocus would.
+- **Fragment typed in the address bar.**
+  - Its section is shown, at the top of the window when the page scrolls, and takes focus, as a link of the contents does. Only the entry the browser has just created is handled this way (createdByBrowser: the key given at the latest popstate).
+  - Back and Forward to that entry later follow the documented Back and Forward rule.
+- **Browser scroll restoration per entry.** WebKit gives an entry it creates for a fragment (typed, or a link it follows such as the skip link) the browser's own scroll restoration. The website turns it off on every entry that popstate reports, as on the entry shown. Without that, Back or Forward to such an entry returned the page to the fragment, with focus off the display.
+- **Browsers moving focus on Back and Forward.**
+  - Firefox, and WebKit for entries the browser created, move focus to the document themselves before popstate when returning to an entry with a fragment. The documented rule then puts focus on the section.
+  - Chromium keeps a visible focus such as the command line.
+- **Scroll to the target on a page that scrolls.** It is done with window.scrollBy(0, top of the target). This assumes no scroll-margin or scroll-padding; the CSS has none.
+- **Focus matrix.** When nothing reads the layout, Firefox drops key events sent before its first paint, so 27 of 54 such runs had no Tab reaching the page. That is a browser artefact.
+
+**Measurements for docs/measurements.md** (the integrator re-measures)
+
+| Item | Raw | gzip -9 | Brotli -11 |
+|---|---|---|---|
+| START_SCRIPT | 2,155 | 912 | 768 |
+| GATE_SCRIPT | 1,501 | 749 | 600 |
+| Both together | 3,656 | 1,455 | 1,242 |
+| Client entry (entry.client-CJYj5gxE.js) | 332,434 | 104,940 | 90,925 |
+
+- bundle-size: 90.9 kB Brotli / 104.9 kB gzip per page.
+- Test counts: pnpm test 1,147 tests in 109 files (web 473). Website e2e: 1,033 passed and 16 skipped in the container; 538 passed and 2 skipped on the host.
+
+**Question for Jonathan (French, tu)**
+- Quand tu tapes un fragment (#section) dans la barre d'adresse, la section s'affiche et prend le focus, comme avec un lien du sommaire. Si tu reviens ensuite sur cette entrée avec Précédent ou Suivant, la règle habituelle s'applique : la page revient à l'endroit où tu l'avais laissée, le focus reste où il est s'il est visible, sinon il va à la section (ou au premier bloc visible). Ça te convient, ou préfères-tu que Précédent/Suivant ramène plutôt à la section du fragment ?
+
+**Manual checks**
+- **Firefox, slow connection.** Open /legal#terms-of-use and press Tab several times during load. Focus stays visible and never falls to the page.
+- **Safari, gate.** Press Shift before the gate appears at /legal#terms-of-use. Connect has focus once the page has loaded.
+- **Safari, typed fragments.** On /legal in a small window where the page scrolls:
+  1. Follow a link of the contents.
+  2. Type another fragment in the address bar.
+  3. Read further down.
+  4. Press Back, then Forward.
+
+  The page returns to where you were, not to the fragment, and focus stays visible.
+- **Each browser, with NVDA or VoiceOver.** Type a fragment on a page that scrolls. The section is announced and the next Tab continues from it.
+- **Start-failure page** (script blocked, or the entry never starts). Press Tab twice before the failure appears. Focus stays on a visible block.
+
+**risks:** - **The X4 bug does not reproduce in the Playwright test runner.** In WebKit, the timing of the browser's own scroll after Back or Forward depends on the environment.
+  - The standalone probe reproduces it 4/4 on the image of c26c7f2.
+  - Under the test runner, the same steps pass before the fix. This holds for the new test's behavioural checks (8/8 in the four container projects) and for a temporary spec copying the probe exactly.
+  - The e2e guard is therefore deterministic and checks the cause: history.scrollRestoration is 'manual' on the new entry and on the entry reached again. It failed 6/6 in WebKit before the fix.
+  - The behavioural checks (place, focus on the display, next Tab) pass in all six projects after the fix, but cannot be shown to fail in the runner before it.
+- **The fix assumes a popstate for each new entry.** It relies on the browser firing popstate when it creates an entry for a fragment. Chromium, Firefox and WebKit do so today, and keyHistoryEntries relies on the same event.
+  - An entry created before the application's effect has mounted keeps the browser's mode, except the entry shown at mount.
+  - Such an entry can come from a fragment typed while the page is still loading. If it is not the entry shown at mount, it keeps the browser's restoration; this is a narrow window.
+- **createdByBrowser relies on the same browser behaviour as the lane's fix.** It also assumes that an entry reached again keeps the key written into its state.
+- **Firefox and the D2 and D1 tests.** D2 cannot be exercised in Firefox, which drops key events before its first paint. The D1 e2e test fails before the fix only in Firefox; the unit tests guard D1 elsewhere.
+- **Focus matrix.** It ran once per combination, so timing-sensitive load paths could differ on slower machines.
+- **scrollToTop.** It uses window.scrollBy and assumes no scroll-margin or scroll-padding on the targets.
+- **Probe timing.** A probe that presses Back within the same frame as a scroll (no frame between) records no position for the entry, because scroll events are dispatched at the next frame. A visitor cannot do that; tests and probes must let a frame pass.
+- **The integrator still has two updates to apply.**
+  - docs/measurements.md quotes older inline-script and bundle sizes; apply the figures above.
+  - docs/PROGRESS.md lines 330-332 need the replacement sentence given in progress_notes.

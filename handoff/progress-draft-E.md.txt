@@ -1,0 +1,19 @@
+### Review of `47b93cb`
+
+The independent review of `47b93cb`, the changes since `119e64b` (four reviewers, one per area
+changed; one skeptic for each finding, all minor; then a completeness critic and one skeptic for
+its finding; 12 agents) upheld 7 findings and refuted none. Two fix lanes worked in separate
+worktrees; an independent verifier checked each lane against the specification, and correction
+stages fixed what it raised until a verification found nothing open. The lanes' commits are
+integrated one topic per commit; before the push, `biome ci`, `typecheck`, `types:check`,
+`pnpm test`, the website build and its bundle-size check passed on each of them.
+
+| ID  | Area         | Severity | Finding | Resolution |
+| --- | ------------ | -------- | ------- | ---------- |
+| E1  | focus        | minor    | A Tab pressed before the gate's first frame, while the style sheet is still loading, reaches the page underneath, and focus falls to the document once the sheet hides it (Chromium, WebKit) | TODO |
+| E2  | history      | minor    | On a page that scrolls, a fragment typed in the address bar that names nothing leaves focus off the display | TODO |
+| E3  | history      | minor    | Back and Forward within a page leave focus off the display when it is outside the output, such as a link of the menu (Chromium, WebKit) | TODO |
+| E4  | history      | minor    | In Firefox, the entry of a fragment typed twice loses its key, and Back to it does not return to its place | TODO |
+| E5  | history      | minor    | A reload does not return a page that scrolls to its place, though the docs of the scroll restoration say so | TODO |
+| E6  | tests        | minor    | The browser test of a key pressed before the gate's first frame presses it after that frame in Firefox, though the docs describe the case for every browser | TODO |
+| E7  | completeness | minor    | docs/architecture.md says the terminal shows and focuses the section of every entry the browser creates, a link it follows included; for the skip link it does neither | TODO |

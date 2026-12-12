@@ -1,0 +1,1238 @@
+# Lane report W12
+
+History lane W12 (fix/r6-history): E2, E3, E4, E5, E7 and its own X1–X2. Final head c36ab50.
+
+## Stage: report 
+
+**branch:** fix/r6-history
+
+**head:** fd5d6b3eb7f4fc1e3fac26219bb917554451ccbdfeafff290e6b7cbc2b3a14ba
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**status:** fixed
+
+**what:** Reproduced on the base build (/legal at 640x360, Tab further down, then a typed fragment that names nothing in the output): focus was left off the display. Cause: the entry is recognised as created by the browser (createdByBrowser), so the Back/Forward rule never ran, and the scroll to the top took focus off the display. Fix in apps/web/app/lib/use-screens.ts: the location effect now computes pop, created, restored and withinPage, plus a new createdWithinPageRef. The effect that applies the rule after every layout effect now runs for popWithinPageRef OR createdWithinPageRef and calls keepFocusOnDisplay(element, fragmentTarget(...)), then noteFocus(). Focus the browser gave to the element named (the skip link's main) is seen, so it stays. Headers updated in use-screens.ts, focus.ts and fragment-links.ts.
+
+**tests:** e2e apps/web/e2e/focus.spec.ts: 'a fragment typed in the address bar that names nothing in the output keeps focus on the display at <window>' for 1280x800, 640x360 and 320x568. On the base image the 640x360 case failed in chromium, chromium-mobile, firefox, firefox-mobile, webkit and webkit-mobile; all pass after the fix in the six projects.
+
+#### item 2
+
+**id:** E3
+
+**status:** fixed
+
+**what:** Reproduced on the base build in Chromium and WebKit: focus on a menu link below the window of /legal at 640x360 stayed off the display after Back/Forward. Cause: keepFocusOnDisplay only moved focus that was on the document or inside the output. Fix in apps/web/app/lib/focus.ts: keepFocusOnDisplay now moves focus when active is null, the body, or any element that is !seen(active), wherever it sits, as keepFocusedElementOnDisplay already did. Focus the visitor can see (the command line, the status bar, a menu link on the display) stays. JSDoc and header bullets updated. Side observation (Back to a contents-link entry returned Chromium to 0, not 208): not a defect. In Chromium and Firefox, focus() on the contents link #terms-of-use scrolls the page from 208 to 0 before activation, so that entry was really left at 0, and Back returns to 0, which is its place. WebKit's focus does not scroll, and there Back returns to 208. The documented rule (Back and Forward return to the entry's place) holds in all three engines.
+
+**tests:** Unit apps/web/test/focus.test.ts: new 'moves focus outside the output off the display, as on a link of the menu below the window'. Base focus.ts: 1 failed, 27 passed; after the fix: 28 passed. The existing test was renamed 'leaves focus the visitor can see, in the output or outside it' and now mocks an on-display rect for the field. The behaviour it checks legitimately changed: happy-dom's zero rect now counts as off the display. e2e: 'Back and Forward to the entry of a link of the contents / of a fragment typed in the address bar move focus off the display outside the output, as on a link of the menu, when /legal scrolls', plus the split Forward test parametrized over 'the command line' and 'a link of the menu'. On the base image these failed in chromium, chromium-mobile, webkit and webkit-mobile; they pass in all six projects after the fix.
+
+#### item 3
+
+**id:** E4
+
+**status:** fixed
+
+**what:** Reproduced in Firefox with page.goto of the address already shown, with its fragment: the entry is replaced with state null and no popstate, and Back to it is later taken for a new typed fragment (it starts at the target, not at its place). Event found in the Playwright 1.65.2 image: Firefox 147 fires the Navigation API's currententrychange with navigationType 'replace' and from.url equal to the current URL. No popstate or hashchange is fired. WebKit instead reloads the document into its entry, and Chromium pushes a new entry. Fix in apps/web/app/lib/scroll.ts, keyHistoryEntries: it tracks shownState, the state of the entry shown as last seen with a key. A currententrychange listener updates shownState when the state has a key. Otherwise, on a 'replace' at the same URL, it calls history.replaceState(shownState, '') at once. Both listeners are removed on cleanup. A keyedState helper is shared with keyHistoryEntry, and windowNavigation() returns null without the API. The createdByBrowser JSDoc, the file header and docs/architecture.md (Rendering) state this, with the exception of a Firefox without the Navigation API (before 147).
+
+**tests:** Unit apps/web/test/scroll.test.tsx: 'gives an entry that Firefox replaces without popstate, at the address shown, its key back' and 'leaves an entry without state at another address, or pushed, or with a key, as it is'. Both use a fake Navigation EventTarget; the first fails on the base scroll.ts. e2e: 'Back to the entry of a fragment typed again in the address bar returns to its place, when /legal scrolls'. It failed on the base image in firefox and firefox-mobile and passes in all six projects after the fix (place 208 in Chromium, Firefox and WebKit).
+
+#### item 4
+
+**id:** E5
+
+**status:** fixed
+
+**what:** Reproduced on the base build: a reload of /legal at 640x360 scrolled to 900 came back at 0 in all three engines. Cause: useScrollRestoration applied the recorded position before the terminal's first layout made the page tall enough, the browser clamped it to 0, and nothing applied it again. Fix: the first location is no longer scrolled by useScrollRestoration; the terminal's first layout places it. scroll.ts exports keptPosition(key), the position kept in sessionStorage for that entry, only when the document was loaded into an entry it was shown in before: Navigation Timing type 'reload' or 'back_forward', read with a type guard. This gate is needed because WebKit loads the address shown, typed again with its fragment, into its own entry with type 'navigate', and that must go to the target. use-screens.ts keeps documentPlaceRef for the first location. In scroll mode, layout('address') scrolls to that place and then applies keepFocusedElementOnDisplay, so focus follows the start script's rule after the scroll. Later locations still use the recorded position, then the hash target, then the top. The browser's scroll restoration stays off while the document is shown. The case where the application cannot start was measured after a reload at 900, with the client entry either aborted or idle (not started 3 s after load). Results: abort without fragment gives 900 in all three engines. Abort with fragment gives 900 in Chromium and Firefox, and in WebKit the target (1072). Idle without fragment gives 0 in Chromium and WebKit, 900 in Firefox. Idle with fragment gives the target in all three. Tab then lands on the display. docs/architecture.md (Rendering) now says exactly that: the start script scrolls to the hash target, the browser's own restoration may return the page to its place, the result depends on the browser and on load failure versus START_TIMEOUT_MS, and focus follows the start script's rule. docs/accessibility.md (Screens) and the scroll.ts, focus.ts and use-screens.ts headers were updated.
+
+**tests:** Unit scroll.test.tsx, describe 'the position of the first location' (resetModules plus a performance.getEntriesByType mock): 'is left to the first layout, which finds the position kept before a reload' and 'is the position kept after Back or Forward from another document, and none otherwise'. Both fail on the base scroll.ts. e2e: 'a reload of /legal returns to its place once laid out, and so does Back from another document, when it scrolls' and the same with a fragment (/legal#...): reload expects 900, Back from /robots.txt expects 700, and focus must be on the document or on the display. On the base image they failed in all six projects; they pass in all six after the fix.
+
+#### item 5
+
+**id:** E7
+
+**status:** fixed
+
+**what:** docs/architecture.md (Rendering) said every entry the browser creates, a followed link included, is a section the terminal shows and focuses. It now says this applies when the fragment names a section of the output. When the fragment names nothing in the output (the skip link's, which names the main area), the page shows the screen of its address, or starts at the element named or at the top, and focus stays where the browser puts it, on the element named, unless the visitor cannot see it (Focus). The Focus paragraph of architecture.md, the Screens bullet of docs/accessibility.md, and the fragment-links.ts and focus.ts headers say the same. I checked that the E2 change keeps the skip link's behaviour (main focused, on the display), and that Back afterwards keeps focus on the display.
+
+**tests:** e2e focus.spec.ts: 'the skip link focuses the main area on the display at <window>, and Back keeps focus on the display' for 1280x800, 640x360 and 320x568; the split windows start at /legal?page=2. It passed on the base image and passes after the fix in all six projects (a guard against the E2 change).
+
+#### item 6
+
+**id:** X1
+
+**status:** fixed
+
+**what:** Found while testing E5 in chromium-mobile: a reload came back at 780 instead of 900. Chromium with phone emulation lays the page out again at pagehide (document 2037 to 1797 px high), which moves scrollY from 900 to 780. The pagehide handler then recorded that moved position over the one of the visitor's last scroll. Fix in scroll.ts useScrollRestoration: a scrolled ref is reset when the shown key changes and set by the scroll recorder. hide() records the position of the moment only when the page has not scrolled since the location was shown, then writes the positions and turns the browser's restoration back on.
+
+**tests:** Unit scroll.test.tsx: in 'is left to the first layout…', a move to 100 without a scroll event followed by pagehide keeps 120 (the pre-fix scroll.ts stores 100). Also 'is recorded as the document is hidden for an entry shown without a scroll since' (stores 60). e2e: the chromium-mobile reload test above, 900 after reload.
+
+### commits
+
+- c4aba47 fix(web): move focus off the display outside the output after Back and Forward
+
+- 5cda38d fix(web): keep focus on the display after a fragment that names nothing in the output
+
+- 3dffebe fix(web): give an entry that Firefox replaces without popstate its key back
+
+- d66af32 fix(web): return a reload to the place of its entry once the page is laid out
+
+- a087400 docs: state where each history entry starts and where focus goes
+
+- af9121b fix(web): keep the position of the last scroll when the document is hidden
+
+- 4f72fb1 test(web): check focus and place on every kind of history entry
+
+- fd5d6b3 style(web): wrap the header comments of scroll and screens evenly
+
+**verification:** All on the final commit fd5d6b3:
+- pnpm exec biome ci .: checked 472 files, no errors.
+- shellcheck (koalaman/shellcheck:stable) on the CI list scripts/*.sh packages/*/e2e/*.sh apps/*/e2e/*.sh apps/*/scripts/*.sh (7 files): exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: exit 0 (matches the versioned schema).
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: exit 0 (matches its rendering).
+- pnpm test: exit 0. web 37 files / 479 tests; intro 17/123; directus 17/159; ops 6/84; intro-preview 5/67; sound 6/62; studio 7/42; ascii-art 2/39; shared 5/37; fonts 1/30; education-order 3/18; intro-validation 2/9; share-image 1/4.
+- pnpm --filter @jonathan-about/web build: exit 0.
+- bundle-size: exit 0, every page 91.2 kB Brotli / 105.2 kB gzip, within the 100 kB budget. Client entry entry.client-D_PsZG-B.js is 333,284 bytes raw, 91,241 Brotli q11, 105,221 gzip -9. The base build's entry (47b93cb image) was 332,434 / 90,925 / 104,940, so the change adds 850 bytes raw, 316 Brotli and 281 gzip. Inline START_SCRIPT and GATE_SCRIPT are unchanged (start.ts and gate.ts untouched).
+- pnpm audit --audit-level moderate: no known vulnerabilities.
+- Images jonathan-about-web:si and jonathan-about-directus:si rebuilt from fd5d6b3; stack ja-si recreated with a clean database (down -v, then up --wait, all healthy).
+- Website e2e on the host (E2E_BROWSERS=chromium,chromium-mobile, then the stack project): 562 passed, 2 skipped (the two touch-only sound tests on desktop Chromium, by design), 0 failed, 0 flaky, 6.9 min.
+- Website e2e in the container (Firefox and WebKit, desktop and phone): 1081 passed, 16 skipped, 0 failed, 0 flaky, 17.6 min.
+- Lighthouse (apps/web/scripts/lighthouse.sh, CHROME_PATH Chromium 1243, http://localhost:13770): exit 0, all assertions pass. Content: 7 URLs x 3 runs, every run 100/100/100/100 (performance/accessibility/best practices/SEO), LCP 753–906 ms, TBT 0–10 ms, CLS 0. Gate: 3 runs, 100/100/100/100, LCP 754–756 ms, TBT 0–3 ms, CLS 0.
+- Earlier targeted checks in this lane: before the fix, the new e2e tests failed on the base image (Chromium: 10 failed; container: 18 failed); on the fixed build they passed in 4 Chromium repeats and 2 container repeats.
+- Directus integration/Studio and intro/sound browser suites: not run, since nothing under apps/directus, the configuration, packages/intro or packages/sound changed.
+- Stack ja-si brought down with -v; temporary image tag jonathan-about-web:si-base removed; git status clean.
+
+**progress_notes:** Departure, Firefox before 147: re-keying an entry that Firefox replaces without popstate (the address shown typed again with its fragment) uses the Navigation API's currententrychange event, which is in Firefox 147 and later; the Playwright 1.65.2 image ships Firefox 147. In an older Firefox, Back to such an entry is taken for a new typed fragment and starts at its target rather than at its place. No other event lets the page see that replacement: no popstate and no hashchange. docs/architecture.md (Rendering) states this.
+
+Behaviour to record, application cannot start: when the application cannot start (the start script lays the page out as a document), the place after a reload is left to the browser's own restoration and the start script's scroll to the hash target. Measured after a reload at 900 on /legal at 640x360:
+- client entry aborted, no fragment: 900 in Chromium, Firefox and WebKit;
+- client entry aborted, with a fragment: 900 in Chromium and Firefox, the target in WebKit;
+- application not started within START_TIMEOUT_MS of load, no fragment: 0 in Chromium and WebKit, 900 in Firefox;
+- application not started, with a fragment: the target in all three.
+Focus follows the start script's rule (on the display). docs/architecture.md describes this without promising a single place.
+
+Figures for docs/measurements.md (integrator re-measures): the client entry grows by 850 bytes raw, 316 bytes Brotli and 281 bytes gzip against the reviewed state. It is now 333,284 bytes raw, 91,241 Brotli and 105,221 gzip; bundle-size reports 91.2 kB Brotli and 105.2 kB gzip per page. Inline scripts are unchanged.
+
+Manual checks:
+- In a real Firefox and a real Safari, type the address already shown with its fragment in the address bar, scroll, go to another fragment, then Back. The page should return to the place where that entry was left. Playwright's page.goto stands in for typing here.
+- In a real Android Chrome, scroll /legal on a phone, reload, and check it returns to the same place (the phone re-layout at pagehide).
+
+Question pour Jonathan: après un rechargement, la page revient à l'endroit où tu l'avais laissée, mais le focus repart du document. Le premier Tab va donc sur le lien d'évitement (« skip link »), en haut de la page, ce qui fait remonter la page en haut. C'est le comportement standard des navigateurs, et je l'ai gardé. Est-ce que ça te convient, ou préfères-tu que le premier Tab parte du premier élément visible à l'écran ?
+
+**risks:** - The e2e reload test waits two animation frames after window.scrollTo so that the scroll event is reported before the reload, as a visitor's scroll would be. Without that wait the position of the last scroll is not recorded yet; this is bounded, not a timeout.
+- The engine behaviours behind E4 and E5 (Firefox replaces the entry, WebKit reloads into its entry with type 'navigate', Chromium pushes a new entry) were measured with Playwright's page.goto, which stands in for typing in the address bar. Real address-bar typing is listed as a manual check.
+- keptPosition relies on Navigation Timing's type ('reload', 'back_forward'). A browser that reports another type for a restored entry would start at the hash target or at the top, as before the fix.
+- Merge with the gate lane: this lane rewrapped the Focus and Rendering paragraphs, the unit-test list and the focus.spec list of docs/architecture.md, and the Screens bullet and Keyboard test list of docs/accessibility.md. Conflicts are possible where the gate lane edits neighbouring lines of the test lists. start.ts and gate.ts are untouched.
+- The new focus.spec tests add about 30 browser tests across the six projects, so the suite takes longer.
+
+## Stage: verification 1
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**resolved:** True
+
+**evidence:** Probe on my ja-wi stack: base 47b93cb (jonathan-about-web:rev6, port 13781) against lane HEAD fd5d6b3 (port 13780). Setup: /legal at 640x360 (scroll), focus on the first link of section#terms-of-use (scrollY 1072, top 168), then page.goto('/legal#nothing-here').
+- Base, in Chromium, Firefox and WebKit: scrollY 0, focus stays on that link at top 1240 (off the display); the next Tab jumps to '[ whoami ]' at scrollY 1437.
+- HEAD, in all three: scrollY 0, focus on H1 'legal' at top 64; the next Tab goes to 'Legal notice' at top 112 with no jump.
+The diff matches: createdWithinPageRef (use-screens.ts:279) makes the passive effect (use-screens.ts:516-521) call keepFocusOnDisplay once the scroll to the top has run. The new e2e cases ('names nothing in the output ... at 1280x800 / 320x568 / 640x360') passed in all six projects.
+
+#### item 2
+
+**id:** E3
+
+**resolved:** True
+
+**evidence:** Steps: /legal at 640x360; Enter on the contents link #legal-notice, then on #terms-of-use; focus nav.menu a[href="/skills"] (scrollY 1437); Back.
+- Base: Chromium leaves focus on '[ skills ]' at top 1648 and WebKit at top 1440, both off the display; Tab then jumps to 1437.
+- HEAD: focus moves to SECTION#legal-notice on the display in Chromium (top 208), WebKit and Firefox (top 0).
+- Command line focused at the bottom of the page, then Back (Chromium): base leaves it at top 1717; HEAD moves focus to the section.
+Code: keepFocusOnDisplay (focus.ts:205-209) now treats any unseen element as lost. Focus the visitor can see stays: the split-page Forward test with the command line and with a menu link passed in all six projects.
+I agree with the lane's side note. In the probe, Back to the #legal-notice entry gives 0 in Chromium because focus() on the next contents link scrolled that entry to 0 before it was left.
+
+#### item 3
+
+**id:** E4
+
+**resolved:** True
+
+**evidence:** Steps: goto /legal#legal-notice, goto the same address again, focus a link in #terms-of-use (scrollY 1072), goto /legal#privacy-policy, Back.
+- Firefox, base: the second goto leaves history.state null with no popstate; Back gets a fresh key and lands on 208 with SECTION#legal-notice focused, so the place is lost.
+- Firefox, HEAD: history.state keeps {key:'1pimafm1'} after the second goto; Back returns to 1072 under the same key with H2#terms-of-use-title focused.
+- Chromium and WebKit return to 1072 on both builds.
+The new e2e case 'Back to the entry of a fragment typed again' passed in all six projects. One correction to the lane's report: the Playwright 1.65.2 image ships Firefox 159.0, not 147 (browser.version()), and WebKit 27.2 there also exposes window.navigation. The repo docs only say 'Firefox 147 and later', but the progress note meant for PROGRESS.md should not say the image ships Firefox 147.
+
+#### item 4
+
+**id:** E5
+
+**resolved:** True
+
+**evidence:** Steps: /legal at 640x360, scroll to 900, reload.
+- Base: scrollY 0 right after load and 1.5 s later, in Chromium, Firefox and WebKit.
+- HEAD: scrollY 900 at both times in all three engines. Focus stays on the document; the first Tab goes to the skip link, which is the lane's open question.
+The new e2e cases (reload to 900, and Back from /robots.txt to 700, with and without a typed fragment) passed in all six projects, chromium-mobile included, which also covers X1. Back from another document is a real back_forward load, not a bfcache restore: my probe read Navigation Timing 'back_forward', so keptPosition is exercised. See the first regression below for a case this change made worse.
+
+#### item 5
+
+**id:** E7
+
+**resolved:** True
+
+**evidence:** docs/architecture.md Rendering (lines 802-806) and Focus, docs/accessibility.md Screens, and the fragment-links.ts and focus.ts headers now describe the skip link's entry: the screen of the address is kept, focus stays on main as the browser leaves it, and focus the visitor cannot see moves.
+This matches the code (fragmentTarget is null for #content, so present() and keepFocusOnDisplay keep main) and the e2e 'the skip link focuses the main area on the display at 1280x800 / 320x568 / 640x360, and Back keeps focus on the display', which passed in all six projects.
+One wording nit remains, reported below: the new sentence says 'names a section of the output', but any element of the output counts.
+
+#### item 6
+
+**id:** X1
+
+**resolved:** True
+
+**evidence:** Lane-found. hide() (scroll.ts:266-272) now records the position at hide time only when the page has not scrolled since the location was shown. Unit tests cover it. The chromium-mobile reload e2e expects 900 and passed in my two full Chromium runs and in 4 targeted repeats.
+
+### regressions
+
+#### item 1
+
+**file:** apps/web/app/lib/use-screens.ts
+
+**severity:** minor
+
+**summary:** The kept position of the first location (keptPosition, use-screens.ts:439-442) wins over the fragment's target even when it was recorded while the page was split. A page split into screens never scrolls the window, so hide() records 0 for it. Back to such an entry in a window where the page scrolls now starts at the top instead of the fragment's section, which base 47b93cb showed.
+
+**scenario:** Open /legal#terms-of-use at 1280x800 (split, screen 2/3), go to /robots.txt, resize the window to 640x360 (for example a phone rotated, or bfcache not used), then Back. Navigation Timing says back_forward.
+- Base rev6: scrollY 1072, section#terms-of-use at top 0.
+- Lane HEAD: scrollY 0, section at top 1072.
+Reproduced in Chromium, Firefox and WebKit with my probe (scratchpad/wi/probe.cjs, scenario FIT2SCROLL). The visitor loses the screen they left, against accessibility.md:52 ('Back to the page from another site, returns a page that scrolls to where it was').
+
+**fix:** Keep no position for an entry while its page is split. For example, in useScrollRestoration's hide() (scroll.ts:266), record the current position only when the document can scroll (document.documentElement.scrollHeight > window.innerHeight). Or have useScreens drop the entry's recorded position while the layout is 'fit'. A document loaded into that entry in a scrolling layout then falls back to the fragment's target. Add an e2e: /legal#terms-of-use at 1280x800, then /robots.txt, resize to 640x360, Back, and expect the section at the top of the window.
+
+#### item 2
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** The documentation does not change in the same commit as the code it describes (prompt.txt:383: 'when the code changes, the documentation changes in the same commit').
+
+**scenario:** Per-commit check with git show <c>:docs/architecture.md:
+- 3dffebe adds the Navigation API listener and its unit tests; the Firefox replacement paragraph and the unit-list entry first appear in a087400.
+- d66af32 adds keptPosition and the first-layout placement, with unit tests; the Rendering and Focus paragraphs, the accessibility.md reload sentence and the unit-list entry first appear in a087400.
+- 5cda38d changes focus for fragments that name nothing in the output, while architecture.md still said every browser-created entry has its section shown and focused (until a087400).
+- af9121b changes hide() and adds a unit test; the unit-list entry 'the position of the last scroll kept as the document is hidden' appears only in 4f72fb1.
+Biome, typecheck and web unit tests pass at every commit, so this is only about docs and code being out of step.
+
+**fix:** Before integration, fold each documentation hunk of a087400 (architecture.md Focus and Rendering, accessibility.md Screens, the unit-test list) into the code commit it describes (5cda38d, 3dffebe, d66af32). Move the hide() unit-list entry from 4f72fb1 into af9121b. Use fixup commits and a non-interactive autosquash rebase (GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash 47b93cb); the lane branch is not published.
+
+#### item 3
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** New Rendering sentence (line 802): 'When its fragment names a section of the output, the terminal shows and focuses that section'. The code (fragmentTarget, fragment-links.ts:36-48) shows and focuses any element of the output the fragment names, so a heading is covered by neither branch of the sentence.
+
+**scenario:** At 1280x800, open /legal, then go to /legal#terms-of-use-title. The terminal shows screen 2 and focuses H2#terms-of-use-title, not a section (checked in Chromium on HEAD). The sentence's two branches ('names a section', 'names nothing in the output') do not cover it, against the spec's 'every statement matches the code down to the smallest detail'.
+
+**fix:** Write 'When its fragment names an element of the output, the terminal shows and focuses that element; when it names nothing in the output, ...'.
+
+**verdict:** All six findings are fixed on fd5d6b3 (E2, E3, E4, E5, E7 and the lane's own X1). I re-ran each reproduction against base 47b93cb and the lane's HEAD on my ja-wi stack, in Chromium, Firefox and WebKit.
+
+Checks I ran on HEAD:
+- Biome, web typecheck and web unit tests: pass at HEAD and at every lane commit.
+- Website e2e, Chromium host: 562 passed, 2 skipped, twice.
+- Website e2e, container (Firefox and WebKit, desktop and phone): 1081 passed, 16 skipped, 0 failed.
+- The new focus tests, repeated 4 times in chromium and chromium-mobile: 97 passed.
+- Web build and bundle-size: 91.2 kB Brotli per page, within the 100 kB budget.
+
+Not run, because the diff does not touch them: Lighthouse, the Directus integration and Studio suites, and the intro and sound browser suites.
+
+The lane's changes introduced one behaviour regression. A kept position recorded while the page was split (always 0) now beats the fragment's target. Back from another document to /legal#terms-of-use, left at 1280x800 and returned to at 640x360, starts at the top instead of the section, in all three engines.
+
+Two documentation issues:
+- The docs describing the changes land in later commits than the code (a087400, 4f72fb1), not with it.
+- One new Rendering sentence says 'section' where any element of the output applies.
+
+Comment policy, English, Conventional Commits with both trailers, and no commit hash added: all fine. No tests were weakened or skipped. No change to CSP or axe-checked markup.
+
+Two corrections to the lane's report:
+- The Playwright 1.65.2 image ships Firefox 159.0, not 147.
+- The report's e2e command 'test:e2e -- --trace off' passes '--' through to Playwright, so any arguments after it are ignored. Its results are unaffected: the browser selection comes from E2E_BROWSERS.
+
+My stack ja-wi is down with -v, and the verify-wi worktree is removed.
+
+## Stage: correction 1
+
+**branch:** fix/r6-history
+
+**head:** 8f136b944851d6235d1525c662f55e00ada524a9bca4bbcc18c9c93e04192db1
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**status:** fixed
+
+**what:** Unchanged from the lane's work. A fragment typed in the address bar that names nothing in the output used to leave focus off the display. Fix in apps/web/app/lib/use-screens.ts: createdWithinPageRef makes the passive effect call keepFocusOnDisplay once the scroll to the top has run. The verifier confirmed it in all three engines.
+
+**tests:** e2e focus.spec.ts 'a fragment typed in the address bar that names nothing in the output keeps focus on the display at 1280x800 / 320x568 / 640x360'. On the base image the 640x360 case failed in all six projects. It passes in all six in the final full runs.
+
+#### item 2
+
+**id:** E3
+
+**status:** fixed
+
+**what:** Unchanged from the lane's work. keepFocusOnDisplay (apps/web/app/lib/focus.ts) now moves any focused element that is not seen, inside or outside the output; focus the visitor can see stays. The side observation was checked again and is not a defect: in Chromium and Firefox, focus() on the next contents link moves the earlier entry to 0 before it is left, so Back to 0 is its place. The verifier agreed.
+
+**tests:** Unit focus.test.ts 'moves focus outside the output off the display, as on a link of the menu below the window': 1 failed before the fix, 28 passed after. e2e 'Back and Forward to the entry of a link of the contents / of a fragment typed in the address bar move focus off the display outside the output…' and the split Forward tests for the command line and a menu link. All pass in all six projects in the final runs.
+
+#### item 3
+
+**id:** E4
+
+**status:** fixed
+
+**what:** Unchanged from the lane's work. keyHistoryEntries (apps/web/app/lib/scroll.ts) listens to the Navigation API's currententrychange. When Firefox replaces the shown entry at the same address with a keyless one, without popstate, the listener gives it back its keyed state at once. The verifier's correction is accepted: the Playwright 1.65.2 image ships Firefox 159.0 (browser.version(), checked here), not 147, and its WebKit 27.2 also has window.navigation. The docs' 'Firefox 147 and later' is right: mdn/browser-compat-data lists version_added 147 for Navigation and currententrychange (checked through DeepWiki and Context7).
+
+**tests:** Unit scroll.test.tsx 'gives an entry that Firefox replaces without popstate, at the address shown, its key back' and 'leaves an entry without state at another address, or pushed, or with a key, as it is'. e2e 'Back to the entry of a fragment typed again in the address bar returns to its place, when /legal scrolls': failed on the base image in firefox and firefox-mobile, passes in all six projects.
+
+#### item 4
+
+**id:** E5
+
+**status:** fixed
+
+**what:** The lane's fix: the first location is placed by the terminal's first layout with keptPosition (Navigation Timing 'reload' or 'back_forward' only). The verifier found a regression in it, which is real and now fixed. A page split into screens is as high as the window, so hide() recorded 0 for its entry. Kept after going to another document, that 0 beat the fragment's target. Reproduced: /legal#terms-of-use at 1280x800 (split, 2/3), then /robots.txt, resize to 640x360, Back: scrollY 0 with the section at 1072, against 1072 on the base. Root fix in apps/web/app/lib/scroll.ts: windowScrolls() (documentElement scrollHeight > clientHeight). The new recordShown() records the shown entry's position only while the window scrolls, and otherwise forgets it. It is used by the scroll listener and by hide(); hide() forgets the position when the page is split at that moment. The useScrollRestoration layout effect also forgets the position of a later location shown while split. That effect runs after the terminal has laid the location out (child layout effects run first). So an entry left while split starts at its fragment's target or at the top wherever the page then scrolls, in the document path and the in-document path. The scrolled ref became scrollRecorded: whether a scroll since the location was shown recorded a position. This keeps X1: the position of the last scroll stands at pagehide only while the window scrolls. Before relying on the check, I measured fit and scroll layouts on 8 pages at 1280x800, 640x360, 320x568 and on Pixel 7 / iPhone 15 / Firefox phone viewports in all three engines. scrollHeight > clientHeight was false for every split page and true for every scrolling page, including /projects at 640x360 (381 vs 360). Docs in the same commit: the scroll.ts header, docs/architecture.md Rendering (an entry shown while its page is split has no position) plus its unit and focus.spec test lists, and docs/accessibility.md Screens (a page split as it was left returns to the section of its address or its top) plus its Keyboard test list.
+
+**tests:** Unit scroll.test.tsx, 3 new tests: 'is none for an entry shown while the page is split into screens, as high as the window', 'is forgotten when the page is split into screens after its last scroll' and 'is forgotten when its entry is shown again while the page is split into screens'. On the earlier scroll.ts the first two fail (stored {abc12345: 0, …}). With only the layout-effect line removed, the third fails (last scrollTo (0,300) instead of (0,0)). After the fix: 16/16. e2e focus.spec.ts 'Back from another document to the entry of a fragment left while /legal was split starts at its section, once /legal scrolls'. On the fd5d6b3 image it failed in all six projects (section at 1072 in chromium/firefox/webkit and 1192 in the three phone projects, expected 0). On the fixed image it passes in all six, as do the existing reload tests (900 after reload, 700 after Back from /robots.txt).
+
+#### item 5
+
+**id:** E7
+
+**status:** fixed
+
+**what:** The lane's docs fix, plus the verifier's wording nit, which is real. The fragment code (fragmentTarget) shows and focuses any element of the output a fragment names, a heading included. docs/architecture.md Rendering now says 'When its fragment names an element of the output, the terminal shows and focuses that element; when it names nothing in the output…'. Commit 60fd859, local re-wrap only. The skip link keeps its behaviour: main focused, on the display.
+
+**tests:** e2e 'the skip link focuses the main area on the display at 1280x800 / 320x568 / 640x360, and Back keeps focus on the display' passes in all six projects in the final full runs.
+
+#### item 6
+
+**id:** X1
+
+**status:** fixed
+
+**what:** Unchanged in intent: Chromium with phone emulation lays the page out again at pagehide, so the position of the last scroll stands at pagehide. Restated with the E5 correction: scrollRecorded is true only when a scroll recorded a position while the window scrolled. hide() records the position of the moment only when no scroll has recorded one, and forgets it when the page is split.
+
+**tests:** Unit scroll.test.tsx: 'is left to the first layout…' (120 kept, not the 100 of the re-layout) and 'is recorded as the document is hidden for an entry shown without a scroll since'. e2e chromium-mobile reload test: 900 after reload. All pass.
+
+#### item 7
+
+**id:** X2
+
+**status:** fixed
+
+**what:** Found while checking the E5 correction in the client-side Back path, then reproduced on forward navigation. A page change kept focus on the menu link that was followed, even when the new page, which starts at its top, left that link below the window. Probe on the ja-si stack at 320x200 (400 % zoom of 1280x800) from /skills: the menu links to /skills, /education and /contact left focus at top 764, 368 and 497 in a 200 px window. At 427x267 (300 %) /skills, /education and /contact were the same. Client-side Back to an entry with no position, after a resize, did the same. This goes against the website's Focus rule (focus stays on something the visitor can see) and against visible focus. Fix in apps/web/app/components/Terminal.tsx: the page-change effect runs after the new page is placed. Focus in main now stays only while it is on the display (onDisplay from focus.ts); otherwise it moves to main without scrolling, as any other page change does. The command line stays as documented. Docs in the same commit: docs/architecture.md (Page change paragraph, terminal.spec items of the e2e list) and docs/accessibility.md (Page changes bullet, Keyboard test list, manual check for menu links).
+
+**tests:** e2e terminal.spec.ts 'a menu link that the new page leaves below the window hands focus to the main area, at 400 % zoom'. Before the fix it failed in all six projects: main not focused, and the link was asserted not in the viewport. After the fix it passes in all six. The existing 'the new page is announced; focus stays on the menu link used' and 'a link outside the output moves focus to the new page' still pass in all six.
+
+### commits
+
+- c4aba47 fix(web): move focus off the display outside the output after Back and Forward
+
+- 5cda38d fix(web): keep focus on the display after a fragment that names nothing in the output
+
+- 3dffebe fix(web): give an entry that Firefox replaces without popstate its key back
+
+- d66af32 fix(web): return a reload to the place of its entry once the page is laid out
+
+- a087400 docs: state where each history entry starts and where focus goes
+
+- af9121b fix(web): keep the position of the last scroll when the document is hidden
+
+- 4f72fb1 test(web): check focus and place on every kind of history entry
+
+- fd5d6b3 style(web): wrap the header comments of scroll and screens evenly
+
+- 8aec390 fix(web): keep no scroll position for an entry while its page is split
+
+- 60fd859 docs: say that the terminal shows any element of the output a fragment names
+
+- 8f136b9 fix(web): hand focus to the main area when a page change leaves the menu link off the display
+
+**verification:** All on the final commit 8f136b9 (git status clean):
+- pnpm exec biome ci .: checked 472 files, no errors, exit 0.
+- shellcheck (koalaman/shellcheck:stable) on CI's list (scripts/*.sh packages/*/e2e/*.sh apps/*/e2e/*.sh apps/*/scripts/*.sh, 7 files): exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: exit 0 ("matches the versioned schema").
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: exit 0 ("matches its rendering").
+- pnpm test: exit 0. Files/tests per package:
+  - web 37/482 (479 before this stage, +3 scroll tests)
+  - intro 17/123
+  - directus 17/159
+  - ops 6/84
+  - intro-preview 5/67
+  - sound 6/62
+  - studio 7/42
+  - ascii-art 2/39
+  - shared 5/37
+  - fonts 1/30
+  - education-order 3/18
+  - intro-validation 2/9
+  - share-image 1/4
+- pnpm --filter @jonathan-about/web build: exit 0.
+- bundle-size: exit 0. Every page 91.2 kB Brotli / 105.3 kB gzip, within the 100 kB budget.
+- Client entry entry.client-CxxZW5m2.js: 333,472 bytes raw, 91,210 Brotli q11 and 105,281 gzip level 9 (Node zlib).
+- pnpm audit --audit-level moderate: no known vulnerabilities.
+- Images jonathan-about-web:si and jonathan-about-directus:si rebuilt from 8f136b9 (BUILD_EXIT 0 both). Stack ja-si recreated with a clean database (down -v, up --wait, all healthy).
+- Website e2e on the host (E2E_BROWSERS=chromium,chromium-mobile, setup, browsers, screenshots and stack projects, under flock): 566 passed, 2 skipped (the touch-only sound tests on desktop Chromium), 0 failed, 0 flaky, 6.6 min.
+- Website e2e in the container (Firefox and WebKit, desktop and phone, under flock): 1089 passed, 16 skipped, 0 failed, 0 flaky, 19.1 min.
+- Lighthouse (apps/web/scripts/lighthouse.sh, CHROME_PATH Chromium 1243, http://localhost:13770, under flock): exit 0, all assertions pass.
+  - Content, 7 URLs x 3 runs: every run 100/100/100/100, LCP 754–910 ms, TBT 0–59 ms, CLS 0.
+  - Gate, 3 runs: 100/100/100/100, LCP 754–757 ms, TBT 10–20 ms, CLS 0.
+- Targeted before/after runs for this stage:
+  - The new focus.spec test failed on the fd5d6b3 image in all six projects and passes on the fixed image (13 passed with the reload tests in the container, 7 on the host).
+  - The new terminal.spec test failed in all six projects before the Terminal change and passes in all six after.
+- Directus integration and Studio suites, and the intro and sound browser suites: not run. Nothing under apps/directus, the configuration, packages/intro or packages/sound changed.
+- Stack ja-si brought down with -v. git status clean.
+
+**progress_notes:** Departure, Firefox before 147. Re-keying an entry that Firefox replaces without popstate (the address shown, typed again with its fragment) relies on the Navigation API's currententrychange event. Firefox has it since 147 (mdn/browser-compat-data). The Playwright 1.65.2 image ships Firefox 159.0, measured with browser.version(). Its WebKit 27.2 has the Navigation API too. In a Firefox older than 147, Back to such an entry is taken for a new typed fragment and starts at its target rather than at its place. No other event lets the page see that replacement: no popstate and no hashchange. docs/architecture.md (Rendering) says this.
+
+Behaviour to record: an entry left while its page is split into screens has no scroll position. Shown again where the page scrolls (after a resize or a phone rotated, by Back from another document or within the site), it starts at the section of its fragment or at its top. docs/architecture.md (Rendering) and docs/accessibility.md (Screens) say this.
+
+Behaviour to record: on a page change, focus stays on the menu link that was followed only while the new page leaves it on the display. At 300 % and 400 % zoom the new page starts at its top and the menu is below the window, so focus moves to the main area without scrolling. It stays in the command line as before.
+
+Behaviour to record, application cannot start (unchanged from the lane's report). The place after a reload is left to the browser's own restoration and to the start script's scroll to the hash target. Measured after a reload at 900 on /legal at 640x360:
+
+| Case | Fragment | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| Client entry aborted | none | 900 | 900 | 900 |
+| Client entry aborted | yes | 900 | 900 | target |
+| Not started within START_TIMEOUT_MS | none | 0 | 900 | 0 |
+| Not started within START_TIMEOUT_MS | yes | target | target | target |
+
+Focus follows the start script's rule (on the display).
+
+Figures for docs/measurements.md (the integrator re-measures):
+- The client entry is now 333,472 bytes raw, 91,210 Brotli q11 and 105,281 gzip level 9 (Node zlib).
+- Against fd5d6b3 (333,284 raw) that is 188 bytes raw more. Against the reviewed state (332,434 / 90,925 / 104,940) it is 1,038 bytes raw more.
+- bundle-size reports 91.2 kB Brotli and 105.3 kB gzip per page.
+- Inline START_SCRIPT and GATE_SCRIPT are unchanged (start.ts and gate.ts untouched).
+
+Manual checks:
+- In a real Firefox and a real Safari: type the address already shown with its fragment in the address bar, scroll, go to another fragment, then Back. The page should return to where that entry was left.
+- In a real Android Chrome: scroll /legal on a phone, reload, and check that it comes back to the same place.
+- On a phone: open /legal#terms-of-use while the page is split, go to another site, turn the phone so that /legal scrolls, come back with Back. The section should be at the top.
+- At 400 % zoom with a screen reader: follow a menu link to /contact. The title is announced and focus is on the main area.
+
+Question pour Jonathan (still open): après un rechargement, la page revient à l'endroit où tu l'avais laissée, mais le focus repart du document. Le premier Tab va donc sur le lien d'évitement (« skip link »), en haut de la page, et la page remonte en haut. C'est le comportement standard des navigateurs et je l'ai gardé. Est-ce que ça te va, ou préfères-tu que le premier Tab parte du premier élément visible à l'écran ?
+
+**risks:** - Docs not in the same commit as the code (the verifier's second item): this is real for the lane's earlier commits, but the lane's rules forbid rewriting history, so it is not fixed here. When re-applying the commits, the integrator can fold the hunks:
+  - a087400's docs/architecture.md Focus and Rendering hunks, its docs/accessibility.md Screens hunk and its unit-list entries go into 5cda38d (fragment that names nothing), 3dffebe (Firefox replacement, Navigation API sentence and unit-list entry) and d66af32 (keptPosition and first-layout placement, the reload sentences and unit-list entry).
+  - The hide() unit-list entry ('the position of the last scroll kept as the document is hidden') goes from 4f72fb1 into af9121b.
+  - The three commits of this stage carry their docs with their code.
+- windowScrolls() decides 'split' from documentElement.scrollHeight > clientHeight. I measured it in all three engines on desktop and phone viewports. A browser whose 100dvh layout leaves the document a pixel taller than its client height would record positions for split pages, as before this stage; nothing worse.
+- The useScrollRestoration layout effect relies on the terminal's layout('address') having run first: Terminal is a descendant of App, and React runs child layout effects first. If the scroll hook moved below the terminal in the tree, that line would read the previous layout.
+- X2 changes documented page-change behaviour: at high zoom, focus moves off the menu link to the main area. The main area shows no outline when focused (existing .screen:focus style), as on any page change. The command line keeps focus after cd even when the new page leaves it below the window, as documented; the browser scrolls it into view when the visitor types.
+- Docs edits were re-wrapped locally (only the lines from the change to the next even break) to keep merge conflicts small with the gate lane. The gate lane also edits the accessibility.md Keyboard test list and the architecture.md e2e list, where this stage touched a few lines (the menu, the page change, the reload items).
+- The engine behaviours behind E4 and E5 were measured with Playwright's page.goto, which stands in for typing in the address bar. Real typing is listed as a manual check.
+
+## Stage: verification 2
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**resolved:** True
+
+**evidence:** I built jonathan-about-web:wi from 8f136b9 and ran it in my own ja-wi stack (port 13780), at 640x360 on /legal in scroll mode. I focused the first link of section#terms-of-use (scrollY 1072, link top 168), then ran page.goto('/legal#nothing-here'). In Chromium, Firefox 159 and WebKit alike: scrollY 0, focus on H1 "legal" at top 64, and the next Tab goes to "Legal notice" at top 112. On 47b93cb the reviewer found the link left at top 1240. The fix (createdWithinPageRef in use-screens.ts, which runs keepFocusOnDisplay after a browser-created entry once the scroll has run) matches the rule in docs/architecture.md that focus stays on something the visitor can see. The new e2e tests at 1280x800, 320x568 and 640x360 pass in all six projects.
+
+#### item 2
+
+**id:** E3
+
+**resolved:** True
+
+**evidence:** At 640x360 on /legal: contents links #legal-notice then #terms-of-use, focus nav.menu a[href="/skills"] (scrollY 1437), then Back. Chromium: scrollY 0, focus moves to SECTION#legal-notice (top 208, on the display). Firefox: the same. WebKit: scrollY 208, section at top 0. The next Tab stays on the display. The command line focused below the window also moves to the section after Back. keepFocusOnDisplay now moves any focused element that is not seen. focus.test.ts was extended; the earlier 'leaves focus the visitor can see' test now mocks a box on the display, which keeps it valid and does not weaken it. The removed split-page Forward test came back as a parameterised test (command line and menu link), with the same assertions.
+
+#### item 3
+
+**id:** E4
+
+**resolved:** True
+
+**evidence:** Firefox 159 (Playwright 1.65.2 image), 640x360: /legal, then page.goto('/legal#legal-notice') twice (state keeps key 5z2bifcx after the replace), focus a link at scrollY 1072, page.goto('#privacy-policy'), Back: scrollY 1072 with H2#terms-of-use-title focused (RESULT place 1072 back 1072). Chromium and WebKit also return to 1072. The skip link pressed twice in Firefox also keeps the entry's key (izpex092), so the currententrychange listener works for links too. DeepWiki on mdn/browser-compat-data gives Firefox version_added 147 for api.Navigation and currententrychange_event, which matches 'Firefox 147 and later' in docs/architecture.md.
+
+#### item 4
+
+**id:** E5
+
+**resolved:** True
+
+**evidence:** Reload test: scroll /legal to 900 at 640x360, then page.reload(). The page is at 900 after the reload and still at 900 1.5 s later in Chromium, Firefox and WebKit. The second check: /legal#terms-of-use at 1280x800 (split, 2/3), then /robots.txt, resize to 640x360, Back. Navigation type back_forward; scrollY 1072 with the section at top 0 in all three engines. The earlier verifier's regression (kept 0 beating the fragment target) is gone. windowScrolls() agreed with data-screens on 378 Chromium page loads at fractional device scale factors (0.67 to 3, seven window sizes, six pages), and on 96 loads each in Firefox and WebKit. The scroll.ts header claim that a position survives a reload now holds.
+
+#### item 5
+
+**id:** E7
+
+**resolved:** True
+
+**evidence:** docs/architecture.md (Rendering) now says that when the fragment names an element of the output the terminal shows and focuses it, and otherwise (the skip link) the page shows the screen of its address or starts at the element named or at the top, with focus left where the browser puts it unless the visitor cannot see it. Measured in Chromium: skip link at 1280x800 on /legal?page=2 stays on 2/3, at 320x568 on 2/6, at 640x360 in scroll mode. Each time MAIN#content is focused on the display, and Back keeps the screen and focus. The docs match the code.
+
+### regressions
+
+#### item 1
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** Code changes and their docs are in separate commits. c4aba47, 5cda38d, 3dffebe, d66af32 and af9121b change behaviour (focus outside the output, fragments that name nothing, the Firefox re-key, reload placement, the position at pagehide) without the matching docs. Those arrive later in a087400 (architecture.md Focus/Rendering, accessibility.md Screens, fragment-links.ts header) and 4f72fb1 (the unit-test list entry for hide()). The spec says: 'when the code changes, the documentation changes in the same commit'. The lane names this in its risks and leaves it unfixed.
+
+**scenario:** Check out c4aba47 alone: keepFocusOnDisplay already moves focus off the display outside the output, but docs/architecture.md and docs/accessibility.md still limit the Back/Forward rule to the output and the document. The same mismatch holds at 5cda38d, 3dffebe and d66af32 for the typed fragment that names nothing, the Firefox re-key and reload placement. `git show --stat` on each commit lists no docs file.
+
+**fix:** When the integrator re-applies the branch onto master, fold the docs hunks of a087400 into 5cda38d, 3dffebe and d66af32, and c4aba47's part of them into c4aba47. Move the hide() unit-list entry from 4f72fb1 into af9121b. The last three commits (8aec390, 60fd859, 8f136b9) already carry their docs.
+
+#### item 2
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** The new Focus sentence 'focus the visitor can see (the command line, the status bar, a link of the menu on the display) stays where it is' presents the command line and the status bar as always seen. Only the menu link has the 'on the display' qualifier. When the page scrolls, both sit in normal flow below the menu (app.css has no sticky or fixed rule for .status-bar). After Back, keepFocusOnDisplay moves focus away from them. docs/accessibility.md (Screens) says the same: 'focus the visitor can see, such as the command line, stays where it is'.
+
+**scenario:** 640x360, /legal, scroll layout. Contents links #legal-notice then #terms-of-use. Focus the command line (the page scrolls to 1437 to show it). Back: scrollY 0 and focus moves to SECTION#legal-notice; the command line does not keep focus. A reader of the parenthesis would expect it to.
+
+**fix:** Qualify all the examples, for example '(the command line, the status bar or a link of the menu, while on the display)' in architecture.md and 'such as the command line on the display' in accessibility.md. The other option is to say that when the page scrolls, these controls follow the off-display rule.
+
+**verdict:** All five findings (E2, E3, E4, E5, E7) are resolved on 8f136b9. I reproduced each against my own stack built from the lane's head: ja-wi project, jonathan-about-web:wi and jonathan-about-directus:wi, ports 13780 and 18780, Chromium on the host and Firefox 159 / WebKit in the Playwright 1.65.2 image. I also checked the lane's extra items, X1 and X2. X2: at 320x200, a menu link to /contact hands focus to main; at 640x360 and 1280x800 the menu link keeps focus.
+
+Suites, all on 8f136b9:
+- Static checks: biome ci passes, typecheck passes, web unit tests 482/482. Biome, web typecheck and web unit tests also pass per commit on 4f72fb1, fd5d6b3, 8aec390, 60fd859 and 8f136b9.
+- Web build: bundle-size 91.2 kB Brotli per page, within the 100 kB budget.
+- Website e2e on the host (chromium, chromium-mobile, setup, screenshots, stack; under flock): 566 passed, 2 skipped, 0 failed.
+- Website e2e in the container (firefox, firefox-mobile, webkit, webkit-mobile; under flock): 1089 passed, 16 skipped, 0 failed.
+
+No behaviour, accessibility, CSP or performance regression showed up. Extra checks:
+- The skip link pressed twice in all engines.
+- A fragment that names nothing, at split and scroll sizes.
+- Client-side Back across pages at 400 % zoom.
+- windowScrolls() against data-screens on 570 page loads at fractional scale factors, with no mismatch.
+- No test was weakened or skipped.
+- The comments follow the policy, the commits are Conventional Commits with both trailers, and no commit hash appears in the repository.
+- The 'Firefox 147' note matches browser-compat-data.
+
+Two minor process and doc issues remain, listed under regressions: docs that land in later commits than their code (the lane says so itself), and an imprecise list of 'focus the visitor can see' in the docs. One pre-existing behaviour, not introduced here and documented by the lane: after `cd` at 400 % zoom the command line keeps focus below the window. Lighthouse was not run, since the bundle stays within budget and only Back/Forward and reload paths changed; nor were the Directus, Studio, intro or sound suites, since nothing under those areas changed. The ja-wi stack is down with -v, and the worktrees verify-wi and verify-wi-pc are removed. The lane worktree is untouched and clean at 8f136b9.
+
+## Stage: correction 2
+
+**branch:** fix/r6-history
+
+**head:** 9a2c6ddd6538ad624e123d8868e61d03cfdc00d00e6d0ed0f6d5b85aff2f80ec
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**status:** fixed
+
+**what:** Problem: a fragment typed in the address bar that names nothing in the output left focus off the display. Fix in apps/web/app/lib/use-screens.ts: createdWithinPageRef makes the passive effect call keepFocusOnDisplay once the scroll to the top has run. No change at this stage. The verifier checked it in all three engines: at 640x360 after goto('/legal#nothing-here'), scrollY is 0, the H1 is focused at top 64 and the next Tab stays on the display.
+
+**tests:** e2e focus.spec.ts 'a fragment typed in the address bar that names nothing in the output keeps focus on the display at 1280x800 / 320x568 / 640x360'. On the base image the 640x360 case failed in all six projects. It passes in all six in this stage's full runs, on host and in the container.
+
+#### item 2
+
+**id:** E3
+
+**status:** fixed
+
+**what:** keepFocusOnDisplay (apps/web/app/lib/focus.ts) now moves any focused element the visitor cannot see, inside the output or outside it. Focus the visitor can see stays. The verifier's doc regression is real and is fixed in this stage: the docs listed the command line and the status bar as focus the visitor can see without saying 'while on the display', but when the page scrolls they sit below the output. Commit 9a2c6dd changes docs/architecture.md (Focus) and docs/accessibility.md (Screens). Off-display focus now names 'the command line or a link of the menu below the window', and focus that stays names 'the command line, a button of the status bar or a link of the menu, while it is on the display'. The paragraphs touched are wrapped at 100 columns, and so is the Page changes bullet, which the earlier stage had left narrow. Checked with a probe of Back on /legal after contents links #legal-notice then #terms-of-use, in Chromium against the stack built from the final commit, /tmp/claude-0/s/735918908498/scratchpad/w12c2/back-console.cjs. At 640x360 (scroll), focus on the command line, the replay button of the status bar or the /skills menu link (scrollY 1437) moves to SECTION#legal-notice (top 208). At 1280x800 (split), each keeps focus on the display (tops 744, 768 and 699). The side observation (Back to 0 rather than 208) is still not a defect: focus() on the next contents link moves the earlier entry to 0 before it is left.
+
+**tests:** Unit focus.test.ts 'moves focus outside the output off the display, as on a link of the menu below the window': failed before the fix, and focus.test.ts passes after it (28 tests). e2e focus.spec.ts: 'Back and Forward to the entry of a link of the contents / of a fragment typed in the address bar move focus off the display outside the output…', plus the split-page Forward test, parameterised for the command line and a menu link. All pass in all six projects in this stage's full runs.
+
+#### item 3
+
+**id:** E4
+
+**status:** fixed
+
+**what:** Problem: Firefox replaces the shown entry at the same address with an entry without a key, and fires no popstate. Fix: keyHistoryEntries (apps/web/app/lib/scroll.ts) listens to the Navigation API's currententrychange and gives that entry its keyed state back at once. No change at this stage. The verifier checked it in Firefox 159 (the Playwright 1.65.2 image): Back returns to 1072, and the skip link pressed twice keeps the key. Firefox 147 is the version_added in mdn/browser-compat-data, which docs/architecture.md cites.
+
+**tests:** Unit scroll.test.tsx: 'gives an entry that Firefox replaces without popstate, at the address shown, its key back' and 'leaves an entry without state at another address, or pushed, or with a key, as it is'. e2e 'Back to the entry of a fragment typed again in the address bar returns to its place, when /legal scrolls': failed on the base image in firefox and firefox-mobile, passes in all six projects in this stage's full runs.
+
+#### item 4
+
+**id:** E5
+
+**status:** fixed
+
+**what:** How it works now: the terminal's first layout places the first location shown, using keptPosition for Navigation Timing 'reload' and 'back_forward' only. windowScrolls() and recordShown() keep no position for an entry while its page is split, so a split page's 0 can no longer beat the fragment's target. No change at this stage. The verifier checked two cases in Chromium, Firefox and WebKit. Reload at 900 on /legal at 640x360: still at 900 1.5 s later. /legal#terms-of-use left while split, then Back after a resize: section at top 0, scrollY 1072. windowScrolls() agreed with data-screens on 570 page loads. Without the application, the start script lays the page out and the browser restores the place; docs/architecture.md (Rendering) describes this, with the measured table in progress_notes.
+
+**tests:** Unit scroll.test.tsx: the reload and first-layout tests, plus 'is none for an entry shown while the page is split into screens, as high as the window', 'is forgotten when the page is split into screens after its last scroll' and 'is forgotten when its entry is shown again while the page is split into screens'. The first two fail on the earlier scroll.ts; the third fails without the layout-effect line. e2e focus.spec.ts: the reload tests (900 after reload, 700 after Back from /robots.txt) and 'Back from another document to the entry of a fragment left while /legal was split starts at its section, once /legal scrolls' (failed in all six projects on the earlier image). All pass in all six projects in this stage's full runs.
+
+#### item 5
+
+**id:** E7
+
+**status:** fixed
+
+**what:** docs/architecture.md (Rendering) now says: when the fragment names an element of the output, the terminal shows and focuses that element. When it names nothing in the output (the skip link), the page shows the screen of its address, or starts at the element named or at the top. Focus stays where the browser puts it unless the visitor cannot see it. No change at this stage. The skip link keeps its behaviour: main is focused and on the display, and the screen is kept.
+
+**tests:** e2e focus.spec.ts 'the skip link focuses the main area on the display at 1280x800 / 320x568 / 640x360, and Back keeps focus on the display' passes in all six projects in this stage's full runs.
+
+#### item 6
+
+**id:** X1
+
+**status:** fixed
+
+**what:** Problem: Chromium with phone emulation lays the page out again at pagehide, so the position of that moment could replace the last scroll's. Fix: the position of the last scroll now stands at pagehide. scrollRecorded is true only when a scroll recorded a position while the window scrolled. hide() records the position of the moment only when no scroll has recorded one, and forgets it while the page is split. No change at this stage.
+
+**tests:** Unit scroll.test.tsx: 'is left to the first layout…' (120 kept, not the 100 of the re-layout) and 'is recorded as the document is hidden for an entry shown without a scroll since'. e2e chromium-mobile reload test: 900 after reload. All pass.
+
+#### item 7
+
+**id:** X2
+
+**status:** fixed
+
+**what:** Problem: a page change kept focus on the menu link that was followed even when the new page, which starts at its top, left that link below the window (300 % and 400 % zoom). Fix in apps/web/app/components/Terminal.tsx: focus in main now stays only while onDisplay; otherwise it moves to main without scrolling. Docs updated in the same commit. No code change at this stage. The verifier checked it: at 320x200 the link hands focus to main; at 640x360 and 1280x800 the link keeps it. At this stage the docs/accessibility.md Page changes bullet was re-wrapped at 100 columns with the same text (commit 9a2c6dd).
+
+**tests:** e2e terminal.spec.ts 'a menu link that the new page leaves below the window hands focus to the main area, at 400 % zoom': failed in all six projects before the fix and passes in all six now. 'the new page is announced; focus stays on the menu link used' and 'a link outside the output moves focus to the new page' still pass in all six.
+
+### commits
+
+- c4aba47 fix(web): move focus off the display outside the output after Back and Forward
+
+- 5cda38d fix(web): keep focus on the display after a fragment that names nothing in the output
+
+- 3dffebe fix(web): give an entry that Firefox replaces without popstate its key back
+
+- d66af32 fix(web): return a reload to the place of its entry once the page is laid out
+
+- a087400 docs: state where each history entry starts and where focus goes
+
+- af9121b fix(web): keep the position of the last scroll when the document is hidden
+
+- 4f72fb1 test(web): check focus and place on every kind of history entry
+
+- fd5d6b3 style(web): wrap the header comments of scroll and screens evenly
+
+- 8aec390 fix(web): keep no scroll position for an entry while its page is split
+
+- 60fd859 docs: say that the terminal shows any element of the output a fragment names
+
+- 8f136b9 fix(web): hand focus to the main area when a page change leaves the menu link off the display
+
+- 9a2c6dd docs: say that focus the visitor can see stays only while it is on the display
+
+**verification:** All run on the final commit 9a2c6dd (git status clean).
+
+Static checks:
+- pnpm exec biome ci .: 472 files checked, no errors, exit 0.
+- shellcheck (koalaman/shellcheck:stable) on CI's list (scripts/*.sh packages/*/e2e/*.sh apps/*/e2e/*.sh apps/*/scripts/*.sh, 7 files): exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: exit 0 ("packages/shared/src/generated/content.ts matches the versioned schema").
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: exit 0 ("share-image.png matches its rendering").
+
+Unit tests, pnpm test: exit 0. Files/tests per package:
+- web 37/482
+- intro 17/123
+- directus 17/159
+- ops 6/84
+- intro-preview 5/67
+- sound 6/62
+- studio 7/42
+- ascii-art 2/39
+- shared 5/37
+- fonts 1/30
+- education-order 3/18
+- intro-validation 2/9
+- share-image 1/4
+
+Build and dependencies:
+- pnpm --filter @jonathan-about/web build: exit 0.
+- bundle-size: exit 0. Every page (/, /skills, /projects, /projects/:slug, /education, /contact, /legal, not found) is 91.2 kB Brotli / 105.3 kB gzip, within the 100 kB budget.
+- Client entry entry.client-CxxZW5m2.js: 333,472 bytes raw, 91,210 Brotli q11, 105,281 gzip level 9. Unchanged from 8f136b9: this stage changed docs only.
+- pnpm audit --audit-level moderate: no known vulnerabilities.
+
+Images and stack:
+- jonathan-about-web:si and jonathan-about-directus:si rebuilt from 9a2c6dd (exit 0 both).
+- Stack ja-si started clean (down -v, then up --no-build --wait; db, directus and web all healthy).
+
+Browser suites, all under flock:
+- Website e2e on the host (E2E_BROWSERS=chromium,chromium-mobile, plus the setup, screenshots and stack projects): 566 passed, 2 skipped, 0 failed, 0 flaky, 7.7 min.
+- Website e2e in the container (test:e2e:container: firefox, firefox-mobile, webkit, webkit-mobile in the Playwright 1.65.2 image): 1089 passed, 16 skipped, 0 failed, 0 flaky, 21.5 min.
+- Lighthouse (apps/web/scripts/lighthouse.sh http://localhost:13770, CHROME_PATH Chromium 1243): exit 0, all assertions pass.
+  - Content, 7 URLs x 3 runs: every run 100/100/100/100. LCP 753–1679 ms: one run of each of /, /contact, /education, /projects and /skills was at 1507–1679 ms, while FCP stayed at 753–907 ms in every run. TBT 0–18 ms, CLS 0.
+  - Gate, 3 runs: 100/100/100/100, LCP 756–758 ms, TBT 14–18 ms, CLS 0.
+
+Ad-hoc probe (Chromium, stack from the final commit), /tmp/claude-0/s/735918908498/scratchpad/w12c2/back-console.cjs: matches the new docs wording (results under E3).
+
+Not run: the Directus integration and Studio suites, and the intro and sound browser suites. The lane changes nothing under apps/directus, the configuration, packages/intro or packages/sound (git diff --stat 47b93cb..HEAD: 9 files under apps/web plus docs/accessibility.md and docs/architecture.md).
+
+Stack ja-si brought down with -v. git status clean.
+
+**progress_notes:** Departure, Firefox before 147. Re-keying an entry that Firefox replaces without popstate relies on the Navigation API's currententrychange event. This is the case of the address shown, typed again with its fragment. Firefox has the event since 147 (mdn/browser-compat-data). The Playwright 1.65.2 image ships Firefox 159.0, measured with browser.version(); its WebKit 27.2 has the Navigation API too. In a Firefox older than 147, Back to such an entry is taken for a new typed fragment and starts at its target rather than at its place. No other event lets the page see that replacement: no popstate and no hashchange. docs/architecture.md (Rendering) says this.
+
+Behaviour to record, entries left while split: an entry left while its page is split into screens has no scroll position. Shown again where the page scrolls, it starts at the section of its fragment or at its top. That happens after a resize or a phone rotated, by Back from another document or within the site. docs/architecture.md (Rendering) and docs/accessibility.md (Screens) say this.
+
+Behaviour to record, page changes: on a page change, focus stays on the menu link that was followed only while the new page leaves it on the display. At 300 % and 400 % zoom the new page starts at its top and the menu is below the window, so focus moves to the main area without scrolling. Focus in the command line stays there, as before.
+
+Behaviour to record, Back and Forward within a page:
+- Focus on the command line, a button of the status bar or a link of the menu stays where it is only while it is on the display, as it always is when the page is split.
+- When the page scrolls and these are below the window, Back and Forward move focus to the section of the address, or to the first block on the display.
+
+Behaviour to record, application cannot start. The place after a reload is left to the browser's own restoration and to the start script's scroll to the hash target. Measured after a reload at 900 on /legal at 640x360:
+
+| Case | Fragment | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| Client entry aborted | none | 900 | 900 | 900 |
+| Client entry aborted | yes | 900 | 900 | target |
+| Not started within START_TIMEOUT_MS | none | 0 | 900 | 0 |
+| Not started within START_TIMEOUT_MS | yes | target | target | target |
+
+Focus follows the start script's rule (on the display).
+
+Figures for docs/measurements.md (the integrator re-measures):
+- The client entry is 333,472 bytes raw, 91,210 Brotli q11 and 105,281 gzip level 9 (Node zlib).
+- Against the reviewed state (332,434 / 90,925 / 104,940) that is 1,038 bytes raw more.
+- bundle-size reports 91.2 kB Brotli and 105.3 kB gzip per page.
+- The inline START_SCRIPT and GATE_SCRIPT are unchanged: start.ts and gate.ts are untouched.
+
+Process note for re-applying the commits: the specification asks that docs change in the same commit as the code. Fold these hunks when re-applying:
+- a087400's docs/architecture.md Focus and Rendering hunks, its docs/accessibility.md Screens hunk, its fragment-links.ts header and its unit-list entries go into:
+  - c4aba47 (focus outside the output, Back and Forward);
+  - 5cda38d (fragment that names nothing);
+  - 3dffebe (Firefox replacement, the Navigation API sentence and its unit-list entry);
+  - d66af32 (keptPosition and placement by the first layout, the reload sentences and their unit-list entry).
+- The hide() unit-list entry ('the position of the last scroll kept as the document is hidden') goes from 4f72fb1 into af9121b.
+- 9a2c6dd can be folded into a087400, or kept as it is.
+- 8aec390, 60fd859 and 8f136b9 already carry their docs.
+
+Manual checks:
+- In a real Firefox and a real Safari: type the address already shown, with its fragment, in the address bar; scroll; go to another fragment; then Back. The page should return to where that entry was left.
+- In a real Android Chrome: scroll /legal on a phone, reload, and check that it comes back to the same place.
+- On a phone: open /legal#terms-of-use while the page is split, go to another site, turn the phone so that /legal scrolls, and come back with Back. The section should be at the top.
+- At 400 % zoom with a screen reader: follow a menu link to /contact. The title should be announced and focus should be on the main area.
+
+Question pour Jonathan (still open): après un rechargement, la page revient à l'endroit où tu l'avais laissée, mais le focus repart du document. Le premier Tab va donc sur le lien d'évitement (« skip link »), en haut de la page, et la page remonte en haut. C'est le comportement standard des navigateurs et je l'ai gardé. Est-ce que ça te va, ou préfères-tu que le premier Tab parte du premier élément visible à l'écran ?
+
+**risks:** - Docs in separate commits from their code (verifier's first regression): real, and not fixed here. Fixing it needs history rewriting, which the lane rules forbid. The integrator can fold the hunks when re-applying (exact plan in progress_notes).
+- Narrow lines: the earlier stage wrapped the edited lines of the test lists narrow (about 85–92 columns) so that the following lines stayed unchanged and merge conflicts with the gate lane stayed small. This covers the accessibility.md Keyboard list and the architecture.md unit, e2e and focus.spec lists, which the gate lane also edits. This stage re-wrapped at 100 only the paragraphs that are not test lists: architecture.md Focus and Rendering, accessibility.md Screens and Page changes. The test-list lines are valid Markdown under 100 columns but not filled. The integrator may re-flow them once both lanes are merged.
+- git stash is shared across all worktrees of the repository. A stash this stage made at 05:23 UTC was gone from refs/stash within a second, before its own pop. The changes were recovered from the dangling stash commit and nothing was lost. No other worktree showed them (all statuses clean). Another agent's stash or pop around that time may have been affected.
+- Lighthouse: one run of each of five URLs had an LCP of 1.5–1.7 s, against about 755 ms in the other runs. FCP stayed at 753–907 ms throughout and every score is 100. The code is identical to 8f136b9, where the earlier stage measured 754–910 ms, so this looks like run-to-run variance on a shared machine. The integrator re-measures anyway.
+- windowScrolls() decides 'split' from documentElement scrollHeight > clientHeight. It was measured in all three engines on desktop and phone viewports (570 loads by the verifier, none mismatched). A browser whose 100dvh leaves the document a pixel taller would record positions for split pages, as before this lane; nothing worse.
+- The useScrollRestoration layout effect relies on the terminal's layout('address') having run first: React runs child layout effects first, and Terminal is a descendant of App. If the scroll hook moved below the terminal in the tree, it would read the previous layout.
+- E4 and E5 engine behaviour was measured with Playwright's page.goto, which stands in for typing in the address bar. Real typing is a manual check.
+
+## Stage: verification 3
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**resolved:** True
+
+**evidence:** Checked on a stack I built from lane HEAD 9a2c6dd (images jonathan-about-web:wi and jonathan-about-directus:wi, project ja-wi, port 13780). Probe: /tmp/claude-0/s/735918908498/scratchpad/wi3/probe.cjs, case e2, with the ja_intro=seen cookie and a regular Chrome user agent. Steps: focus the first link of section#terms-of-use, then page.goto the address shown plus #nothing-here, which stays in the same document (window marker kept).
+- 640x360, scroll layout. Chromium 158, Firefox 159 and WebKit 27.2 all give scrollY 0, focus on H1 "legal" at top 64, and the next Tab goes to "Legal notice" at top 112.
+- 1280x800 and 320x568, split layout. In all three engines the screen of ?page is kept (?page=3 and ?page=5), and focus stays on the link, which is on the display.
+- Control on the base image (jonathan-about-web:rev6, port 13781), same probe at 640x360: focus stays on the link at top 1240 (off the display) and the next Tab jumps to 1437. The probe therefore detects the defect, and the lane's code removes it.
+- Code: createdWithinPageRef runs the passive keepFocusOnDisplay effect for an entry the browser creates (use-screens.ts).
+- e2e 'a fragment typed in the address bar that names nothing in the output keeps focus on the display at 1280x800 / 320x568 / 640x360' passes in all six projects in my runs.
+
+#### item 2
+
+**id:** E3
+
+**resolved:** True
+
+**evidence:** Probe case e3 against the lane stack. On /legal: contents link #legal-notice, then #terms-of-use, then focus the menu link /skills, the command line or the status-bar replay button, then Back and Forward.
+- 640x360, scroll layout. In Chromium, Firefox and WebKit, focus moves from each of the three controls (which are off the display after Back) to SECTION#legal-notice, on the display. Chromium: scrollY 0, section top 208. Firefox and WebKit: scrollY 208, section top 0. Forward returns to 1437, where the control is on the display again, and Chromium and WebKit keep focus on it.
+- 1280x800, split layout. Chromium and WebKit keep focus on each control. Firefox moves focus to the section, because it first moves focus to the document; the docs say this ('on the document, where some browsers move it').
+- Code: keepFocusOnDisplay now treats any focused element that is not seen as lost (focus.ts).
+- docs/architecture.md (Focus) and docs/accessibility.md (Screens) now limit 'focus the visitor can see' to 'while it is on the display', which matches the code.
+- Unit test focus.test.ts and the e2e tests 'Back and Forward ... move focus off the display outside the output' pass in all six projects.
+
+#### item 3
+
+**id:** E4
+
+**resolved:** True
+
+**evidence:** Firefox 159 in the Playwright 1.65.2 image, 640x360, probe case e4. Typing the same address #legal-notice again keeps history.length at 2 and keeps state {key:'yzumt5ga'}: the key is given back. Back from #privacy-policy returns to scrollY 1072 with H2#terms-of-use-title focused, and the document is the same one.
+
+I also tried a harder variant (/tmp/claude-0/s/735918908498/scratchpad/wi3/e4-traverse.cjs): reach A with Back, then type A again. Firefox gives A its own key back (00q4vewj, not B's key r772rca2), and Back from a later entry returns to 1072. WebKit (which reloads the document) and Chromium (which creates a new entry) also return to 1072.
+
+mdn/browser-compat-data 8.1.13 gives Navigation, currententrychange and NavigationCurrentEntryChangeEvent.from and .navigationType as version_added 147 for Firefox, as docs/architecture.md says. The e2e test 'Back to the entry of a fragment typed again in the address bar returns to its place' passes in firefox, firefox-mobile and the other four projects.
+
+#### item 4
+
+**id:** E5
+
+**resolved:** True
+
+**evidence:** Probe case e5, 640x360, scroll to 900 then reload.
+- Lane stack: Chromium, Firefox and WebKit are all at 900 1.5 s after the reload, both on /legal and on /legal#terms-of-use.
+- Base image, same probe: /legal reloads to 0 and /legal#terms-of-use to 1072 (the section, not the place). The defect reproduces there and is gone on the lane.
+- The scroll.ts header claim that the position survives a reload now holds for a page that scrolls.
+- The e2e reload tests pass in all six projects: 900 after a reload, 700 after Back from /robots.txt, and Back to a fragment's entry left while split starts at its section.
+- A related gap remains in the new 'no position while split' rule. It concerns the first location only and is reported as a regression below.
+
+#### item 5
+
+**id:** E7
+
+**resolved:** True
+
+**evidence:** docs/architecture.md (Rendering) no longer says that every entry the browser creates has 'its section the terminal shows and focuses'. It now says that the terminal shows and focuses the element only when the fragment names an element of the output. For the skip link, the screen of the address is kept and focus stays on main.
+
+I checked this on the lane stack: the e2e skip-link tests at 1280x800, 320x568 and 640x360 pass in all six projects (main focused, the ?page screen kept, focus on the display after Back). The headers of fragment-links.ts, use-screens.ts and focus.ts agree with the code.
+
+One residual wording imprecision in the same sentence is listed as a minor regression below.
+
+### regressions
+
+#### item 1
+
+**file:** apps/web/app/lib/scroll.ts
+
+**severity:** minor
+
+**summary:** The new rule 'an entry shown while its page is split into screens has no position: shown again where the page scrolls, it starts at its hash target or at the top' does not hold for the location the document is loaded at. The rule is stated in scroll.ts:6-9 and docs/architecture.md:778-780, added in 8aec390. In the code, useScrollRestoration's layout effect returns at `if (first)` (scroll.ts:245) before the `!windowScrolls()` delete. A position kept in sessionStorage for that entry therefore stays in recordedPositions while the page is split, and is used on a later Back. Later entries shown split are forgotten, so the first location behaves differently from them.
+
+**scenario:** Chromium against the lane stack, script /tmp/claude-0/s/735918908498/scratchpad/wi3/split-first.cjs:
+1. At 640x360, /legal scrolled to 900.
+2. Go to /robots.txt, then resize the window to 1280x800.
+3. Back: the document is loaded into the entry (navigation type back_forward, data-screens=fit, scrollY 0). sessionStorage still holds {key:900}.
+4. Follow the menu link /skills (a push within the document).
+5. Resize to 640x360, then Back to /legal: scrollY is 900, not the top that the docs promise.
+
+Control (/tmp/claude-0/s/735918908498/scratchpad/wi3/split-later.cjs): the same sequence with /legal pushed rather than loaded gives 0. The base image also gives 900, so the behaviour is old, but the lane's new docs and header state the opposite. With a fragment address, the kept position would also beat the section of the fragment.
+
+**fix:** Forget the first location's recorded position when its page is split into screens. Options:
+- Call `recordedPositions().delete(location.key)` when `!windowScrolls()` before the `if (first)` return. keptPosition reads the separate positionsKept map, so the first layout's reload placement is unaffected.
+- Or export a forget function and call it from use-screens' first layout when plan.mode is 'fit'.
+
+Add a unit test: first location loaded by back_forward, split, left by a push, shown again where the page scrolls, expecting scrollTo(0, 0). Otherwise, narrow the two statements to entries shown after the first.
+
+#### item 2
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** Several code commits change behaviour without the docs that describe it, against the specification ('when the code changes, the documentation changes in the same commit').
+- c4aba47 (focus.ts), 5cda38d (use-screens.ts), 3dffebe (scroll.ts, Navigation API re-keying), d66af32 (keptPosition and first-layout placement) and af9121b (hide() keeps the last scroll) change behaviour but no file under docs/.
+- Their docs/architecture.md and docs/accessibility.md hunks arrive later in a087400 (docs only) and 4f72fb1 (test commit).
+- The lane lists this as an unfixed risk.
+
+**scenario:** `git show --stat` on each commit in 47b93cb..9a2c6dd shows that c4aba47, 5cda38d, 3dffebe, d66af32 and af9121b touch only apps/web files. At each of those commits, docs/architecture.md (Focus, Rendering, unit-test list) still describes the earlier behaviour. For example, at 3dffebe it says nothing of Firefox's replaced entry or the Navigation API, and at d66af32 it does not say that the first location is placed by the terminal's first layout.
+
+**fix:** When re-applying the lane onto master, fold the docs hunks into the code commits they describe, following the lane's progress_notes plan:
+- a087400's Focus, Rendering, Screens, fragment-links.ts and unit-list hunks into c4aba47, 5cda38d, 3dffebe and d66af32.
+- The hide() unit-list entry from 4f72fb1 into af9121b.
+- The e2e-list hunks of 4f72fb1 stay with its tests.
+
+#### item 3
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** The last sentence of Rendering (architecture.md:806-810) says that, for a fragment that names nothing in the output, 'focus stays where the browser puts it, on the element named, unless the visitor cannot see it'. For a typed fragment that names no element at all (#nothing-here), there is no element named. The browser leaves focus where it was, and the code keeps it there when it is on the display. The other descriptions of the same rule are exact: focus.ts, use-screens.ts and architecture.md (Focus) say 'focus that the browser has moved to the element named stays there'.
+
+**scenario:** Lane stack, 1280x800, /legal?page=3 with the GitHub link of section#terms-of-use focused. Typing /legal?page=3#nothing-here in Chromium, Firefox or WebKit keeps focus on that link (on the display, top 112). No element is named, so the doc's 'on the element named' describes nothing that happens.
+
+**fix:** Reword it, for example: '...and focus stays where the browser leaves it (on the element named when there is one, the main area for the skip link) unless the visitor cannot see it (Focus, above).'
+
+**verdict:** I accept all five findings of W12.json (E2, E3, E4, E5, E7) as resolved, but the lane is not ready to merge as committed: three minor regressions remain. One of them is a code fix (scroll.ts). The other two can be folded in at integration: one is commit hygiene, the other doc wording.
+
+**How I checked.** Everything ran on lane HEAD 9a2c6dd:
+- My own images (:wi) and stack (ja-wi, ports 18780/13780), with the base image (:rev6) beside it on 13781 to confirm that each probe detects the original defect.
+- Ad-hoc probes in Chromium 158 on the host, and Firefox 159 and WebKit 27.2 in the Playwright 1.65.2 image.
+
+**Findings.**
+- **E2, E3, E5:** reproduced on the base image and gone on the lane.
+- **E4:** fixed in Firefox, including a harder variant: an entry reached with Back, then typed again, gets its own key back.
+- **E7:** the docs no longer make the false claim.
+- **X1 and X2** (regressions from the earlier verifier, which the lane says it fixed): also hold.
+  - X2: with the menu link /contact followed from /skills, focus goes to MAIN at 320x200 in all three engines and stays on the link at 640x360 and 1280x800. The base image left focus on the off-display link at 320x200.
+  - X1: the chromium-mobile reload test (900 after a reload) passes.
+
+**Suites and checks, all passing on 9a2c6dd:**
+
+| Check | Result |
+| --- | --- |
+| `biome ci` | 472 files, exit 0 |
+| Web typecheck | exit 0 |
+| Web unit tests | 37 files, 482 tests passed |
+| Web build | exit 0 |
+| bundle-size | 91.2 kB Brotli / 105.3 kB gzip per page, within the 100 kB budget; entry.client 333,472 bytes |
+| Host e2e (chromium, chromium-mobile, setup, screenshots, stack), under flock | 566 passed, 2 skipped, 0 failed |
+| Container e2e (firefox, firefox-mobile, webkit, webkit-mobile), under flock | 1089 passed, 16 skipped, 0 failed |
+| Lighthouse, under flock | every run 100/100/100/100; content LCP 754–907 ms, TBT ≤ 12 ms, CLS 0; gate LCP 754–758 ms |
+
+The lane's 1.5–1.7 s LCP outliers did not reproduce.
+
+**Other checks with no problem found:**
+- Tests: none weakened. The removed Forward test was parameterised with the same assertions, and focus.test.ts mocks a visible rect only where happy-dom returns zeros.
+- No CSP-relevant change: start.ts and gate.ts are untouched.
+- Comments explain code only; no finding ids or history.
+- No French in the diff.
+- Conventional Commits with both trailers on all 12 commits.
+- No commit hash cited; abc12345 and def67890 are test history keys.
+- Not run: the Directus integration, Studio, intro and sound suites. The lane touches nothing under apps/directus, packages/intro or packages/sound.
+
+**Regressions to fix:**
+1. **First location shown while split (scroll.ts).** It keeps a scroll position saved before it was split and returns to it on a later Back. The lane's new statement in scroll.ts and docs/architecture.md says it starts at its fragment's target or the top. Measured: 900 instead of 0 for /legal; a later entry in the same sequence gets 0. The behaviour is old (the base image does the same), but the statement is new, so the docs do not match the code.
+2. **Docs split from their code commits.** Docs for c4aba47, 5cda38d, 3dffebe, d66af32 and af9121b sit in separate commits (a087400 and 4f72fb1), which the specification forbids. The lane admits this; fold the hunks when re-applying onto master.
+3. **Wording in docs/architecture.md (Rendering).** The phrase 'focus stays where the browser puts it, on the element named' is wrong for a typed fragment that names no element at all.
+
+**Cleanup.** Stack ja-wi (with the base web service) brought down with -v; worktree verify-wi removed. The lane worktree is unchanged: HEAD 9a2c6dd, status clean.
+
+My probes and logs are in /tmp/claude-0/s/735918908498/scratchpad/wi3/ (probe.cjs, split-first.cjs, split-later.cjs, e4-traverse.cjs, e2e-host.log, e2e-container.log, lighthouse.log).
+
+## Stage: correction 3
+
+**branch:** fix/r6-history
+
+**head:** c36ab507f360abc12836d866d8bd237bbf499e51f900bb9844e225b10576b97c
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**status:** fixed
+
+**what:** Problem: a fragment typed in the address bar that names nothing in the output, on a page that scrolls, left focus off the display. Fix in apps/web/app/lib/use-screens.ts: createdWithinPageRef makes the passive effect call keepFocusOnDisplay once the scroll to the top has run. This stage changed nothing here. The verifier found it resolved in all three engines. Base image at 640x360: focus stayed on the link at top 1240. Lane: scrollY 0, the H1 focused at top 64, and the next Tab lands at top 112. At 1280x800 and 320x568 the ?page screen is kept and focus stays on the link.
+
+**tests:** e2e focus.spec.ts 'a fragment typed in the address bar that names nothing in the output keeps focus on the display at 1280x800 / 320x568 / 640x360'. The 640x360 case failed in all six projects on the base image. It passes in all six in this stage's final runs, on the host and in the container.
+
+#### item 2
+
+**id:** E3
+
+**status:** fixed
+
+**what:** keepFocusOnDisplay (apps/web/app/lib/focus.ts) now moves any focused element the visitor cannot see, inside or outside the output. Focus the visitor can see stays. docs/architecture.md (Focus) and docs/accessibility.md (Screens) say that focus the visitor can see stays only while it is on the display. The verifier checked this in all three engines: at 640x360, the menu link, the command line and the status-bar button move to SECTION#legal-notice after Back; at 1280x800 they keep focus. The side observation (Back to 0 rather than 208 in Chromium) is not a defect of the documented rule: focus() on the next contents link moves the earlier entry to 0 before it is left. This stage changed nothing here.
+
+**tests:** Unit focus.test.ts 'moves focus outside the output off the display, as on a link of the menu below the window': failed before the fix, passes now. e2e focus.spec.ts 'Back and Forward to the entry of a link of the contents / of a fragment typed in the address bar move focus off the display outside the output…', plus the split-page Forward test parameterised for the command line and a menu link. All pass in all six projects in this stage's final runs.
+
+#### item 3
+
+**id:** E4
+
+**status:** fixed
+
+**what:** Problem: Firefox replaces the entry shown at the same address with one that has no key, and fires no popstate. Fix: keyHistoryEntries (apps/web/app/lib/scroll.ts) listens to the Navigation API's currententrychange and gives that entry back its keyed state at once. Firefox has the event since 147 (mdn/browser-compat-data); the Playwright 1.65.2 image ships Firefox 159. The verifier checked Firefox 159: Back returns to 1072, also when an entry reached with Back is typed again. This stage changed nothing here.
+
+**tests:** Unit scroll.test.tsx 'gives an entry that Firefox replaces without popstate, at the address shown, its key back' and 'leaves an entry without state at another address, or pushed, or with a key, as it is'. e2e 'Back to the entry of a fragment typed again in the address bar returns to its place, when /legal scrolls': failed on the base image in firefox and firefox-mobile, passes in all six projects in this stage's final runs.
+
+#### item 4
+
+**id:** E5
+
+**status:** fixed
+
+**what:** Earlier stages: the terminal's first layout places the first location shown, using keptPosition for Navigation Timing reload and back_forward. A reload at 900 on /legal at 640x360 now returns to 900 in all three engines; it returned to 0 before.
+
+This stage fixes the verifier's regression: the location the document is loaded at, split into screens, kept a position from sessionStorage and returned to it on a later Back.
+- Root cause: scroll.ts forgot a split entry's position only when a scroll event, pagehide, or the entry being shown again found the window not scrolling. Two more cases kept their old position: the first layout of the first location (useScrollRestoration returned at `first` before its check), including a split that happens once a late stylesheet applies; and an entry split by a resize at the top of the page, where no scroll event fires.
+- Reproduced in Chromium on the 9a2c6dd image with the verifier's split-first.cjs (Back gave 900, not 0). My probe /tmp/claude-0/s/735918908498/scratchpad/w12c3/split-top.cjs reproduced the resize case: Back to /legal#terms-of-use gave scrollY 0 with the section at 1072, not the section at the top.
+- Fix: scroll.ts exports forgetPosition(key). useScreens' layout calls it each time it splits the page into screens (plan.mode 'fit'), using the key of the location shown. The now-redundant windowScrolls() delete in useScrollRestoration's layout effect is removed.
+- hide() now lets the last scroll's position stand only while that position is still recorded. Otherwise, an entry forgotten at a split and laid out again where it scrolls would keep no position across a reload; with this change it keeps the position of the moment.
+- Docs updated in the same commit: scroll.ts and use-screens.ts headers, docs/architecture.md (Rendering and the unit and e2e test lists), docs/accessibility.md (test list).
+- Checked after the fix with probes in Chromium 1243, Firefox 159 and WebKit 27.2: split-first gives 0, split-top gives the section at top 0 (scrollY 1072), and the split-later control gives 0. split-pending.cjs (CSS held 1.5 s, modes pending→fit) gives 0 in Chromium.
+
+**tests:** New e2e tests in focus.spec.ts, all failing in chromium and chromium-mobile on the 9a2c6dd image:
+- 'Back to the entry that /legal was loaded in while split, left by a link of the menu, starts at the top once /legal scrolls': got 300, expected 0.
+- '… /legal at a fragment … starts at its section …': section top 772 (chromium) and 892 (chromium-mobile), expected 0.
+- 'Back to the entry of a link of the contents that a resize split at the top of /legal, left by a link of the menu, starts at its section once /legal scrolls': section top 1072 and 1192, expected 0.
+All three pass in all six projects after the fix.
+
+Unit tests in scroll.test.tsx:
+- 'is forgotten each time the terminal splits the page into screens, the first location shown included' replaces 'is forgotten when its entry is shown again while the page is split into screens'. The old assertion relied on scroll.ts deleting by itself; that job moved to the terminal, so the test now models the terminal's forgetPosition call, and it adds the first-location case with a push through useNavigate.
+- 'is recorded as the document is hidden when the terminal has forgotten it since the last scroll' fails with the old hide() (expected {abc12345: 0, def67890: 40}, got {def67890: 40}).
+Earlier E5 tests still pass: the reload tests (900 after a reload, 700 after Back from /robots.txt) and 'Back from another document to the entry of a fragment left while /legal was split starts at its section'.
+
+#### item 5
+
+**id:** E7
+
+**status:** fixed
+
+**what:** docs/architecture.md (Rendering) says the terminal shows and focuses the element only when the fragment names an element of the output. For the skip link, the screen of the address is kept and the main area keeps focus.
+
+This stage fixes the verifier's wording regression, commit c36ab50. The sentence said focus stays 'where the browser puts it, on the element named', which describes nothing for a typed fragment that names no element at all. It now says focus stays 'where the browser leaves it, on the main area for the skip link, unless the visitor cannot see it'. The verifier saw focus left on the link in all three engines for #nothing-here, which matches the new wording. The paragraph is wrapped at 100 columns.
+
+**tests:** e2e focus.spec.ts 'the skip link focuses the main area on the display at 1280x800 / 320x568 / 640x360, and Back keeps focus on the display' and the 'names nothing in the output' tests pass in all six projects in this stage's final runs.
+
+#### item 6
+
+**id:** X1
+
+**status:** fixed
+
+**what:** Problem: Chromium in phone emulation lays the page out again at pagehide, which moves it. Fix: the position of the last scroll stands at pagehide. This stage narrows that rule: the position stands only while it is still recorded, i.e. the terminal has not forgotten it at a split since (see E5).
+
+**tests:** Unit scroll.test.tsx 'is left to the first layout…' (120 kept, not the 100 of the re-layout) and 'is recorded as the document is hidden for an entry shown without a scroll since' still pass. The e2e chromium-mobile reload test (900 after the reload) passes.
+
+#### item 7
+
+**id:** X2
+
+**status:** fixed
+
+**what:** Problem: a page change kept focus on the menu link that was followed even when the new page left that link below the window (300 % and 400 % zoom). Fix in apps/web/app/components/Terminal.tsx: focus in main stays only while it is on the display; otherwise it moves to main without scrolling. The verifier checked all three engines: at 320x200 focus goes to MAIN; at 640x360 and 1280x800 it stays on the link. This stage changed nothing here.
+
+**tests:** e2e terminal.spec.ts 'a menu link that the new page leaves below the window hands focus to the main area, at 400 % zoom': failed in all six projects before the fix, passes in all six now.
+
+### commits
+
+- c4aba47 fix(web): move focus off the display outside the output after Back and Forward
+
+- 5cda38d fix(web): keep focus on the display after a fragment that names nothing in the output
+
+- 3dffebe fix(web): give an entry that Firefox replaces without popstate its key back
+
+- d66af32 fix(web): return a reload to the place of its entry once the page is laid out
+
+- a087400 docs: state where each history entry starts and where focus goes
+
+- af9121b fix(web): keep the position of the last scroll when the document is hidden
+
+- 4f72fb1 test(web): check focus and place on every kind of history entry
+
+- fd5d6b3 style(web): wrap the header comments of scroll and screens evenly
+
+- 8aec390 fix(web): keep no scroll position for an entry while its page is split
+
+- 60fd859 docs: say that the terminal shows any element of the output a fragment names
+
+- 8f136b9 fix(web): hand focus to the main area when a page change leaves the menu link off the display
+
+- 9a2c6dd docs: say that focus the visitor can see stays only while it is on the display
+
+- 06c2b38 fix(web): forget the scroll position of an entry each time its page is split
+
+- c36ab50 docs: say where focus stays after a fragment that names nothing in the output
+
+**verification:** All checks ran on the final commit c36ab50. git status is clean.
+
+Static checks:
+- pnpm exec biome ci .: 472 files checked, no errors, exit 0.
+- shellcheck (koalaman/shellcheck:stable) on CI's list, 7 files (scripts/*.sh packages/*/e2e/*.sh apps/*/e2e/*.sh apps/*/scripts/*.sh): exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: exit 0 ("packages/shared/src/generated/content.ts matches the versioned schema").
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: exit 0 ("share-image.png matches its rendering").
+
+Unit tests, pnpm test: exit 0. Files/tests per package:
+- web 37/483 (was 482: one test rewritten, one added)
+- intro 17/123
+- directus 17/159
+- ops 6/84
+- intro-preview 5/67
+- sound 6/62
+- studio 7/42
+- ascii-art 2/39
+- shared 5/37
+- fonts 1/30
+- education-order 3/18
+- intro-validation 2/9
+- share-image 1/4
+
+Build and dependencies:
+- pnpm --filter @jonathan-about/web build: exit 0.
+- bundle-size: every page (/, /skills, /projects, /projects/:slug, /education, /contact, /legal, not found) is 91.2 kB Brotli / 105.3 kB gzip, within the 100 kB budget.
+- Client entry entry.client-CrCpq-fK.js: 333,566 bytes raw, 91,198 Brotli q11, 105,273 gzip level 9.
+- pnpm audit --audit-level moderate: no known vulnerabilities.
+
+Images and stack:
+- jonathan-about-web:si and jonathan-about-directus:si rebuilt from c36ab50, exit 0 for both.
+- Stack ja-si recreated clean (down -v, then up --no-build --wait): db, directus and web healthy.
+
+Browser suites, under flock:
+- Website e2e on the host (E2E_BROWSERS=chromium,chromium-mobile, plus setup, screenshots and stack): 574 tests; 572 passed, 2 skipped, 0 failed, 0 flaky, 8.5 min. Was 566: the 3 new tests in 2 projects.
+- Website e2e in the container (test:e2e:container: firefox, firefox-mobile, webkit, webkit-mobile in the Playwright 1.65.2 image): 1117 tests; 1101 passed, 16 skipped, 0 failed, 0 flaky, 23.6 min. Was 1089: the 3 new tests in 4 projects.
+- Lighthouse (apps/web/scripts/lighthouse.sh http://localhost:13770, CHROME_PATH Chromium 1243): exit 0, all assertions pass (assertion-results.json empty).
+  - Content, 7 URLs x 3 runs: every run 100/100/100/100, LCP 753–910 ms (/legal 903–910), TBT 0–56 ms, CLS 0.
+  - Gate, 3 runs: 100/100/100/100, LCP 755–756 ms, TBT 26–54 ms, CLS 0.
+
+Ad-hoc probes (copies of the verifier's, plus mine, in /tmp/claude-0/s/735918908498/scratchpad/w12c3):
+- On the 9a2c6dd image (Chromium): split-first.cjs gave 900 instead of 0; split-top.cjs gave scrollY 0 with the section at 1072 instead of the section at the top.
+- On the final image: split-first gives 0, split-top gives the section at top 0, and the split-later control gives 0, in Chromium, Firefox and WebKit.
+- split-pending.cjs (stylesheet held 1.5 s, modes pending,fit) gives 0 in Chromium.
+
+Not run: the Directus integration and Studio suites, and the intro and sound browser suites. Nothing under apps/directus, the configuration, packages/intro or packages/sound changed: git diff --stat 47b93cb..HEAD touches 9 files under apps/web, plus docs/accessibility.md and docs/architecture.md.
+
+Stack ja-si brought down with -v.
+
+**progress_notes:** Departure, Firefox before 147. Re-keying an entry that Firefox replaces without popstate (the address shown, typed again with its fragment) relies on the Navigation API's currententrychange event.
+- Firefox has it since 147 (mdn/browser-compat-data). The Playwright 1.65.2 image ships Firefox 159.0; its WebKit 27.2 has the Navigation API too.
+- In an older Firefox, Back to such an entry is taken for a new typed fragment and starts at its target, not at its place.
+- No other event lets the page see that replacement: no popstate and no hashchange.
+- docs/architecture.md (Rendering) says this.
+
+Behaviour to record, entries split into screens:
+- The terminal forgets an entry's scroll position each time it splits the entry's page into screens. This includes the location the document is loaded at, by a reload or by Back or Forward from another document, also when the split comes once a late stylesheet applies.
+- Only a later scroll where the page scrolls, or the document hidden then, records a position again.
+- Shown again where the page scrolls without a position, an entry starts at the section of its fragment or at its top. That happens after a resize, a phone turned, Back from another document or within the site.
+- docs/architecture.md (Rendering) and docs/accessibility.md (Screens) say this.
+
+Behaviour to record, page changes: focus stays on the menu link that was followed only while the new page leaves it on the display. At 300 % and 400 % zoom the new page starts at its top and the menu is below the window, so focus moves to the main area without scrolling.
+
+Behaviour to record, Back and Forward within a page: focus on the command line, a button of the status bar or a link of the menu stays only while it is on the display. When the page scrolls and these are below the window, focus moves to the section of the address, or to the first block on the display.
+
+Behaviour to record, the application cannot start. The place after a reload is left to the browser's own restoration and to the start script's scroll to the hash target. Measured after a reload at 900 on /legal at 640x360:
+
+| Case | Fragment | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| Client entry aborted | none | 900 | 900 | 900 |
+| Client entry aborted | yes | 900 | 900 | target |
+| Not started within START_TIMEOUT_MS | none | 0 | 900 | 0 |
+| Not started within START_TIMEOUT_MS | yes | target | target | target |
+
+Focus follows the start script's rule.
+
+Figures for docs/measurements.md (the integrator re-measures):
+- The client entry is now 333,566 bytes raw, 91,198 Brotli q11 and 105,273 gzip level 9 (Node zlib). Against 9a2c6dd that is +94 raw, -12 Brotli and -8 gzip.
+- Against the reviewed state (332,434 / 90,925 / 104,940) that is +1,132 bytes raw.
+- bundle-size reports 91.2 kB Brotli and 105.3 kB gzip per page.
+- The inline START_SCRIPT and GATE_SCRIPT are unchanged: start.ts and gate.ts are untouched.
+
+Process note for re-applying the commits: the specification asks that docs change in the same commit as the code. The verifier upheld this regression; fixing it needs history rewriting, which the lane rules forbid. Fold these hunks when re-applying:
+- a087400's docs/architecture.md Focus and Rendering hunks, its docs/accessibility.md Screens hunk, its fragment-links.ts header and its unit-list entries go into:
+  - c4aba47 (focus outside the output, Back and Forward);
+  - 5cda38d (fragment that names nothing);
+  - 3dffebe (Firefox replacement, the Navigation API sentence and its unit-list entry);
+  - d66af32 (keptPosition and placement by the first layout, the reload sentences and their unit-list entry).
+- The hide() unit-list entry from 4f72fb1 goes into af9121b.
+- 9a2c6dd and c36ab50 (docs wording only) can be folded into a087400, or kept as they are.
+- 8aec390, 60fd859, 8f136b9 and 06c2b38 already carry their docs.
+
+Manual checks:
+- Real Firefox and real Safari: type the address already shown, with its fragment, in the address bar; scroll; go to another fragment; then Back. The page should return to where it was left.
+- Real Android Chrome: scroll /legal on a phone, reload, and check that it comes back to the same place.
+- On a phone: open /legal while the page is split, go to another site, come back with Back, follow a menu link, turn the phone so that /legal scrolls, and come back with Back. The page should start at its top, or at the section of its fragment.
+- At 400 % zoom with a screen reader: follow a menu link to /contact. The title should be announced and focus should be on the main area.
+
+Question pour Jonathan (toujours ouverte) : après un rechargement, la page revient à l'endroit où tu l'avais laissée, mais le focus repart du document. Le premier Tab va donc sur le lien d'évitement (« skip link »), en haut de la page, et la page remonte en haut. C'est le comportement standard des navigateurs et je l'ai gardé. Est-ce que ça te va, ou préfères-tu que le premier Tab parte du premier élément visible à l'écran ?
+
+**risks:** - Docs split from their code commits (verifier's regression 2): real and not fixed. It needs history rewriting, which the lane rules forbid. The fold plan is in progress_notes.
+- forgetPosition is called from useScreens' layout whenever the plan is 'fit', using the key in lastShownRef. Two assumptions:
+  - useScreens' layout effect, which sets lastShownRef, runs before Terminal's layout('address'). It is declared earlier in the same component.
+  - The terminal lays a new location out before useScrollRestoration's layout effect reads the recorded position. React runs child layout effects first, and Terminal is a descendant of App. If the scroll hook moved below the terminal in the tree, a split entry's old position could be read before it is forgotten.
+- The unit tests of scroll.ts model the terminal's forgetPosition call. The call itself is proven only by the browser tests (the three new e2e tests in six projects). There is no unit harness for useScreens.
+- Edge left by design: an entry split and then laid out again where it scrolls, with no scroll in between, keeps no position until the next scroll or pagehide. Left within the site in that state, Back starts at its fragment's target or top, not at 0. The docs state the rule exactly ('only a later scroll where the page scrolls, or the document hidden then, records one again'). In practice, leaving fit mode scrolls to the anchor block, which records a position whenever that block is not the first.
+- Narrow lines: the test-list lines of docs/architecture.md and docs/accessibility.md that I edited are wrapped short (about 85–97 columns), as the earlier stages did, so that conflicts with the gate lane stay small. The Rendering paragraph is re-flowed at 100 from its changed sentence to its end, so its tail differs line by line from 9a2c6dd. If the gate lane edits the 'When the application cannot start' sentence in the same paragraph, expect a textual conflict there.
+- Process: my first targeted e2e run was mistyped (the filter after `--` was ignored) and ran the whole Chromium suite (9.1 min) without flock. It may have slowed another agent's heavy run at that time. Every later heavy run was under flock.
+- E4 and E5 engine behaviour was measured with Playwright's page.goto and setViewportSize, standing in for typing in the address bar and turning a phone. Real devices are manual checks.
+
+## Stage: verification 4
+
+### findings
+
+#### item 1
+
+**id:** E2
+
+**resolved:** True
+
+**evidence:** Diff: use-screens.ts adds createdWithinPageRef (created && withinPage), and the passive effect now runs keepFocusOnDisplay for browser-created entries as well as pops, after the scroll to the top. Reviewer's steps on my ja-wi stack (images built from c36ab50), probe /tmp/claude-0/s/735918908498/scratchpad/wi4/probe.cjs scenario e2, same-document check on. At 640x360 /legal: focus the first link of section#terms-of-use (scrollY 1072, top 168), then type /legal#nothing-here. Result in Chromium, Firefox 159 and WebKit alike: scrollY 0, H1 'legal' focused at top 64, and the next Tab goes to 'Legal notice' at top 112. The reviewer saw the link at top 1240 on rev6, so the fix restores rev5 behaviour. At 1280x800 (?page=3) and 320x568 (?page=5) the screen of the address is kept and the link stays focused and visible in all three engines. The new e2e tests 'a fragment typed ... that names nothing ... at 1280x800/320x568/640x360' pass in all six projects in my runs.
+
+#### item 2
+
+**id:** E3
+
+**resolved:** True
+
+**evidence:** Diff: keepFocusOnDisplay (focus.ts) now moves any focused element that is not seen (`!seen(active)`), not only elements of the output. docs/accessibility.md and architecture.md narrow 'focus the visitor can see stays' to elements on the display. Probe e3 at 640x360 /legal: two contents links (and, separately, two typed fragments) to #legal-notice then #terms-of-use, then focus moves below the window to the menu link '[ skills ]', the command input or the status-bar '[ previous ]' (scrollY 1437/1378), then Back. Result in Chromium, Firefox and WebKit, all 12 combinations: focus moves to SECTION#legal-notice, on the display (top 208 at scrollY 0, or top 0 at scrollY 208). On the base, Chromium and WebKit left '[ skills ]' at top 1648/1440. Unit test 'moves focus outside the output off the display' and the e2e Back/Forward menu-link tests pass. Visible focus outside the output is kept in fit mode: the parameterised Forward test for the command line and a menu link passes in all six projects.
+
+#### item 3
+
+**id:** E4
+
+**resolved:** True
+
+**evidence:** Diff: keyHistoryEntries listens to the Navigation API's currententrychange event. When the entry shown is replaced at the same URL with no keyed state, it calls replaceState(shownState). I confirmed in @mdn/browser-compat-data 8.1.13 that Navigation and currententrychange arrive in Firefox 147. Reviewer's steps in Firefox 159 (probe e4): typed #legal-notice gives key mx293k5n; typing it again keeps state {key: mx293k5n}, the key given back; focus the terms link (1072), type #privacy-policy, Back. Result: scrollY 1072, H2#terms-of-use-title focused. Before the fix the result was 208 with SECTION#legal-notice focused. WebKit also returns to 1072. Extra probes in Firefox: an entry reached with Back then typed again (e4-traverse) returns to 1072 with the same key; the entry of a router-pushed contents link typed again keeps {usr,key,idx}, and both Back and Forward return to 1072. Skip link activated twice: no stray entry, and focus stays on MAIN in all three engines. The e2e 'typed again' test passes in all six projects.
+
+#### item 4
+
+**id:** E5
+
+**resolved:** True
+
+**evidence:** Diff: useScrollRestoration no longer places the first location. Instead, useScreens' first layout('address') in scroll mode calls scrollTo(keptPosition(key)), which only applies for Navigation Timing types reload and back_forward. forgetPosition is called on every layout into fit mode. hide() keeps the last scroll's position only while it is still recorded. Probe e5 at 640x360 /legal: scroll to 900 with the wheel, then reload. In Chromium, Firefox and WebKit: 900 at +100, +500 and +1500 ms. With a typed fragment, scrolled to 1108, all three return to 1108. Focus is on the body (the browser's default). Regression probes: within the site, /legal left at 1437 by a menu link, then Back gives 1437, reload 1437, Forward and Back 1437, in all three engines. The lane's three split-entry e2e tests, the two reload/back_forward tests and the split-fragment test pass in all six projects. I agree that the scroll.ts header now matches the code.
+
+#### item 5
+
+**id:** E7
+
+**resolved:** True
+
+**evidence:** docs/architecture.md (Rendering, final): 'When its fragment names an element of the output, the terminal shows and focuses that element; when it names nothing in the output, as the skip link's ... the page shows the screen of its address, or starts at the element named or at the top, and focus stays where the browser leaves it, on the main area for the skip link, unless the visitor cannot see it (Focus, above).' This matches the code: the layout focuses only when fragmentTarget is non-null, and the pop/created effect moves focus only when the visitor cannot see it. Probe e7 in all three engines: skip link at 1280x800 on /legal?page=2 gives MAIN#content focused with pager still 2/3; at 640x360 MAIN is focused at scrollY 0. A typed #nothing-here leaves the focused link where it is in fit mode and moves focus to H1 in scroll mode, as the sentence says. The fragment-links.ts header and the Focus paragraph agree.
+
+### regressions
+
+#### item 1
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** Several code commits of the lane change behaviour and add unit tests without the documentation changes, which land in later docs/test commits (a087400, 4f72fb1). The spec requires: 'when the code changes, the documentation changes in the same commit.' The lane knows of this and cannot fix it without rewriting history.
+
+**scenario:** Check out 5cda38d. The code now moves focus for a typed #nothing-here to the first block on the display (H1 at 640x360), yet docs/architecture.md (Rendering) still says each browser-created entry is a new location 'whose section the terminal shows and focuses'. At 3dffebe and d66af32, scroll.test.tsx gains the Firefox re-keying tests and the 'position of the first location' tests, and a reload now returns to the kept position, while architecture.md's unit-test list and Rendering paragraph say nothing about either until a087400. At af9121b the hide() rule changes, and its unit-list entry only arrives in 4f72fb1. Each of these commits, landed on master as is, leaves the docs out of step with the code.
+
+**fix:** When re-applying the branch onto master, fold the docs hunks into the code commits, following the lane's plan: a087400's Focus/Rendering/Screens hunks, fragment-links.ts header and unit-list entries go into c4aba47, 5cda38d, 3dffebe and d66af32; 4f72fb1's hide() unit-list entry goes into af9121b; 9a2c6dd and c36ab50 go into a087400. Then check that every commit carries its own docs.
+
+**verdict:** All five findings (E2, E3, E4, E5, E7) are resolved at c36ab50. I reproduced each reviewer's steps on my own ja-wi stack, built from the lane's HEAD, in Chromium 1243, Firefox 159 and WebKit, and checked the docs against the code.
+
+I found no behavioural, accessibility, performance or CSP regression. My extra probes covered:
+- Back within the site to a page that scrolls, then reload and Forward.
+- Every menu link at 640x360 and 320x200 (X2).
+- The skip link activated twice, then Back.
+- Firefox entries typed again after Back, and router-pushed entries typed again.
+
+Suites run on the lane's HEAD:
+- biome ci: 472 files, clean.
+- pnpm typecheck: clean.
+- Web unit tests: 37 files, 483 passed.
+- Host e2e (chromium, chromium-mobile, setup, screenshots, stack): 572 passed, 2 skipped, 0 failed. My first host run left out E2E_BROWSERS, so Firefox and WebKit failed at launch on the host; its Chromium projects also passed. The second run counts.
+- Container e2e (Firefox and WebKit, desktop and phone): 1101 passed, 16 skipped, 0 failed.
+- bundle-size: 91.2 kB Brotli per page, within the 100 kB budget.
+- Lighthouse (content and gate): exit 0, no assertion failed.
+
+Commits follow Conventional Commits and carry both trailer lines. There is no commit hash, non-English text or history-style comment in the diff.
+
+One minor process regression remains: the docs for 5cda38d, 3dffebe, d66af32 and af9121b arrive in later commits instead of the same one. Fold them when re-applying, as the lane's plan says.
+
+Probes and logs are in /tmp/claude-0/s/735918908498/scratchpad/wi4/ (probe.cjs, cprobe.sh, e2e-host.log, e2e-stack.log, e2e-container.log, lighthouse.log). Stack ja-wi is down with -v, and the verify-wi worktree is removed. The lane worktree and branch are unchanged at c36ab50.

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Runs the fast CI checks on every commit of a range, in a detached worktree.
+set -u
+range="$1"; out="$2"
+S=/tmp/claude-0/s/735918908498/scratchpad
+wt=$S/wt-check2
+cd /home/user/www.jonathan-about.com
+git worktree remove --force "$wt" 2>/dev/null
+git worktree add --detach "$wt" master >/dev/null 2>&1
+cd "$wt"
+: > "$out"
+for c in $(git -C /home/user/www.jonathan-about.com rev-list --reverse "$range"); do
+  git checkout -q --detach "$c"
+  subj=$(git log -1 --format='%h %s')
+  res=""
+  flock $S/heavy.lock bash -c '
+    pnpm install --frozen-lockfile --offline >/tmp/pc2-install.log 2>&1 || { echo "install FAIL"; exit 0; }
+    pnpm exec biome ci . >/tmp/pc2-biome.log 2>&1 && echo -n "biome ok; " || echo -n "biome FAIL; "
+    pnpm typecheck >/tmp/pc2-tc.log 2>&1 && echo -n "typecheck ok; " || echo -n "typecheck FAIL; "
+    pnpm types:check >/tmp/pc2-types.log 2>&1 && echo -n "types ok; " || echo -n "types FAIL; "
+    if pnpm test >/tmp/pc2-test.log 2>&1; then echo -n "test ok ($(grep -hoE "Tests +[0-9]+ passed" /tmp/pc2-test.log | awk "{s+=\$2} END {print s}"))"; else echo -n "test FAIL"; cp /tmp/pc2-test.log '"$S"'/pc2-fail-'"$c"'.log; fi
+    if pnpm --filter @jonathan-about/web build >/tmp/pc2-build.log 2>&1 && pnpm --filter @jonathan-about/web bundle-size >/tmp/pc2-bs.log 2>&1; then echo -n "; bundle ok ($(grep -oE "[0-9.]+ kB Brotli" /tmp/pc2-bs.log | sort -u | tr "\n" " "))"; else echo -n "; bundle FAIL"; cp /tmp/pc2-bs.log '"$S"'/pc2-bsfail-'"$c"'.log; fi
+  ' > /tmp/pc2-res.txt 2>&1
+  echo "$subj :: $(cat /tmp/pc2-res.txt)" >> "$out"
+done
+echo DONE >> "$out"

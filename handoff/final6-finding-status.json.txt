@@ -1,0 +1,41 @@
+{
+ "E1": {
+  "commit": "fe67414",
+  "with": [
+   "64278ca (no tabindex left where the start script cannot give focus)"
+  ],
+  "lane": "W11"
+ },
+ "E2": {
+  "commit": "724a920",
+  "lane": "W12"
+ },
+ "E3": {
+  "commit": "8edd701",
+  "lane": "W12"
+ },
+ "E4": {
+  "commit": "427f673",
+  "lane": "W12"
+ },
+ "E5": {
+  "commit": "e265e24",
+  "lane": "W12"
+ },
+ "E6": {
+  "commit": "fe67414",
+  "lane": "W11"
+ },
+ "E7": {
+  "commit": "724a920",
+  "lane": "W12"
+ },
+ "lane-found": {
+  "W11 X1 (a Tab counts as moving focus only once it focuses an element)": "fe67414",
+  "W11 X2 (Chromium also clears focus at a fragment address; docs)": "fe67414",
+  "W11 X3 (WebKit renders no frame of the gate before load; docs and test helper)": "fe67414",
+  "W12 X1 (the position of the last scroll stands when the document is hidden)": "e265e24",
+  "W12 X2 (focus moves to the main area when a page change leaves the menu link off the display)": "5ac4a0c"
+ },
+ "integration": "The history lane (fix/r6-history, 14 commits) was re-applied as 5 topic commits by an integrator, verified four times: S/final-fix/r6int-result.json. The final tree equals both lanes combined, except one 3-line header comment of apps/web/app/lib/scroll.ts made exact (Navigation API, Firefox 147 and later)."
+}

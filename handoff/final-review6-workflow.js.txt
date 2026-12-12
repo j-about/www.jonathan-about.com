@@ -1,0 +1,100 @@
+export const meta = {
+  name: 'final-state-review-6',
+  description: 'Seventh independent review of the final state: every change since 47b93cb and every finding of the sixth review, checked against the specification, with adversarial verification and a completeness critic',
+  phases: [
+    { title: 'Review', detail: 'one reviewer per area changed since 47b93cb, reading the final code' },
+    { title: 'Verify', detail: 'independent skeptics try to refute each finding' },
+    { title: 'Completeness', detail: 'a critic looks for what no reviewer covered; a skeptic checks each of its findings' },
+  ],
+}
+
+const S = '/tmp/claude-0/s/735918908498/scratchpad'
+const SPEC = S + '/prompt.txt'
+const REPO = args.repo
+const HEAD = args.head
+const BASE = '47b93cb'
+const STACK = "The Docker images jonathan-about-web:rev7 and jonathan-about-directus:rev7 are built from commit e265e24 (the state under review; no file of the Directus image changed since 119e64b); jonathan-about-web:rev6 and jonathan-about-directus:rev6 are built from 47b93cb, the state before the fixes, if you need to compare. To start your own stack: copy /tmp/claude-0/s/735918908498/scratchpad/stack-web/.env to a file of your own outside the repository and set its DIRECTUS_PORT and WEB_PORT, then run `docker compose -p <your project> --env-file <your file> -f compose.yaml -f /tmp/claude-0/s/735918908498/scratchpad/stack-rev7/override.yaml up -d --no-build --wait` from the repository root (the override points the two services at the :rev7 images). Never stop, restart or modify any other Compose project (every ja-* project you did not start belongs to someone else). Session limitations that are NOT repository defects: (1) this cloud session's HTTPS proxy re-signs TLS, so `npm install` inside a Docker build fails with SELF_SIGNED_CERT_IN_CHAIN unless you build with `docker build --network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --build-arg https_proxy=$HTTPS_PROXY --build-arg NODE_IMAGE=session/node26-ca -f <Dockerfile> -t <tag> .` (a local image that adds the proxy CA); for the same reason `scripts/stack.sh up` cannot build here, and CI runs it from a clean checkout in its local-stack job; (2) the machine has 4 CPUs shared with other agents, so timing measurements are noisy: repeat them and report spreads; (3) if `docker info` fails because the container restarted, start the daemon with: rm -f /var/run/docker-ssd.pid /var/run/docker.pid; start-stop-daemon --start --background --no-close --exec /usr/bin/dockerd --pidfile /var/run/docker-ssd.pid --make-pidfile -- -p /var/run/docker.pid >> /var/log/docker.log 2>&1 . The website's Playwright suite: `E2E_ENV_FILE=<env file> E2E_COMPOSE_PROJECT=<project> E2E_COMPOSE_FILE=<repository>/compose.yaml:/tmp/claude-0/s/735918908498/scratchpad/stack-rev7/override.yaml CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome E2E_BROWSERS=chromium,chromium-mobile pnpm --filter @jonathan-about/web test:e2e` (Chromium projects; CI runs it with Playwright's default trace setting), and `test:e2e:container` for Firefox and WebKit in the Playwright image (read apps/web/e2e/support/stack.ts and apps/web/e2e/container.sh first). The Directus Studio suite: STUDIO_URL=http://localhost:<your Directus port> CHROMIUM_EXECUTABLE_PATH=<chromium> pnpm --filter @jonathan-about/directus test:studio, with the variables of your env file exported. The Directus integration suite: DIRECTUS_IMAGE=jonathan-about-directus:rev7 pnpm --filter @jonathan-about/directus test:integration. Run test suites that write files in your own copy, never in the shared review checkout: the intro browser suites rewrite packages/intro/e2e/__screenshots__ and docs/measurements/*.json, and Playwright writes test-results folders. Make a copy with git -C /home/user/www.jonathan-about.com worktree add --detach <your directory under /tmp/claude-0/s/735918908498/scratchpad> e265e24, then pnpm install --frozen-lockfile --offline in it, and remove it with git worktree remove --force when you finish."
+
+const COMMON_TEXT = (slot) => `You are an independent reviewer of a repository you did not write. The final state to review is checked out, detached at commit ${HEAD}, in ${REPO} (read-only for you: do not edit, commit, stash, check out or push anything there; dependencies are installed). The build specification is ${SPEC}; read the sections named below word for word, then check the code, configuration, tests and documentation at ${HEAD} against them.
+
+Rules:
+- Report only real, verifiable deviations from the specification, bugs, security issues, accessibility failures, or statements in the documentation that do not match the code. Each finding needs file paths with line numbers and the exact sentence of the specification (or the code fact) it contradicts. No style preferences, no speculation, no "could be improved".
+- Prefer evidence you produced: read the code, run the unit tests (\`pnpm --filter <package> test\` in ${REPO}), and start your own copy of the stack: ${STACK} Use Compose project name "ja-r7v${slot}", DIRECTUS_PORT=${19100 + slot} and WEB_PORT=${14100 + slot} (copy the env file and set those two values in your copy), and bring it down with \`docker compose -p ja-r7v${slot} ... down -v\` when you finish. Never stop or change any other Compose project. Wrap every full browser suite, Lighthouse run or timing measurement in \`flock ${S}/heavy.lock <command>\` (the 4 CPUs are shared with other agents); short ad-hoc browser probes need no lock. Use a browser through Playwright (require('playwright') with NODE_PATH=/opt/node-tools/node_modules; Chromium at /opt/pw-browsers/chromium-1243/chrome-linux64/chrome; Firefox and WebKit run in the Playwright image mcr.microsoft.com/playwright:v1.65.2-noble, as the website's test:e2e:container script shows). The website treats the HeadlessChrome user agent as a crawler (no gate): set a regular Chrome user agent to see the gate. Foreground sleep is unavailable: wait with bounded until-loops.
+- Do not consult the live website https://www.jonathan-about.com or any archive, cache or search result about it.
+- Code comments may only explain the code; a comment that mentions development decisions, changes made or future work is a finding.
+- Context: this is the review of the FINAL state. Six earlier independent reviews ran, of fbba125, 197f93f, a4e951a, 31d89cc, 119e64b and ${BASE}; each re-checked the findings of the one before. The review of ${BASE} raised the findings in ${S}/final6-result.json (key result.confirmed; id E<1-based index in confirmed>; it refuted none; ${S}/final-fix/r6-findings.md is a readable copy with the skeptics' reasons and the reviewers' coverage notes). They were fixed in the commits ${BASE}..${HEAD} (git -C ${REPO} log --oneline ${BASE}..${HEAD}); ${S}/final6-finding-status.json maps each E id, and the defects that the fix lanes found themselves, to its commit. The fix lanes' own reports, with the evidence they gathered, the decisions they took, the risks they saw and four rounds of independent verification each, are in ${S}/final-fix/r6-W11.md (the gate before its first frame, the start script's focus bookkeeping, what the gate tests check in each browser) and ${S}/final-fix/r6-W12.md (focus and scroll on history entries, reload, Firefox re-keying, positions forgotten while a page is split, page changes); the history lane was then re-applied as topic commits by an integrator whose report is ${S}/final-fix/r6-int.md. Read the part for your area, and treat every claim there as a claim to check, not a fact. For every E finding of your area, check on the final state that it is really resolved according to the specification, and report it again if it is not. Then hunt for new defects in everything the commits ${BASE}..${HEAD} changed (git -C ${REPO} diff ${BASE}..${HEAD}), including regressions they cause elsewhere, documentation that no longer matches the code, and comments that break the comment policy. docs/measurements.md and the figures and test counts in docs/PROGRESS.md are re-measured after this review on the final build, and docs/PROGRESS.md gets its review sections then: do not report figures that changed only because of these commits (bundle sizes, inline script sizes, test counts) or a missing review section; do report any other mismatch, including a decision in docs/PROGRESS.md that no longer matches the code.
+- For each finding give a severity: "blocker" (a definition-of-done item fails or a security/accessibility defect), "major" (a specification requirement is not met), "minor" (a small inconsistency, including documentation drift).`
+
+const FINDINGS = {
+  type: 'object',
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          severity: { type: 'string', enum: ['blocker', 'major', 'minor'] },
+          files: { type: 'array', items: { type: 'string' } },
+          specification: { type: 'string', description: 'the exact sentence of the specification, or the code fact, that is contradicted' },
+          evidence: { type: 'string', description: 'what you read or ran, and what it showed' },
+          fix: { type: 'string', description: 'the change that would resolve it' },
+        },
+        required: ['title', 'severity', 'files', 'specification', 'evidence', 'fix'],
+      },
+    },
+    covered: { type: 'string', description: 'what you checked and found conformant, in a few lines' },
+  },
+  required: ['findings', 'covered'],
+}
+
+const VERDICT = {
+  type: 'object',
+  properties: {
+    refuted: { type: 'boolean' },
+    reason: { type: 'string' },
+  },
+  required: ['refuted', 'reason'],
+}
+
+const AREAS = [
+  { key: 'gate-focus', sections: '<experience_spec> "Intro" (the gate, skip, Esc, reduced motion), "Terminal interface", "Accessibility"; <deployment_contract> (crawlers, caching of the document)', focus: 'E1, E6 and the gate lane\'s X1 to X3: apps/web/app/lib/gate.ts (GATE_STYLE now hides the page under the gate while <html> carries data-gate, GATE_SCRIPT and its first-frame step), apps/web/app/lib/start.ts (START_SCRIPT: a Tab counts as moving focus only when an element takes focus in the task of that Tab; the load task removes the tabindex it added when focus does not land), apps/web/app/app.css (the html[data-gate] rules and the reveal rule at the end of the intro), Gate.tsx, root.tsx, apps/web/e2e/gate.spec.ts and support/intro.ts, the unit tests gate.test.ts and start.test.tsx, and the Gate, Start, Keyboard and test-list sentences of docs/architecture.md and docs/accessibility.md, and docs/security.md. Check in Chromium, Firefox and WebKit with real input only (page.keyboard, page.mouse, page.touchscreen.tap; nothing evaluated in the page before the input): a Tab, Shift or a click before the gate\'s first frame and before the stylesheet has loaded, at / and /legal#terms-of-use, on a slow stylesheet and a slow body; that the page under the gate is never visible or reachable while the gate shows, that the terminal is shown at the end of the intro, by Skip intro and Escape, with reduced motion, by replay, and when the start fails (aborted entry, throwing entry, idle entry) with the gate showing; that crawlers, visitors without JavaScript and visitors who have seen the intro get exactly what they got before (no gate style, no data-gate, nothing hidden); that no element is left with a stray tabindex anywhere; that focus is never on the document after load; and that the docs say exactly which browser checks what and why.' },
+  { key: 'history-scroll', sections: '<experience_spec> "Terminal interface" (screens, fragments, Back and Forward, page changes), "Pages", "Accessibility"', focus: 'E2, E3, E4, E5, E7 and the history lane\'s X1 and X2: apps/web/app/lib/scroll.ts (keyHistoryEntries, keyedState, the Navigation API currententrychange listener that gives an entry Firefox replaces its key back, keptPosition from Navigation Timing for reload and back_forward, forgetPosition, recordedPositions, the rule at pagehide, scroll restoration off), apps/web/app/lib/use-screens.ts (createdWithinPageRef, documentPlaceRef, forgetPosition on each split, the pop rule), apps/web/app/lib/focus.ts (keepFocusOnDisplay now moves any focus the visitor cannot see), fragment-links.ts, apps/web/app/components/Terminal.tsx (the main area takes focus when a page change leaves the menu link off the display), the unit tests scroll.test.tsx and focus.test.ts, apps/web/e2e/focus.spec.ts and terminal.spec.ts, and the Focus, Rendering, Screens and test-list sentences of docs/architecture.md and docs/accessibility.md. In Chromium, Firefox and WebKit, at 1280x800, 640x360 (/legal scrolls), 320x568 and at 200 %, 300 % and 400 % zoom, with the intro seen: reload at a scrolled place, with and without a fragment, at the top, on a split page; Back and Forward across contents links, typed fragments (also the same fragment typed twice), fragments that name nothing, the skip link, menu links and other pages; Back and Forward from another document (bfcache and not); resize and rotation between entries; focus on the command line, the status bar and a menu link before each move. Check every result against the rules written in docs/architecture.md and docs/accessibility.md: the place, focus on the display and never on the document, the next Tab in reading order, announcements, and that no entry is added or lost. Look for any infinite loop, listener leak or storage growth (sessionStorage positions) the new code could cause, and for any behaviour in an engine without the Navigation API.' },
+  { key: 'tests-docs', sections: '<engineering_standards> (all of it), <experience_spec> "Accessibility", <definition_of_done> items 4 and 7', focus: 'Every test list and browser-matrix sentence of docs/architecture.md and docs/accessibility.md changed since 47b93cb: for each sentence that says a browser test or unit test checks something, find the test and confirm it checks exactly that, in the browsers and viewports stated (including the tests skipped in Firefox and why); and list any test added to the changed spec files that the docs omit where they claim to list every check. Run gate.spec.ts, focus.spec.ts, terminal.spec.ts, screens.spec.ts and command-line.spec.ts in all six projects against your own stack (host and container), each at least twice (--repeat-each 2), and the web unit tests. A fix lane saw e2e/command-line.spec.ts "cd, cat, whoami, contact and legal open pages" fail once in WebKit; CI runs with no retries: repeat that test enough times in WebKit (container) to say whether it is flaky, and if it is, find the root cause in the test or the code and report it as a finding with the cause. Also check that every new or changed test fails without the change it proves (pick the riskiest ones and mutate the code in your own worktree).' },
+  { key: 'engineering', sections: '<constraints> (all of it), <engineering_standards> (all of it), <working_method>, <definition_of_done> items 1, 4, 5, 7 and 9', focus: 'The commits 47b93cb..HEAD: Conventional Commits, exactly the two trailer lines, no model identifier, no finding id, no commit hash, no history of how the work was done; each commit small and coherent, green on its own (run biome ci, typecheck, types:check and the web unit tests on every one, in your own worktree, and build the website on each), carrying the documentation of what it changes, and no commit carrying a defect that a later one fixes; the comment policy in every changed source, test and CSS file; docs/measurements.md text other than the figures; docs/security.md (the CSP and the inline style); any new dependency, browser API (the Navigation API, Navigation Timing) and its support as documented; French only in Studio labels and notes and nowhere else in the repository; README.md and DEPLOYMENT.md still consistent with the changed code; docs/PROGRESS.md decisions that the changes make false.' },
+]
+
+phase('Review')
+const reviews = await pipeline(
+  AREAS,
+  (area, _prev, index) => agent(`${COMMON_TEXT(index)}\n\nYour area: ${area.key}.\nSpecification sections: ${area.sections}.\nFocus: ${area.focus}`, { label: `review:${area.key}`, phase: 'Review', schema: FINDINGS }),
+  (review, area, areaIndex) => {
+    if (!review) return { area: area.key, covered: 'REVIEWER FAILED', findings: [] }
+    return parallel(review.findings.map((finding, findingIndex) => () =>
+      parallel((finding.severity === 'minor' ? [0] : [0, 1, 2]).map((i) => () => agent(
+        `${COMMON_TEXT(10 + ((areaIndex * 11 + findingIndex) * 3 + i) % 80)}\n\nAnother reviewer reported the finding below. Your job is to try to REFUTE it (skeptic ${i + 1} of ${finding.severity === 'minor' ? 1 : 3}): re-read the specification sentence and the files, run what is needed, and decide whether it is a real deviation. Default to refuted=true only when the evidence shows the code or docs actually satisfy the specification; if it is real, refuted=false.\n\nFinding: ${JSON.stringify(finding, null, 2)}`,
+        { label: `verify:${area.key}:${finding.title.slice(0, 40)}:${i + 1}`, phase: 'Verify', schema: VERDICT },
+      ))).then((votes) => {
+        const valid = votes.filter(Boolean)
+        const upheld = valid.filter((v) => !v.refuted).length
+        return { ...finding, area: area.key, upheld, votes: valid.length, reasons: valid.map((v) => v.reason) }
+      }),
+    )).then((verified) => ({ area: area.key, covered: review.covered, findings: verified.filter(Boolean) }))
+  },
+)
+
+phase('Completeness')
+const summary = reviews.filter(Boolean).map((r) => `${r.area}: ${r.covered}`).join('\n')
+const critic = await agent(`${COMMON_TEXT(9)}\n\nFour reviewers covered these areas and reported what they checked:\n${summary}\n\nRead the whole specification and the diff ${BASE}..${HEAD}, and list what none of them checked: a changed file no reviewer read, a requirement the changes touch that nobody tested, an engine or viewport left out. Check each yourself and report it as a finding if it fails.`, { label: 'completeness', phase: 'Completeness', schema: FINDINGS })
+const gapFindings = critic ? critic.findings : []
+const gaps = await parallel(gapFindings.map((finding, index) => () => agent(
+  `${COMMON_TEXT(90 + (index % 8))}\n\nA completeness critic reported the finding below. Your job is to try to REFUTE it: re-read the specification sentence and the files, run what is needed, and decide whether it is a real deviation. Default to refuted=true only when the evidence shows the code or docs actually satisfy the specification; if it is real, refuted=false.\n\nFinding: ${JSON.stringify(finding, null, 2)}`,
+  { label: `verify:gap:${finding.title.slice(0, 40)}`, phase: 'Completeness', schema: VERDICT },
+).then((v) => ({ ...finding, area: 'completeness', upheld: v && !v.refuted ? 1 : 0, votes: v ? 1 : 0, reasons: v ? [v.reason] : [] }))))
+
+const all = reviews.filter(Boolean).flatMap((r) => r.findings).concat(gaps.filter(Boolean))
+const needed = (f) => (f.severity === 'minor' || f.area === 'completeness' ? 1 : 2)
+const confirmed = all.filter((f) => f.upheld >= needed(f))
+const rejected = all.filter((f) => f.upheld < needed(f))
+log(`${confirmed.length} findings upheld, ${rejected.length} refuted (completeness critic: ${gapFindings.length} reported)`)
+return { confirmed, rejected, coverage: reviews.filter(Boolean).map((r) => ({ area: r.area, covered: r.covered })) }

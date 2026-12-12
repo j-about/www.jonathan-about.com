@@ -1,0 +1,231 @@
+export const meta = {
+  name: 'sixth-review-fixes',
+  description: 'Fix the findings of the sixth independent review of the final state in two lanes, each verified and corrected until a verification finds nothing open',
+  phases: [
+    { title: 'Gate lane', detail: 'W11: Tab before the gate\'s first frame, the stray tabindex of the load task, the Firefox case of the key-before-first-frame test' },
+    { title: 'History lane', detail: 'W12: typed fragments that name nothing, focus outside the output on Back and Forward, Firefox re-keying, scroll position after a reload, the entries the browser creates' },
+  ],
+}
+
+const REPO = '/home/user/www.jonathan-about.com'
+const S = '/tmp/claude-0/s/735918908498/scratchpad'
+const LOCK = S + '/heavy.lock'
+
+const COMMON_SCOPE = `The branch starts at 47b93cb (branch integrate/final), the state the sixth review examined; git log 119e64b..47b93cb shows the fixes of the fifth review that the sixth review checked, and git log 47b93cb..HEAD shows the work on your branch. The sixth review's full result is ${S}/final6-result.json (result.confirmed, ids E1 to E7 in order; result.coverage says what the reviewers checked and how, including what they found conformant, which your changes must keep); a readable copy with the skeptics' reasons is ${S}/final-fix/r6-findings.md. The reports of the lanes that fixed the fifth review, with their decisions, risks and independent verifications, are ${S}/final-fix/r5-W9.md (focus, history, fragments) and ${S}/final-fix/r5-W10.md (test lists); the fifth review's findings are in ${S}/final-fix/r5-findings.md. The reviewers' probe scripts are under ${S}/r6v0/probe (focus matrix at load, gate, start failure), ${S}/sk-r6v10/probe/tab-before.cjs (Tab before the gate's first frame), ${S}/r6v1/probe (typed fragments, Back and Forward, reload), ${S}/r6v2 (probe copy of the gate test and its logs), ${S}/r6v3/probe (scroll restoration, skip link), ${S}/r6v43, ${S}/r6v46, ${S}/r6v49, ${S}/r6v52, ${S}/r6v76 and ${S}/r6v90 (probes of each finding): reuse them to reproduce (copy them; they point at the reviewers' stacks, which are down, so change ports and paths to yours). Keep every existing test passing. Do not edit docs/measurements.md (the integrator re-measures everything on the final build; report any figure that changes, such as inline script sizes or bundle sizes) and do not cite commit hashes anywhere in the repository (the integrator re-applies the commits, which changes them). The rule the website states (docs/architecture.md, Focus): focus stays on something the visitor can see, and never falls back to the document; the specification asks for WCAG 2.2 AA with visible focus that is never obscured.`
+
+const CHAINS = {
+  gate: {
+    phase: 'Gate lane',
+    worktree: S + '/wt-sh',
+    branch: 'fix/r6-gate',
+    project: 'ja-sh', directusPort: 18769, webPort: 13769, tag: 'sh',
+    verifier: { project: 'ja-wh', directusPort: 18779, webPort: 13779, tag: 'wh' },
+    lanes: [
+      { id: 'W11', title: 'focus around the gate before its first frame, and what the gate tests check in each browser',
+        scope: `${COMMON_SCOPE}
+Read first: apps/web/app/lib/gate.ts (GATE_STYLE, GATE_SCRIPT and its first-frame step), apps/web/app/lib/start.ts (START_SCRIPT: the keydown and mousedown bookkeeping, jaStart.focusMoved, the load task and its helper that focuses a block until blur), apps/web/app/lib/focus.ts (focusUntilBlur), apps/web/app/app.css (the rules under html[data-gate]), apps/web/app/components/Gate.tsx, Terminal.tsx and the component that renders the gate after the terminal, the root document (how GATE_STYLE and the scripts are placed in the head, and when data-gate is set: with the script only, or also without JavaScript), docs/accessibility.md (Gate, Keyboard, test lists), docs/architecture.md (Start, Gate and intro, Focus, test lists), apps/web/e2e/gate.spec.ts with its support files, and the unit tests gate.test.ts and start.test.tsx.
+E1: before the stylesheet applies, a Tab at the gate reaches the terminal's skip link underneath (only the stylesheet hides the page while the gate shows); the stylesheet then hides it, focus falls to the document, the Tab has set focusMoved so connect never takes focus, and the load task's fall-through leaves tabindex="-1" on the fragment's section. Fix it at the root: the page underneath must be unreachable from the first parse while the gate shows (the docs already say focus cannot reach it), without changing what crawlers, visitors without JavaScript, visitors who have seen the intro and the start-failure paths get (check each of them, and that nothing flashes or shifts). Also make the load task remove the tabindex it added when focus did not land, as focusUntilBlur does (unit test). Add browser tests: the stylesheet held, Tab pressed before the gate's first frame, at /legal#terms-of-use and at /: after load focus is on a gate control (the one the Tab reached), never the document, and no element is left with a stray tabindex; check the precondition (the key arrived before the gate's first frame) in each browser where it can be made to hold.
+E6: in Firefox the test 'connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate' presses its key after the gate's first frame (in the test runner Firefox runs that frame before the held stylesheet arrives), but docs/architecture.md and docs/accessibility.md describe the case for every browser, and the comment at gate.spec.ts:602-605 gives a reason that does not match. Find out exactly what Firefox does under the test runner (the reviewer and the skeptic disagree on whether Firefox drops a key sent before its first paint: a standalone launch held the paint, the runner did not), then either make the test hold Firefox's first gate frame so that the precondition is checked there too, or state exactly in both docs and in the comment which browsers check the case and why. Apply the same to the new test of E1.
+The integrator will merge this lane with a history lane that edits apps/web/app/lib/focus.ts, use-screens.ts, scroll.ts and the Focus and test-list paragraphs of the same two documents: keep your edits to what this scope needs.` },
+    ],
+  },
+  history: {
+    phase: 'History lane',
+    worktree: S + '/wt-si',
+    branch: 'fix/r6-history',
+    project: 'ja-si', directusPort: 18770, webPort: 13770, tag: 'si',
+    verifier: { project: 'ja-wi', directusPort: 18780, webPort: 13780, tag: 'wi' },
+    lanes: [
+      { id: 'W12', title: 'focus and scroll on every history entry: typed fragments that name nothing, focus outside the output on Back and Forward, entries Firefox replaces, the place after a reload, and what the docs say of entries the browser creates',
+        scope: `${COMMON_SCOPE}
+Read first: apps/web/app/lib/scroll.ts (keyHistoryEntries, keyHistoryEntry, createdByBrowser, useScrollRestoration, the scroll-restoration listeners), apps/web/app/entry.client.tsx, apps/web/app/lib/use-screens.ts (the first layout of the loaded address, the pop within a page, restored, popWithinPageRef, the layout after each change), apps/web/app/lib/focus.ts (keepFocusOnDisplay, keepFocusedElementOnDisplay, keepFocusOnScreen, focusUntilBlur, seen), apps/web/app/lib/fragment-links.ts, apps/web/app/components/Terminal.tsx (skip link, main, the main-area focus on page changes), docs/architecture.md (Focus, Rendering, test lists), docs/accessibility.md (Screens, Keyboard, test lists), apps/web/e2e/focus.spec.ts and screens.spec.ts with their support files, and the unit tests scroll.test.tsx, focus.test.ts and use-screens tests.
+E2 (a regression of the fifth review's fixes): on a page that scrolls, a fragment typed in the address bar that names no element of the output, typed while focus is further down the page, leaves focus off the display (the entry is now recognised as created by the browser, so the pop rule no longer runs, and the scroll to the top takes focus off the display). Apply the rule to it.
+E3 (present before): on Back and Forward within a page, keepFocusOnDisplay moves focus only when it is on the document or on an element of the output that is not seen; focus outside the output that is off the display (a menu link on a page that scrolls) stays there, against docs/accessibility.md and docs/architecture.md. Make the code follow the documented rule for any focused element the visitor cannot see, as keepFocusedElementOnDisplay already does, without moving focus the visitor can see (the command line, the status bar, a menu link on the display). The reviewer also saw, as a side observation, that Back to a contents-link entry returned Chromium to scrollY 0 rather than the 208 where that entry was left: reproduce it and fix it if it is a defect of the documented rule (Back and Forward return to the entry's place).
+E4 (Firefox): page.goto (or location.assign) of the address already shown, with a fragment, makes Firefox replace the entry with one whose state is null without any popstate; Back to it later is then taken for a new typed fragment and does not return to its place, against the createdByBrowser JSDoc and docs/architecture.md. Fix it at the root (find which event, if any, Firefox fires for that replacement in the Playwright 1.65.2 image: hashchange, scroll, the Navigation API, pageswap/pagereveal; give the entry back the key of the location shown as soon as it loses it), so that Back and Forward return to the place in all three engines; only if no event lets the website see it, make the JSDoc and the docs state the Firefox exception exactly and record it as a departure with your evidence.
+E5 (present before): useScrollRestoration applies the recorded position of the first location shown before the terminal's first layout makes a page that scrolls tall enough, so the browser clamps it to 0 and nothing applies it again; after a reload of /legal at 640x360 scrolled to 900, the page is at 0 in all three engines, against the scroll.ts header. Make a reload return to the recorded place of its entry, also of an entry with a fragment, once the first layout has made the page tall enough, consistently with what docs/architecture.md says about the first location shown and with the start script's focus rule at load (focus on the display after the scroll); keep the browser's scroll restoration off as now. Cover the case where the application cannot start (the page laid out as a document by the start script): say what happens there and make the docs exact.
+E7: docs/architecture.md (Rendering) says each entry the browser creates, a link it follows included, is a new location whose section the terminal shows and focuses; for a link the browser follows itself (its fragment names nothing in the output, such as the skip link to main), the terminal shows and focuses nothing and the browser focuses the target. Make the docs exact, and make sure the E2 change keeps the skip link's behaviour (main focused, on the display) in all three engines, at 1280x800, 640x360 and 320x568.
+Test each case in all six projects where it applies (unit tests for the logic; browser tests at 640x360 where the page scrolls and at 1280x800 and 320x568 where it is split), and check that the coverage the sixth reviewers found conformant still holds (typed fragments one after another, Back and Forward across contents links and typed fragments, Back from another page, client-side navigation away and back, the skip link, the X4 scroll-restoration test).
+The integrator will merge this lane with a gate lane that edits apps/web/app/lib/gate.ts, start.ts, gate.spec.ts and the Gate, Start and test-list paragraphs of the same two documents: keep your edits to what this scope needs.` },
+    ],
+  },
+}
+
+const SCHEMA_LANE = {
+  type: 'object',
+  properties: {
+    branch: { type: 'string' },
+    head: { type: 'string' },
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          status: { type: 'string', enum: ['fixed', 'not_reproduced', 'recorded_for_progress'] },
+          what: { type: 'string' },
+          tests: { type: 'string' },
+        },
+        required: ['id', 'status', 'what', 'tests'],
+      },
+    },
+    commits: { type: 'array', items: { type: 'string' } },
+    verification: { type: 'string' },
+    progress_notes: { type: 'string' },
+    risks: { type: 'string' },
+  },
+  required: ['branch', 'head', 'findings', 'commits', 'verification', 'progress_notes', 'risks'],
+}
+
+const SCHEMA_VERIFY = {
+  type: 'object',
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          resolved: { type: 'boolean' },
+          evidence: { type: 'string' },
+        },
+        required: ['id', 'resolved', 'evidence'],
+      },
+    },
+    regressions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          file: { type: 'string' },
+          severity: { type: 'string', enum: ['blocker', 'major', 'minor'] },
+          summary: { type: 'string' },
+          scenario: { type: 'string' },
+          fix: { type: 'string' },
+        },
+        required: ['file', 'severity', 'summary', 'scenario', 'fix'],
+      },
+    },
+    verdict: { type: 'string' },
+  },
+  required: ['findings', 'regressions', 'verdict'],
+}
+
+function environmentText(stack) {
+  return `
+SESSION ENVIRONMENT (cloud container; read it carefully)
+- 4 CPUs and 16 GB shared with up to three other agents. Wrap EVERY full browser suite (website host or container run, intro and sound browser suites), every Lighthouse run, and every Directus integration or Studio suite in: flock ${LOCK} <command>. This serialises heavy runs between agents. Never run two of them yourself at once.
+- The container can restart: if docker info fails, start the daemon with: start-stop-daemon --start --background --no-close --exec /usr/bin/dockerd --pidfile /var/run/docker-ssd.pid --make-pidfile -- -p /var/run/docker.pid >> /var/log/docker.log 2>&1 (remove stale /var/run/docker-ssd.pid and /var/run/docker.pid first), then restart your own stack. Commit each finished fix as soon as it passes its checks, so that a restart loses no work.
+- Foreground sleep is not available: wait with bounded until-loops (timeout 600 bash -c 'until <check>; do :; done' with a short sleep inside the loop is fine) or background commands.
+- Docker images: build from your worktree with: docker build --network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --build-arg https_proxy=$HTTPS_PROXY --build-arg NODE_IMAGE=session/node26-ca -f apps/web/Dockerfile -t jonathan-about-web:${stack.tag} . (and the same with apps/directus/Dockerfile and jonathan-about-directus:${stack.tag}). The NODE_IMAGE override and proxy arguments are needed only in this session (its HTTPS proxy re-signs TLS); never commit them. For the same reason scripts/stack.sh up cannot build here; CI's local-stack job runs it.
+- Your stack: Compose project ${stack.project}, DIRECTUS_PORT=${stack.directusPort}, WEB_PORT=${stack.webPort}. Create ${S}/stack-${stack.tag}/.env as a copy of ${S}/stack-web/.env with those two ports, and ${S}/stack-${stack.tag}/override.yaml setting image: jonathan-about-directus:${stack.tag} for service jonathan-about-directus and image: jonathan-about-web:${stack.tag} for jonathan-about-web. Start: docker compose -p ${stack.project} --env-file ${S}/stack-${stack.tag}/.env -f compose.yaml -f ${S}/stack-${stack.tag}/override.yaml up -d --no-build --wait (from your worktree). Rebuild the images and recreate containers after code changes; use down -v for a clean database. Never stop, restart or modify any other Compose project (ja-int and every other ja-* project belong to others). Bring your stack down with -v when you finish.
+- Website e2e: E2E_ENV_FILE=${S}/stack-${stack.tag}/.env E2E_COMPOSE_PROJECT=${stack.project} E2E_COMPOSE_FILE=<compose.yaml and your override, joined with ':'; read apps/web/e2e/support/stack.ts> CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome pnpm --filter @jonathan-about/web test:e2e -- --trace off (Chromium projects, on the host), then pnpm --filter @jonathan-about/web test:e2e:container with the same variables (Firefox and WebKit in the Playwright image). Read apps/web/e2e/container.sh, the intro and sound container scripts, apps/directus/package.json and .github/workflows/ci.yml for the exact commands CI runs, including the Directus integration and Studio suites; check how they pick ports and project names before running them so that they never touch another agent's stack.
+- Ad-hoc browser scripts: require('playwright') with NODE_PATH=/opt/node-tools/node_modules; Chromium at /opt/pw-browsers/chromium-1243/chrome-linux64/chrome. The website treats the HeadlessChrome user agent as a crawler (no gate): set a regular Chrome user agent string to see the gate and the intro.
+- Actionlint: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 ; shellcheck: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable <files>.
+`
+}
+
+const RULES = `
+RULES
+- The build specification is ${S}/prompt.txt: read the sections your findings cite, word for word (experience_spec from line 63, cms_spec from line 182, deployment_contract from line 246, engineering_standards from line 375, content_seed from line 398), and the parts of the docs and code involved, before changing anything. The specification wins over the docs and the current code.
+- Fix properly, at the root cause, to enterprise standards: strict TypeScript, no any, no casts or non-null assertions that hide a real case, small cohesive modules, tests that fail before the fix and pass after it (say so in your report), no flaky waits. Never skip, disable or loosen a test to get green; change an existing assertion only when the behaviour it checks legitimately changes, and say why.
+- For every GitHub-hosted dependency piece you implement against (React, React Router, Vite, Rolldown, Directus, Pino, Playwright, three.js, Vue, Cookiebot/GTM docs if on GitHub, etc.), consult BOTH Context7 AND DeepWiki (at most 3 searches each per piece), and confirm against the installed sources in node_modules or inside the built image.
+- Pins: Directus 12.7.0, Node.js 26.14.0, TypeScript 7.0.2, React 19.3.1, Vue.js 3.5.47, Three.js 0.187.0, never substituted. Add a dependency only if indispensable: latest stable, exact version, then pnpm install, pnpm install --frozen-lockfile, pnpm peers check and pnpm audit --audit-level moderate must pass. Docker images pinned by digest.
+- Language: everything in the repository is in English (code, docs, commit messages), except Studio labels and help notes in the versioned configuration, which are in French. Website content stays in English.
+- Comment policy: comments only explain the code and how it works; never decisions, changes, history, review findings or future work. No finding ids (R12, G3) anywhere in the repository.
+- Documentation: every doc you touch, and every doc that describes what you changed (README.md, DEPLOYMENT.md, docs/*.md, .env.example files), must match the code exactly: names, paths, numbers, commands. Prose wrapped at 100 columns like the neighbouring text; Markdown tables aligned (python3 ${S}/mdtable.py has format_table/parse_table helpers); pnpm exec biome ci . clean.
+- Do NOT edit docs/PROGRESS.md (the integrator owns it). Put what must be recorded there (departures from the specification with reasons, open questions for Jonathan written in French and addressing him with "tu", manual checks) in progress_notes.
+- Nothing secret enters the repository. The repository is public under MIT: nothing whose licence forbids redistribution. Do not consult the live website www.jonathan-about.com in any form (live site, search results, archives, caches).
+- Git: work only in your worktree on its branch; never push, never touch master, never rewrite history, no tags. Conventional Commits, small and coherent, each leaving the branch green (biome, typecheck, unit tests). The lefthook pre-commit hook runs biome and gitleaks: never bypass it. End every commit message with exactly these two lines after a blank line:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0149y61TVKd4vcL4KZ89F6Xx
+  Never put a model identifier anywhere else. Leave git status clean at the end.
+`
+
+const VERIFY_LIST = `
+VERIFICATION (run all of it on your final commit and report exact numbers): pnpm exec biome ci . ; shellcheck on the shell scripts CI checks ; actionlint ; pnpm typecheck ; pnpm types:check ; pnpm --filter @jonathan-about/fonts build:check ; pnpm --filter @jonathan-about/share-image check ; pnpm test ; pnpm --filter @jonathan-about/web build && pnpm --filter @jonathan-about/web bundle-size ; pnpm audit --audit-level moderate ; images rebuilt from your final commit ; the website e2e suite on the host (Chromium projects) and in the container (Firefox and WebKit) against your stack ; the Directus integration and Studio suites if anything under apps/directus or the configuration changed ; the intro and sound browser suites if packages/intro or packages/sound changed ; Lighthouse (apps/web/scripts/lighthouse.sh with CHROME_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome) if anything the website serves changed ; git status clean.
+`
+
+const RESUME_NOTE = ''
+
+function laneBrief(chain, lane, previous) {
+  return `
+You are lane ${lane.id} (${lane.title}) of the fix pass that follows the independent review of the final state of the monorepo ${REPO} (public MIT repository, pnpm 12.29.0 workspace, Biome 2.6.10, SHA-256 git objects). The sixth independent review of the final state (commit 47b93cb) is complete; you fix some of its findings.
+
+Work ONLY in the existing git worktree ${chain.worktree}, on its branch ${chain.branch} (cd there first; dependencies are installed; do not create another worktree or branch). ${previous ? 'Earlier stages already committed on this branch; build on their work (git log 47b93cb..HEAD) and do not undo it unless it is wrong.' : 'The branch starts at 47b93cb, the reviewed state (branch integrate/final).'}
+
+${previous ? '' : RESUME_NOTE}
+
+YOUR FINDINGS: read ${S}/final-fix/${lane.id}.json in full. Each entry has the specification text, the reviewer's evidence (with reproduction steps) and a suggested fix. Adversarial verifiers upheld each of them (their notes are in the reasons field); still confirm each one yourself before fixing it. Suggested fixes are suggestions: implement the correct fix according to the specification. For each finding: reproduce it first on your own stack or with a test; fix it at the root; add or strengthen the test that proves it; if you cannot reproduce it after a serious attempt, or it is not a defect according to the specification, say so with your evidence (status not_reproduced). Use status recorded_for_progress only for something that cannot be fixed in the repository and give the exact text to record.
+
+SCOPE GUIDANCE FROM THE INTEGRATOR:
+${lane.scope}
+
+While you work, if you notice another real defect against the specification in the code you touch, fix it too and list it under an extra id X1, X2, ...
+${RULES}${environmentText(chain)}${VERIFY_LIST}
+FINAL ANSWER: the structured report. findings: one entry per id of your file (plus X entries), with what you changed (files, approach) and which tests prove it (test names, before/after). commits: one line each (short hash and subject). verification: every command with its exact result (counts, sizes, scores). progress_notes: what the integrator must record in docs/PROGRESS.md (departures with reasons, open questions for Jonathan in French, manual checks). risks: anything not verified or fragile.
+`
+}
+
+function verifyBrief(chain, lane, report) {
+  const v = chain.verifier
+  return `
+You are an independent verifier. Lane ${lane.id} (${lane.title}) has just committed fixes for the findings in ${S}/final-fix/${lane.id}.json on branch ${chain.branch} in the worktree ${chain.worktree}. Do not trust its report (below): check each finding yourself on the lane's code, and hunt for regressions its changes introduced.
+
+The lane's branch starts at 47b93cb; its own work is 47b93cb..HEAD. Do not modify the lane worktree or its branch (read only: git -C ${chain.worktree} diff 47b93cb...HEAD, git log, read files, run its tests). To run things that write (builds, a stack), build images from the worktree with your own tags and run your own stack; if you need a writable checkout, create one with git worktree add --detach ${S}/verify-${v.tag} ${chain.branch} and remove it at the end.
+
+For each finding of the file: re-run the reviewer's reproduction (or an equivalent) against a stack built from the lane's HEAD, read the diff, and decide whether the defect is gone according to the specification (${S}/prompt.txt; read the cited section word for word), not according to the lane's own reading. A finding marked not_reproduced or recorded_for_progress is resolved only if you agree with the reason after trying yourself. Then look for regressions caused by the lane's diff: behaviour, accessibility (axe, keyboard, focus), performance budgets, CSP, tests weakened or skipped, docs that no longer match the code, comment policy (comments only explain code; no decisions, history or finding ids), English in the repository except French Studio labels and notes, Conventional Commits with the two trailer lines, no commit hash cited in the repository. Report only what you substantiated, each regression with a concrete failure scenario and fix.
+${environmentText({ ...v })}
+Your own stack uses project ${v.project} and ports ${v.directusPort}/${v.webPort} and image tags :${v.tag}; bring it down with -v at the end. Use the flock rule for heavy suites. Run at least the suites that cover what the lane changed, on the lane's HEAD.
+
+LANE REPORT:
+${JSON.stringify(report, null, 1)}
+`
+}
+
+function fixBrief(chain, lane, report, verification) {
+  return `
+${laneBrief(chain, lane, true)}
+
+YOU ARE NOW THE CORRECTION STAGE of lane ${lane.id}. The lane already committed on ${chain.branch}; an independent verifier then checked it. Its result follows: findings it judged unresolved, and regressions. For each item: verify it yourself; if real, fix it properly with a test; if not real, explain precisely why. Then run the whole VERIFICATION list on the final commit. Your final report covers the whole lane (all ids of ${S}/final-fix/${lane.id}.json plus X entries), with the statuses as they stand after your work.
+
+LANE REPORT BEFORE YOUR STAGE:
+${JSON.stringify(report, null, 1)}
+
+VERIFIER RESULT:
+${JSON.stringify(verification, null, 1)}
+`
+}
+
+async function runLane(chain, lane, previous) {
+  const report = await agent(laneBrief(chain, lane, previous), { label: 'fix:' + lane.id, phase: chain.phase, schema: SCHEMA_LANE })
+  if (!report) {
+    log(lane.id + ': the lane agent returned nothing')
+    return { lane: lane.id, stages: [] }
+  }
+  const stages = [{ kind: 'report', result: report }]
+  let current = report
+  for (let round = 1; round <= 4; round += 1) {
+    const verification = await agent(verifyBrief(chain, lane, current), { label: 'verify' + round + ':' + lane.id, phase: chain.phase, schema: SCHEMA_VERIFY })
+    stages.push({ kind: 'verification', round, result: verification })
+    const open = verification ? verification.findings.filter((f) => !f.resolved).length + verification.regressions.length : -1
+    log(lane.id + ': ' + (verification ? open + ' open item(s) after verification ' + round : 'verifier ' + round + ' returned nothing'))
+    if (open === 0 || round === 4) break
+    const correction = await agent(fixBrief(chain, lane, current, verification), { label: 'correct' + round + ':' + lane.id, phase: chain.phase, schema: SCHEMA_LANE })
+    if (!correction) {
+      log(lane.id + ': correction ' + round + ' returned nothing')
+      break
+    }
+    stages.push({ kind: 'correction', round, result: correction })
+    current = correction
+  }
+  return { lane: lane.id, stages }
+}
+
+const results = await parallel(Object.values(CHAINS).map((chain) => async () => {
+  const out = []
+  for (const [index, lane] of chain.lanes.entries()) {
+    out.push(await runLane(chain, lane, index > 0))
+  }
+  return out
+}))
+return results.filter(Boolean).flat()

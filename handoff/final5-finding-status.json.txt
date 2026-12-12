@@ -1,0 +1,36 @@
+{
+ "D1": {
+  "commit": "dec816e",
+  "lane": "W9"
+ },
+ "D2": {
+  "commit": "d23515b",
+  "lane": "W9"
+ },
+ "D3": {
+  "commit": "dec816e",
+  "lane": "W9"
+ },
+ "D4": {
+  "commit": "a0fffda",
+  "lane": "W9",
+  "with": [
+   "5393c68 (a key of its own for each entry the browser creates)",
+   "1241d77 (scroll restoration off on every entry popstate reports)"
+  ]
+ },
+ "D5": {
+  "commit": "7205ec9",
+  "lane": "W10"
+ },
+ "D6": {
+  "commit": "47b93cb",
+  "lane": "W10"
+ },
+ "lane-found": {
+  "X1": "5393c68",
+  "X2": "dec816e",
+  "X3": "a0fffda",
+  "X4": "1241d77 (written after the lane's last verification; never checked independently)"
+ }
+}

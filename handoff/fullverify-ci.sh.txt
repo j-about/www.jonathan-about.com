@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Full local verification of a worktree: images, stack, every browser suite CI runs.
+# Usage: fullverify.sh <worktree> <tag> <project> <envdir> <logdir>
+set -u
+wt="$1"; tag="$2"; project="$3"; envdir="$4"; logdir="$5"
+S=/tmp/claude-0/s/735918908498/scratchpad
+CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome
+mkdir -p "$logdir"; sum="$logdir/summary.txt"; : > "$sum"
+step() { echo "$(date -u +%H:%M:%S) $*" >> "$sum"; }
+cd "$wt"
+step "HEAD $(git log -1 --format='%h %s')"
+for app in directus web; do
+  if docker build --network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --build-arg https_proxy=$HTTPS_PROXY --build-arg NODE_IMAGE=session/node26-ca -f apps/$app/Dockerfile -t jonathan-about-$app:$tag . > "$logdir/build-$app.log" 2>&1; then step "image $app ok"; else step "image $app FAIL"; exit 1; fi
+done
+compose=(docker compose -p "$project" --env-file "$envdir/.env" -f compose.yaml -f "$envdir/override.yaml")
+"${compose[@]}" down -v > /dev/null 2>&1
+if "${compose[@]}" up -d --no-build --wait > "$logdir/up.log" 2>&1; then step "stack up ok"; else step "stack up FAIL"; exit 1; fi
+set -a; . "$envdir/.env"; set +a
+export E2E_ENV_FILE="$envdir/.env" E2E_COMPOSE_PROJECT="$project" E2E_COMPOSE_FILE="$wt/compose.yaml:$envdir/override.yaml" CHROMIUM_EXECUTABLE_PATH=$CHROME
+run() { name="$1"; shift; if flock $S/heavy.lock "$@" > "$logdir/$name.log" 2>&1; then r=ok; else r=FAIL; fi; step "$name $r: $(grep -hE '^\s+[0-9]+ (passed|failed|skipped|flaky)|Tests +[0-9]+|Test Files' "$logdir/$name.log" | tr -s ' ' | tr '\n' ';')"; }
+run studio env STUDIO_URL="http://localhost:${DIRECTUS_PORT}" pnpm --filter @jonathan-about/directus test:studio
+run web-container pnpm --filter @jonathan-about/web test:e2e:container
+run web-host env E2E_BROWSERS=chromium,chromium-mobile pnpm --filter @jonathan-about/web test:e2e
+run lighthouse env CHROME_PATH=$CHROME pnpm --filter @jonathan-about/web lighthouse "http://localhost:${WEB_PORT}"
+"${compose[@]}" down -v > /dev/null 2>&1; step "stack down"
+run directus-integration env DIRECTUS_IMAGE=jonathan-about-directus:$tag pnpm --filter @jonathan-about/directus test:integration
+run intro-browser pnpm --filter @jonathan-about/intro test:browser:container
+run sound-browser pnpm --filter @jonathan-about/sound test:browser:container
+step DONE

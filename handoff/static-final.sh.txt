@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Static CI checks on a worktree, under the heavy lock.
+set -u
+wt="$1"; out="$2"
+S=/tmp/claude-0/s/735918908498/scratchpad
+cd "$wt"; : > "$out"
+c() { name="$1"; shift; if "$@" > "$S/static-$name.log" 2>&1; then echo "$name ok" >> "$out"; else echo "$name FAIL" >> "$out"; fi; }
+flock $S/heavy.lock bash -c "true"
+c biome pnpm exec biome ci .
+c shellcheck docker run --rm -v "$wt:/mnt" -w /mnt koalaman/shellcheck:stable scripts/*.sh packages/*/e2e/*.sh apps/*/e2e/*.sh apps/*/scripts/*.sh
+c actionlint docker run --rm -v "$wt:/repo" -w /repo rhysd/actionlint:1.7.12
+c typecheck pnpm typecheck
+c types pnpm types:check
+c fonts pnpm --filter @jonathan-about/fonts build:check
+c share-image pnpm --filter @jonathan-about/share-image check
+c test pnpm test
+c build pnpm --filter @jonathan-about/web build
+c bundle pnpm --filter @jonathan-about/web bundle-size
+c audit pnpm audit --audit-level moderate
+c audit-signatures pnpm audit signatures
+c peers pnpm peers check
+if [ -d "$wt/.git" ]; then c gitleaks docker run --rm -v "$wt:/repo" -w /repo zricethezav/gitleaks:v8.30.1 git --redact --no-banner /repo; else echo "gitleaks skipped (worktree; run on the main checkout)" >> "$out"; fi
+grep -hoE 'Tests +[0-9]+ passed' "$S/static-test.log" | awk '{s+=$2} END {print "unit tests passed: " s}' >> "$out"
+tail -5 "$S/static-bundle.log" >> "$out"
+echo DONE >> "$out"

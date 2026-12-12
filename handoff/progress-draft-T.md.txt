@@ -1,0 +1,49 @@
+### Review of `a4e951a`
+
+The independent review of `a4e951a` (nine reviewers, one per area of the specification; three
+skeptics for each major finding and one for each minor finding; then a completeness critic and one
+skeptic for each of its findings; 34 agents) upheld 16 findings, 15 distinct defects, and refuted 2.
+Three fix lanes worked in separate worktrees; an independent verifier checked each lane against the
+specification, and a correction stage fixed what it raised. The lanes' commits are integrated one
+topic per commit; before the push, `biome ci`, `typecheck`, `types:check` and `pnpm test` passed on
+each of them.
+
+| ID  | Area                      | Severity | Finding | Resolution |
+| --- | ------------------------- | -------- | ------- | ---------- |
+| T1  | intro                     | minor    | On phones narrower than about 390 CSS px the name is set on two lines, which the specification does not allow and the docs do not mention | fixed in `943c223` |
+| T2  | terminal-pages            | major    | Skipping the intro before the application has hydrated does not start the hum | fixed in `cda8f96` |
+| T3  | terminal-pages            | minor    | A `typing.ts` comment gives the sum of the two durations as 400 ms; it is 380 ms | fixed in `2b64daa` |
+| T4  | accessibility             | major    | In WebKit, the keyboard cannot reach the ASCII logo box that scrolls when the application cannot start (axe: scrollable-region-focusable, serious) | fixed in `c02c984` |
+| T5  | accessibility             | minor    | On a first visit to an address with a fragment, the gate's connect button does not have focus, against docs/accessibility.md | fixed in `5eb3e78` |
+| T6  | accessibility             | minor    | In a split page, Back or Forward to an entry with a fragment focuses the first block of the screen, not the section of the address | fixed in `bbb157e` |
+| T7  | performance-seo-analytics | minor    | docs/intro.md says the library-mode bundle without inlined fonts is the code the website loads, but the website's intro chunks are smaller | fixed in `c12e9fd` |
+| T8  | cms                       | major    | ascii-art warns only past 36 columns, but a desktop browser with classic scroll bars fits 35 at 320 × 568: a 36-column logo is drawn smaller with no warning | fixed in `e3ae9bc` |
+| T9  | cms                       | minor    | The ascii-art counters, warning and preview measure trailing whitespace and blank edge lines that the website strips | fixed in `dc14cfd` |
+| T10 | cms                       | minor    | After a first start, Directus still counts the suspended service account as a seat (2 in use) until its system cache is cleared | fixed in `3e8f9db` |
+| T11 | security                  | minor    | docs/security.md says the Tag Manager `frame-src` source is for "the noscript frame", but the website renders no Tag Manager noscript frame | fixed in `3b6d672` (the source stays; the reason Google's guide gives is recorded) |
+| T12 | documentation             | minor    | A `typing.ts` comment gives the wrong total for the page change: 400 ms, but the code adds up to 380 ms | fixed in `2b64daa` (same defect as T3) |
+| T13 | engineering               | minor    | This file says every commit integrated since `197f93f` passed the checks of CI, but only `f5deaa7` ran in CI and four checks ran on each commit | fixed: [Review of `197f93f`](#review-of-197f93f) |
+| T14 | engineering               | minor    | The verification log lists `pnpm peers check` as a check of CI, which CI does not run, and leaves out `pnpm audit signatures`, which CI runs | fixed: [verification log](#verification-log) |
+| T15 | engineering               | minor    | `6c2e19a` changed the `<head>` of every document but left docs/security.md and docs/architecture.md wrong until `f5deaa7`, and [published history](#published-history) does not record it | recorded: [published history](#published-history) |
+| T16 | completeness              | minor    | vite was pinned at 8.4.1, although 8.4.2, a stable release, came out about 10.5 hours before vite was added | fixed in `6e9df93` |
+
+Refuted:
+
+- "`PORT`, which the Directus startup runtime and health check read, is missing from
+  `apps/directus/.env.example` and the variable table of `DEPLOYMENT.md`": `PORT` is a default of
+  Directus (8055) that nothing in the deployment sets; the runtime and the health check read it only
+  to follow where Directus listens, as they rely on `HOST` and the other upstream defaults, which no
+  `.env.example` lists.
+- "The local stack sets `TELEMETRY` for Directus, but neither `apps/directus/.env.example` nor
+  `DEPLOYMENT.md` lists it": only the local Compose file and the integration tests set it; production
+  keeps the default of Directus, telemetry on, as the specification expects (Directus needs outbound
+  HTTPS for licence validation and telemetry), and the `.env.example` files describe production.
+
+The lanes and the integration found more defects; each is fixed in the commit named, with its
+tests:
+
+| ID  | Found while fixing | Resolution |
+| --- | ------------------ | ---------- |
+| X10 | Under WCAG text spacing, buttons fell below 24 px high, and below 44 px on touch screens | fixed in `bcf015c` |
+| X11 | A completion candidate `cd projects/<slug>` with a 64-character slug widened a 320 px page | fixed in `1405d31` |
+| X12 | pnpm was pinned at 12.26.0, although 12.28.0 was the latest stable release when it was set | fixed in `31d89cc` (pnpm 12.29.0) |

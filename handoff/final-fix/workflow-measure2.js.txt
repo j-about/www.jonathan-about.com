@@ -1,0 +1,147 @@
+export const meta = {
+  name: 'final-measurements-2',
+  description: 'Re-measure the website on the final integrated build and write the measurement docs commit, verified independently and then corrected',
+  phases: [
+    { title: 'Measure', detail: 'measurements on the final build and one docs commit' },
+  ],
+}
+
+const REPO = '/home/user/www.jonathan-about.com'
+const S = '/tmp/claude-0/s/735918908498/scratchpad'
+const LOCK = S + '/heavy.lock'
+const A = args || {}
+const BASE = A.base
+const WT = S + '/wt-meas2'
+const BRANCH = 'docs/final-measure-2'
+const OUT = S + '/meas2'
+
+const SCHEMA_MEASURE = {
+  type: 'object',
+  properties: {
+    head: { type: 'string' },
+    commits: { type: 'array', items: { type: 'string' } },
+    figures: { type: 'string' },
+    docs_changed: { type: 'string' },
+    defects_found: { type: 'string' },
+    progress_notes: { type: 'string' },
+    verification: { type: 'string' },
+    risks: { type: 'string' },
+  },
+  required: ['head', 'commits', 'figures', 'docs_changed', 'defects_found', 'progress_notes', 'verification', 'risks'],
+}
+
+const SCHEMA_VERIFY = {
+  type: 'object',
+  properties: {
+    checked: { type: 'string' },
+    issues: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          file: { type: 'string' },
+          severity: { type: 'string', enum: ['blocker', 'major', 'minor'] },
+          summary: { type: 'string' },
+          evidence: { type: 'string' },
+          fix: { type: 'string' },
+        },
+        required: ['file', 'severity', 'summary', 'evidence', 'fix'],
+      },
+    },
+    verdict: { type: 'string' },
+  },
+  required: ['checked', 'issues', 'verdict'],
+}
+
+function environmentText(stack) {
+  return `
+SESSION ENVIRONMENT (cloud container; read it carefully)
+- 4 CPUs and 16 GB shared with other agents. Wrap EVERY full browser suite, every Lighthouse run, every timing measurement and every Directus integration or Studio suite in: flock ${LOCK} <command>. Timings measured while another heavy run holds the CPU are not valid: always measure under the lock, and say in the docs, as the existing text does, that the host is shared.
+- Foreground sleep is not available: wait with bounded until-loops (timeout 600 bash -c 'until <check>; do :; done' with a short sleep inside the loop) or background commands.
+- Docker images: build from the worktree with: docker build --network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --build-arg https_proxy=$HTTPS_PROXY --build-arg NODE_IMAGE=session/node26-ca -f apps/web/Dockerfile -t jonathan-about-web:${stack.tag} . (and the same with apps/directus/Dockerfile and jonathan-about-directus:${stack.tag}). The NODE_IMAGE override and proxy arguments are needed only in this session (its HTTPS proxy re-signs TLS); they do not change what the images contain, and they are never committed.
+- Your stack: Compose project ${stack.project}, DIRECTUS_PORT=${stack.directusPort}, WEB_PORT=${stack.webPort}. Create ${S}/stack-${stack.tag}/.env as a copy of ${S}/stack-web/.env with those two ports, and ${S}/stack-${stack.tag}/override.yaml setting image: jonathan-about-directus:${stack.tag} for service jonathan-about-directus and image: jonathan-about-web:${stack.tag} for jonathan-about-web. Start: docker compose -p ${stack.project} --env-file ${S}/stack-${stack.tag}/.env -f compose.yaml -f ${S}/stack-${stack.tag}/override.yaml up -d --no-build --wait (from the worktree), after down -v for a clean, freshly seeded database. Never stop, restart or modify any other Compose project (every other ja-* project belongs to someone else). Bring your stack down with -v when you finish, and remove your images.
+- Website e2e: E2E_ENV_FILE=${S}/stack-${stack.tag}/.env E2E_COMPOSE_PROJECT=${stack.project} E2E_COMPOSE_FILE=<compose.yaml and the override, joined with ':'; read apps/web/e2e/support/stack.ts> E2E_BROWSERS=chromium,chromium-mobile CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome pnpm --filter @jonathan-about/web test:e2e (host run, as CI's job, with Playwright's default trace setting), then pnpm --filter @jonathan-about/web test:e2e:container with the same variables except E2E_BROWSERS (Firefox and WebKit in the Playwright image). Read .github/workflows/ci.yml for the exact commands CI runs.
+- Lighthouse: apps/web/scripts/lighthouse.sh with CHROME_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome against your stack (read the script for its variables).
+- Ad-hoc browser scripts: require('playwright') with NODE_PATH=/opt/node-tools/node_modules; Chromium at /opt/pw-browsers/chromium-1243/chrome-linux64/chrome. The website treats the HeadlessChrome user agent as a crawler (no gate): set a regular Chrome user agent to see the gate. ${S}/meas/scripts/start-timing.cjs is the script that measured the start of the application at 0a94754; read it, adapt its port, and keep its method.
+`
+}
+
+const RULES = `
+RULES
+- The build specification is ${S}/prompt.txt (engineering_standards from line 375 and the definition of done from line 17 cover measurements). The specification wins over the docs.
+- Language: everything in the repository is in English. Comment policy and docs policy: docs state facts that match the code and the measurements exactly (names, paths, numbers, commands, dates, builds). Prose wrapped at 100 columns like the neighbouring text; Markdown tables aligned (python3 ${S}/mdtable.py has format_table/parse_table helpers); pnpm exec biome ci . clean.
+- Do NOT edit docs/PROGRESS.md (the integrator owns it): report the figures it needs.
+- Do not consult the live website www.jonathan-about.com in any form.
+- Git: work only in ${WT} on branch ${BRANCH}; never push, never touch master or any other branch, never rewrite history, no tags. Conventional Commits. The lefthook pre-commit hook runs biome and gitleaks: never bypass it. End every commit message with exactly these two lines after a blank line:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0149y61TVKd4vcL4KZ89F6Xx
+  Never put a model identifier anywhere else. Leave git status clean at the end.
+- Save every raw output you quote (bundle-size output, Lighthouse JSON summaries, playwright --list counts, run logs, header dumps, timing results) under ${OUT}/ with clear names, so that a verifier can check each figure against its source.
+`
+
+function measureBrief() {
+  return `
+You write the final measurement commit of the monorepo ${REPO} (public MIT repository, pnpm 12.29.0 workspace, Biome 2.6.10, SHA-256 git objects). The code is final at commit ${BASE} (branch integrate/final): every fix of the last two reviews is in it. Your commit changes documentation only; it measures the build of ${BASE}.
+
+Work ONLY in the git worktree ${WT}, on branch ${BRANCH}, which starts at ${BASE} (cd there first; run pnpm install --frozen-lockfile --offline if node_modules is missing). Do not change any code, test or configuration. If measuring reveals a defect (a budget exceeded, a failing test, a figure that contradicts the specification), do not fix it: report it under defects_found with evidence.
+
+WHAT TO DO
+docs/measurements.md was last measured at commit 0a94754 (2026-12-10). Since then the commits 0a94754..${BASE} changed the website (the gate's inline script, the start script, the sound engine, the CSS, focus code, vite 8.4.2 with rolldown 1.4.0, pnpm 12.29.0), the intro engine (the title on one line, a new 320x568 screenshot test) and the tests. Re-measure on the build of ${BASE}, with the methods the document already describes and the scripts that took the 0a94754 measurements (${S}/meas/scripts: chunk-sizes.mjs, composition.mjs, inline-head.ts, inline-head-many.ts, start-timing.cjs, browser-suites.sh, lh_summary.py, fmt_table.py; read them and adapt only ports and paths), every figure dated to 0a94754 or that depends on the build:
+   - pnpm --filter @jonathan-about/web build && pnpm --filter @jonathan-about/web bundle-size: per page, Brotli and gzip, files per page, the 100 kB budget; the client entry's composition from its source map;
+   - the inline content of <head>: START_SCRIPT, GATE_SCRIPT and GATE_STYLE, raw, gzip and Brotli each, and the elements of /skills as served, over 20 responses each, with and without the gate; the derived sums in the text below the table;
+   - the intro chunks (intro-<hash>.js, three-<hash>.js, both) and the docs/intro.md measure:bundle table (pnpm --filter @jonathan-about/intro measure:bundle);
+   - the document headers of /skills (total, CSP) and the Brotli body over 20 requests;
+   - Lighthouse: the content audit (7 URLs, 3 runs each) and the gate audit (3 runs): every category score, LCP, CLS, TBT range, and the bytes of script transferred per content page and on the gate (apps/web/scripts/lighthouse.sh);
+   - the start of the application, with start-timing.cjs: Lighthouse's mid-range phone, CPU slowdown none, 4, 6, 10 and 20 times, the 7 pages, 3 loads each in a new context, with and without the gate; min, median, max, loads over 3 s, and whether window.jaStart.failed ever became true;
+   - browser tests: per Playwright project, the number of tests (playwright test --list) for apps/web, packages/intro, packages/sound and the Studio suite; then the CI-like runs in the order of CI's browser job (the Studio tests; test:e2e:container; test:e2e with E2E_BROWSERS=chromium,chromium-mobile), run as CI runs them (Playwright's default trace setting, not --trace off), with passed, skipped, flaky and time; then packages/intro test:browser:container and packages/sound test:browser:container (restore every file they rewrite under packages/intro/e2e/__screenshots__ and docs/measurements/ with git checkout before you commit: the committed reference screenshots come from host Chromium 158, as docs/intro.md says); the unit test counts per package (pnpm test).
+Then read every doc that quotes any of these figures or the commit 0a94754 as the build of a figure you re-measured, and make each match: docs/measurements.md, docs/decisions/0001-web-framework.md, docs/intro.md, docs/architecture.md (for example the slowest start it quotes), docs/accessibility.md, docs/security.md, README.md, DEPLOYMENT.md (grep for kB, bytes, ms, tests, passed, skipped, 'per browser project', 0a94754). Measurements dated to other builds (the framework floors of 2026-12-08, the interaction latency of named builds) stay dated as they are; cite ${BASE} by its short hash (git rev-parse --short ${BASE}) for what you re-measured, and the date you measured it. Report the figures docs/PROGRESS.md needs (row 2.3 quotes the intro browser tests, row 6.2 the JavaScript per page; the verification log quotes test counts).
+One commit: docs: measure the website and count its browser tests on the final build. Its body says what was measured on which build, briefly.
+${RULES}${environmentText({ project: 'ja-m2', directusPort: 18780, webPort: 13780, tag: 'm2' })}
+FINAL ANSWER: the structured report. figures: every figure you measured with its source file under ${OUT}. docs_changed: each file and what changed. defects_found: anything that looks wrong (or 'none'). progress_notes: figures and notes for docs/PROGRESS.md. verification: biome ci, and the runs you made with their exact results. risks: anything not measured or noisy.
+`
+}
+
+function verifyBrief(report) {
+  return `
+You are an independent verifier of a measurement commit. A measurement agent re-measured the website of the monorepo ${REPO} on the build of commit ${BASE} and committed documentation changes on branch ${BRANCH} in the worktree ${WT} (git -C ${WT} diff ${BASE}...HEAD). Its raw outputs are under ${OUT}. Do not trust its report (below).
+
+Do not modify that worktree or its branch. Build your own images from a detached worktree (git worktree add --detach ${S}/verify-m2 ${BASE}; remove it at the end), and run your own stack.
+
+Check:
+- every figure the diff adds or changes, against the raw output it comes from and, by re-measuring yourself, at least: bundle-size, the per-project test counts (playwright test --list), the document header sizes, the inline script sizes, one Lighthouse content and gate run (scores, CLS, and that the bytes of script match), and the start of the application at 10 times slowdown on two pages, with and without the gate (expect noise; flag only differences the noise cannot explain);
+- that no figure quoted anywhere in the repository (README.md, DEPLOYMENT.md, docs/*.md, docs/decisions/*.md) still gives an older value for something the diff re-measured, and that 0a94754 is cited only for what was measured on it and not re-measured;
+- that each measurement says when and on which build it was taken, and that every hash cited exists on the branch integrate/final (git -C ${REPO} merge-base --is-ancestor <hash> integrate/final);
+- prose wrapped at 100 columns, tables aligned, biome ci clean, English, Conventional Commit with the two trailer lines, no code changed (git diff --stat ${BASE}...HEAD lists docs only).
+Report only what you substantiated, each issue with evidence and the exact fix.
+${environmentText({ project: 'ja-v2', directusPort: 18790, webPort: 13790, tag: 'v2' })}
+MEASUREMENT REPORT:
+${JSON.stringify(report, null, 1)}
+`
+}
+
+function correctBrief(report, verification) {
+  return `
+${measureBrief()}
+
+YOU ARE NOW THE CORRECTION STAGE. The measurement agent already committed on ${BRANCH}; an independent verifier then checked it. For each issue it raised: check it yourself; if real, fix it in a new docs commit on the same branch (re-measuring where needed); if not, explain precisely why. Your final report covers the whole branch as it stands after your work.
+
+MEASUREMENT REPORT BEFORE YOUR STAGE:
+${JSON.stringify(report, null, 1)}
+
+VERIFIER RESULT:
+${JSON.stringify(verification, null, 1)}
+`
+}
+
+if (!BASE) throw new Error('args.base is required')
+phase('Measure')
+const report = await agent(measureBrief(), { label: 'measure', phase: 'Measure', schema: SCHEMA_MEASURE })
+if (!report) return { report: null }
+const verification = await agent(verifyBrief(report), { label: 'verify:measure', phase: 'Measure', schema: SCHEMA_VERIFY })
+const open = verification ? verification.issues.length : -1
+log('measurements: ' + (verification ? open + ' issue(s) after verification' : 'verifier returned nothing'))
+let correction = null
+if (open !== 0) {
+  correction = await agent(correctBrief(report, verification), { label: 'correct:measure', phase: 'Measure', schema: SCHEMA_MEASURE })
+}
+return { report, verification, correction }

@@ -1,0 +1,228 @@
+# Lane report W10
+
+Docs lane W10 (fix/r5-docs): D5, D6. Stages: report (head 7e9ae9f), verification (0 open items). On integrate/final: 7205ec9 and 47b93cb.
+
+## Stage: report
+
+**branch:** fix/r5-docs
+
+**head:** 7e9ae9f
+
+### findings
+
+#### item 1
+
+**id:** D5
+
+**status:** fixed
+
+**what:** Confirmed at 119e64b: LONGEST_SETTINGS in apps/web/e2e/labels.spec.ts did not set ui_cookie_settings (string(24), the longest status-bar label). The spec set no tracking IDs, so StatusBar never rendered the cookie settings button. A grep for cookie, tracking, gtm or cookiebot found only clearCookies(). I fixed the test so it covers what the docs promise, rather than narrowing the docs.
+
+(1) New module apps/web/e2e/support/tracking.ts. It holds TRACKING_FIELDS, the fake GTM_ID and COOKIEBOT_ID, FAKE_TRACKING, TRACKING_HOSTS, the Cookiebot and Tag Manager stubs with their window.scriptOrder and trackingLoads declarations, stubTracking(page, latencyMs), renderedCookiebotId(settings) and waitForTracking(request, id). These were moved out of consent.spec.ts. consent.spec.ts now imports them; its withTracking waits for renderedCookiebotId(patch), and on restore for renderedCookiebotId(original) instead of a hard-coded null. Its behaviour on the seeded stack is the same.
+
+(2) labels.spec.ts changes:
+- adds ui_cookie_settings: labelOf(24) to LONGEST_SETTINGS;
+- reads the original values of the labels and both tracking fields;
+- routes Cookiebot and GTM to the stubs before the first page.goto;
+- sets the labels and FAKE_TRACKING in a single PATCH;
+- waits until the status bar shows `[ <24 chars> ]` in `.status-bar [data-action="cookie-settings"]`;
+- adds the cookie label to the labels the test requires among the terminal's buttons. It is checked like the others: inside its button and the 320 px window, on one line without text spacing, and only inside its button with spacing. Nothing scrolls sideways.
+- In finally, restores every value, then waits until the website renders the original tracking state before the gate checks.
+
+(3) waitForTexts now reads `allTextContents()[0] ?? null` instead of `.first().textContent()`. textContent waits for the element without a timeout. Playwright's expect.poll races each call against its deadline, so one reload that predates the change would have held the poll until it failed. I confirmed this in the installed playwright-core 1.65.2 coreBundle.js, where allTextContents is a plain $$eval, and with Context7 and DeepWiki.
+
+Isolation: playwright.config.ts runs workers: 1 with fullyParallel false, so no spec runs at the same time as another in a run. CI runs the container and host steps one after the other. The restore waits until the Cookiebot script is gone before the test ends. The consent tests of the next project, which run after this project's labels test, still pass: "without the IDs nothing loads" passed in chromium-mobile, firefox-mobile, webkit and webkit-mobile.
+
+No real request: a probe copy of the test logged every request to a host other than localhost. Only https://consent.cookiebot.com/uc.js and https://www.googletagmanager.com/gtm.js?id=GTM-E2ETEST1 appeared, twice each, and every one was answered by the stub route. The website has no preconnect to those hosts.
+
+Docs: docs/accessibility.md and docs/architecture.md now say the status bar's cookie settings label is included, shown with fake tracking IDs and both services stubbed.
+
+**tests:** e2e/labels.spec.ts › one-line labels at their maxima at 320x568 › the status bar, the menu, the help button and the gate controls show whole labels. It passes in all six projects: chromium, chromium-mobile, firefox, firefox-mobile, webkit, webkit-mobile.
+
+Before the change the test never rendered the label. After it, it fails when the label is wrong. I ran a temporary mutant copy of the spec in Chromium (deleted afterwards), injecting CSS after the spacing stage:
+- `max-width:8em; white-space:nowrap` on the cookie button fails with "label of [ abcd abcd abcd abcd abcd ] without text spacing up to the button's right" (427.75 > 304.69);
+- `position:relative; left:200px` fails with "right of [ … ] without text spacing" (443.06 > 320);
+- `max-width:8em; white-space:normal` fails with "lines of [ … ] without text spacing" (3, expected 1);
+- `margin-left:250px` also fails on lines (5);
+- `display:none` fails with "buttons of the terminal … toContain [ abcd abcd abcd abcd abcd ]".
+
+The stack was restored after each failing mutant: no Cookiebot script was rendered afterwards. consent.spec.ts: 5 tests × 6 projects pass after the refactor.
+
+#### item 2
+
+**id:** D6
+
+**status:** fixed
+
+**what:** Confirmed: reflow.spec.ts has a describe block, "an ASCII logo of ${SMALLEST_VIEWPORT_COLUMNS} columns at 320x568", with two tests: "is drawn at the text size on a page split into screens, which shows no scroll bar" and "is drawn whole on a page that scrolls as a document, smaller beside a classic scroll bar". Neither document described them.
+
+- docs/architecture.md reflow entry now adds: "an ASCII logo of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text size on a page split into screens, which shows no scroll bar, and drawn whole on a page that scrolls as a document because the application cannot start, smaller beside a classic scroll bar".
+- docs/accessibility.md adds: "It also draws an ASCII logo of `SMALLEST_VIEWPORT_COLUMNS` columns at 320x568 within its box, between the gutters: at the text size on a page split into screens, which shows no scroll bar, and whole, without scrolling in its box, on a page laid out as a document when the website's script cannot start, smaller beside a classic scroll bar."
+
+Each statement maps to an assertion of the two tests (the box width, scrolls <= 0, width <= boxWidth, a font below NARROW_FONT_SIZE_PX when scrollBar > 0, expectClassicScrollBars). Prose is greedily rewrapped at 100 columns, with code spans kept whole.
+
+**tests:** Documentation only. The two reflow logo tests pass in all six projects in my runs (host 504 passed, container 965 passed).
+
+#### item 3
+
+**id:** D7-refuted
+
+**status:** fixed
+
+**what:** Optional. I added it because the scope asks for every entry of the specs changed since 31d89cc to match its file. In the architecture.md intro entry:
+- "played under `Skip intro`, which ends it at any moment, even before the engine has arrived, as Escape does while its fonts load". The fonts test uses Escape; the old text implied Skip.
+- "a held Enter connecting once, its repeats not pressing `Skip intro`".
+- "the still version with reduced motion, and its name at 320x568 with every letter inside the window, in reading order, on one line without text spacing and wrapped with it".
+
+The replay entry adds "played once by a held Enter, a page opened under the intro announced once when it ends".
+
+While matching the other changed specs:
+- The architecture.md screens entry adds "a page that scrolls keeping its place" (200 % zoom test), "the command field as wide as its placeholder and the `[ help ]` button inside the window at the same six sizes, with and without text spacing", "each logo drawn within its box" (wideLogos of the Tab-stop test) and "whole under text spacing, on its screen with a mouse and on a page that scrolls on the touch screens".
+- The accessibility.md layout entry adds the screens.spec logo of `SMALLEST_VIEWPORT_COLUMNS` columns, "one column more drawn smaller", and now says "without layout shift in Chromium, which reports it". The layout-shift check only observes where PerformanceObserver supports layout-shift, as architecture.md already said.
+
+I checked the focus.spec, gate.spec, start.spec and sound.spec entries against the tests added since 31d89cc and found them already described. I left them alone because the focus lane edits them.
+
+**tests:** Documentation only. The cited tests pass in the host and container runs.
+
+### commits
+
+- 00ce47f test(web): check the cookie settings label at its maximum at 320x568
+
+- 7e9ae9f docs: list every check of the reflow, intro and screens browser tests
+
+**verification:** All results are on the final commit 7e9ae9f.
+
+- pnpm exec biome ci . — Checked 472 files, no fixes applied, clean.
+- shellcheck — exit 0 on the CI file set: scripts/*.sh, packages/*/e2e/*.sh, apps/*/e2e/*.sh and apps/*/scripts/*.sh (7 files).
+- actionlint 1.7.12 (pinned digest) — exit 0.
+- pnpm typecheck — exit 0.
+- pnpm types:check — exit 0: packages/shared/src/generated/content.ts matches the versioned schema.
+- pnpm --filter @jonathan-about/fonts build:check — exit 0.
+- pnpm --filter @jonathan-about/share-image check — exit 0: share-image.png matches its rendering.
+- pnpm test — exit 0: 109 files, 1135 tests, all passed.
+  - apps/web 461
+  - packages/intro 123
+  - apps/directus 159
+  - tools/ops 84
+  - intro-preview 67
+  - sound 62
+  - studio 42
+  - ascii-art 39
+  - shared 37
+  - fonts 30
+  - education-order 18
+  - intro-validation 9
+  - share-image 4
+- pnpm --filter @jonathan-about/web build — exit 0.
+- bundle-size — every page 90.9 kB Brotli and 104.8 kB gzip, 1 file, within the 100 kB budget. My commits leave these sizes as they were at the base: they touch only e2e files and docs.
+- pnpm audit --audit-level moderate — No known vulnerabilities found.
+- Images rebuilt from 7e9ae9f:
+  - jonathan-about-web:sg 027955b8f368
+  - jonathan-about-directus:sg e35b932b3551
+- Stack ja-sg recreated with down -v and up --wait; all three services healthy.
+- Website e2e on the host, E2E_BROWSERS=chromium,chromium-mobile under flock — 504 passed, 2 skipped (the touch-tap sound tests in desktop chromium), exit 0, 5.6 min. This includes screenshots and the stack project.
+  - A first host run without E2E_BROWSERS also launched the Firefox and WebKit projects, which are not installed on the host. All its Chromium tests passed (560 passed in total), but that run is discarded.
+- Website e2e in the container, test:e2e:container under flock — 965 passed, 16 skipped, 0 failed, exit 0, 16.5 min.
+- Stack ja-sg brought down with -v.
+- Not run, because nothing they cover changed: the Directus integration and Studio suites (nothing under apps/directus or the configuration changed), the intro and sound browser suites (packages/intro and packages/sound unchanged), and Lighthouse (nothing the website serves changed).
+- git status clean.
+
+**progress_notes:** - No departures from the specification.
+- No open questions for Jonathan.
+- No manual checks.
+- What could be recorded in docs/PROGRESS.md:
+  - e2e/labels.spec.ts now checks the cookie settings label at its 24-character maximum at 320x568 in the six browser projects. It sets fake tracking IDs, and Cookiebot and Google Tag Manager are answered by the shared stubs in e2e/support/tracking.ts. No request reaches either service.
+  - The test lists of docs/architecture.md and docs/accessibility.md now name the reflow.spec ASCII-logo checks and the intro, replay and screens checks they left out.
+- Measurement figures: the bundle-size table reads 90.9 kB Brotli and 104.8 kB gzip per page at this branch. docs/measurements.md still shows 89.6 kB and 103.3 kB from its older commit. The difference comes from the base commits, not from this lane.
+- Test count per browser project is unchanged by this lane: no test was added; one gained assertions.
+
+**risks:** - Merge conflicts with the focus lane. The architecture.md test list is one paragraph wrapped at 100 columns, and my edits rewrap docs/architecture.md lines 929-958 (the intro, replay, screens, labels and reflow entries). The rewrap ends before the focus.spec entry. In docs/accessibility.md, lines 183-208 of the layout entry are rewrapped. If the focus lane rewraps the same paragraph, the integrator should re-run a greedy 100-column rewrap after merging. My helper is /tmp/claude-0/s/735918908498/scratchpad/stack-sg/tools/rewrap.py FILE LINE: it keeps code spans unbroken, and --check reports whether a paragraph is already greedy.
+- consent.spec.ts was refactored to import the moved helpers, but its behaviour on the seeded stack is unchanged. The only semantic change: the restore waits for the original tracking state instead of always null.
+- labels.spec assumes no other test changes site_settings while it runs. That holds with workers: 1 and sequential CI steps. It would not hold if someone ran the host and container suites against the same stack at the same time; that limitation existed before this change.
+- renderedCookiebotId treats any two non-empty stored IDs as rendered. This matches the website only because Directus validates both patterns on input, which the e2e stack does.
+
+## Stage: verification
+
+### findings
+
+#### item 1
+
+**id:** D5
+
+**resolved:** True
+
+**evidence:** Confirmed the defect at the base. `git show 119e64b:apps/web/e2e/labels.spec.ts` contains no cookie, tracking or GTM reference other than clearCookies(), so the status bar's cookie settings button never rendered.
+
+The change at 7e9ae9f:
+- LONGEST_SETTINGS sets ui_cookie_settings: labelOf(24), the Directus string(24) maximum.
+- The PATCH adds FAKE_TRACKING with both fake IDs.
+- stubTracking(page) routes the Cookiebot and GTM hosts before the first goto.
+- waitForTexts waits for `.status-bar [data-action="cookie-settings"]` to read `[ <24 chars> ]`.
+- The label is in the list the test requires among the terminal's buttons, and expectButtonsWithin checks it with and without text spacing.
+- The finally block restores the labels and tracking fields, then waits for renderedCookiebotId(original).
+
+renderedCookiebotId matches trackingIds() in apps/web/app/server/content.server.ts: trim, both set, else null.
+
+I ran it on my own ja-wg stack, built from 7e9ae9f with the :wg tags:
+- Full host Chromium suite (chromium and chromium-mobile, setup, screenshots and stack projects included): 504 passed, 2 skipped. labels.spec and consent.spec passed in both projects.
+- Container run of labels.spec and consent.spec (firefox, firefox-mobile, webkit, webkit-mobile): 29/29 passed. Each project's consent "without the IDs nothing loads" ran after the previous project's labels test and passed, so the restore works.
+
+Three temporary mutants in Chromium, since deleted:
+- `white-space:nowrap; max-width:8em` on the cookie button failed with "label of [ abcd abcd abcd abcd abcd ] without text spacing up to the button's right" (427.75 > 304.69).
+- `display:none` failed the toContain check.
+- Leaving FAKE_TRACKING out of the PATCH failed in waitForTexts at its 10 s poll deadline (11.1 s) instead of hanging. This shows the allTextContents change works.
+
+After the failing mutants, the website rendered no Cookiebot script and no cookie button. The docs in the same commit (accessibility.md and architecture.md) now say the cookie settings button is included and shown with fake IDs and both services stubbed, which matches the test. Spec Terminal interface lists cookie settings in the status bar, and the engineering standard requires docs to match the code: both are met.
+
+#### item 2
+
+**id:** D6
+
+**resolved:** True
+
+**evidence:** Checked the new text against apps/web/e2e/reflow.spec.ts, the describe block "an ASCII logo of ${SMALLEST_VIEWPORT_COLUMNS} columns at 320x568".
+
+Test 1 checks:
+- data-screens=fit;
+- scrollBar 0;
+- boxWidth = 320 - 2*NARROW_GUTTER_PX;
+- fontSize = NARROW_FONT_SIZE_PX;
+- width <= boxWidth.
+
+Test 2 checks:
+- failClientEntry, then startFailed;
+- 18 rows;
+- boxWidth = 320 - scrollBar - 2*gutter;
+- scrolls <= 0;
+- width <= boxWidth;
+- a font below NARROW_FONT_SIZE_PX when scrollBar > 0, the text size otherwise;
+- expectClassicScrollBars.
+
+accessibility.md says the logo is drawn "within its box, between the gutters: at the text size on a page split into screens, which shows no scroll bar, and whole, without scrolling in its box, on a page laid out as a document when the website's script cannot start, smaller beside a classic scroll bar". The architecture.md reflow entry says the same in short form. Every clause maps to an assertion, and nothing is overstated. Both tests passed in my full Chromium host run.
+
+#### item 3
+
+**id:** D7-refuted
+
+**resolved:** True
+
+**evidence:** Optional item. I checked every added clause against the specs.
+
+intro.spec.ts:
+- "Escape ends the intro while its faces are still loading" supports "as Escape does while its fonts load". The old text wrongly tied this to Skip.
+- "holding Enter connects once: its repeats do not press Skip intro" matches the held-Enter clause.
+- The 'still version on the smallest screen' tests match the still name at 320x568 clause.
+- "holding Enter on replay plays the intro once" and "a page opened while the intro plays is announced once, when the intro ends" match the replay additions.
+
+screens.spec.ts:
+- "a page that scrolls keeps its place when it is split again" (resize at 200 % zoom) matches the resizing clause.
+- The command-line test runs over SIZES, which holds six entries, for the placeholder and help clause.
+- wideLogos in the Tab-stop test matches "each logo drawn within its box".
+- The logo test "under text spacing, on its screen with a mouse, on a page that scrolls on a touch screen" matches the text-spacing clause.
+- The test drawing SMALLEST_VIEWPORT_COLUMNS columns, then one more drawn smaller, matches the accessibility.md addition.
+
+I checked "without layout shift in Chromium, which reports it" empirically in the Playwright 1.65.2 image. PerformanceObserver.supportedEntryTypes includes 'layout-shift' in Chromium 159 only, not in Firefox 159 or WebKit 27.2. The doc lines stay within 100 columns.
+
+### regressions
+
+**verdict:** All three findings are resolved and I found no regression.\n\nD5 is fixed. labels.spec.ts now sets the cookie settings label at its 24-character maximum with fake tracking IDs, both services stubbed, and checks it like the other labels. Three mutants show the test fails when the label is wrong. The docs in the same commit match the test.\n\nD6 and D7 are documentation additions. Each clause maps to an assertion in reflow.spec.ts, intro.spec.ts or screens.spec.ts. I confirmed empirically that only Chromium reports layout shifts.\n\nVerified on my own stack ja-wg, built from 7e9ae9f (images :wg):\n- Full host Chromium suite: 504 passed, 2 skipped, stack and log checks included.\n- Container Firefox and WebKit run of labels.spec and consent.spec: 29/29 passed, the restore working for the next project's consent tests.\n- tsc for the web package and biome on the e2e files and docs: clean.\n\nRegression checks, all clean:\n- consent.spec.ts only moved its helpers; no assertion was removed, and its restore wait means the same on the seeded stack.\n- No application, CSP or budget-relevant code changed.\n- The comments only explain code.\n- No commit hash is cited and no finding id appears in the repository.\n- Both commits are Conventional, with the two trailers, and the docs change in the same commit as the test.\n\nI did not re-run the full container suite. The lane reports 965 passed on it, and nothing outside labels.spec, consent.spec and the new support/tracking.ts changed.\n\nCleanup: the ja-wg stack is down with -v, the :wg images and the verify-wg worktree are removed, and the lane worktree is untouched (clean, at 7e9ae9f).

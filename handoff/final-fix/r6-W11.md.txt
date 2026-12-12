@@ -1,0 +1,1400 @@
+# Lane report W11
+
+Gate lane W11 (fix/r6-gate): E1, E6 and its own X1–X3. Final head 58da519. A first run was cut by a container restart after 8 commits; the continuation checked them and completed the lane.
+
+## Stage: report 
+
+**branch:** fix/r6-gate
+
+**head:** 0e040b4
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**status:** fixed
+
+**what:** Reproduced on the reviewed image (jonathan-about-web:rev6) with the reviewer's probe, copied to /tmp/claude-0/s/735918908498/scratchpad/w11/probe/tab-before.cjs. Setup: Chromium, stylesheet held, one Tab once the gate markup is parsed. At /legal#terms-of-use the Tab focused A.skip-link, then the link lost focus to nothing, and the page ended on BODY with SECTION#terms-of-use left with tabindex="-1". At / the page also ended on BODY, with P.prompt left with tabindex="-1". On the fixed image both addresses end on connect, with no stray tabindex.
+
+The earlier commits of the lane fix it at the root, and I kept them after checking each one.
+- apps/web/app/lib/gate.ts: GATE_STYLE now also holds `html[data-gate] .terminal{visibility:hidden}`, so the page under the gate cannot be seen or focused from the first parse. The stylesheet's reveal rule `html[data-gate][data-intro-reveal] .terminal` has higher specificity and still shows the page at the end of the intro.
+- apps/web/app/lib/start.ts: the load task's h() now removes the tabindex it added when focus did not land, as focusUntilBlur does.
+- Comments in app.css, Gate.tsx and root.tsx, and docs/security.md, accessibility.md and architecture.md, were updated to match.
+
+Other paths checked:
+- Crawlers and visitors who have seen the intro get no `<style>` and no data-gate (checked with curl).
+- Without JavaScript, data-gate is never set.
+- A failed start removes data-gate (o()).
+- `visibility: hidden` does not change layout, so nothing shifts.
+- In Chromium and WebKit nothing renders before the stylesheet. In Firefox's early frame (a script reads the layout before the stylesheet), the page under the gate is now hidden, scrollY is 0 and connect is focused (new Firefox-only test).
+
+My additions:
+- The gate.spec test is renamed to '... which has focus once the page has loaded'. At a fragment address Chromium clears focus after the early Tab and the start script gives it back after load.
+- The pressBeforeFirstGateFrame doc now says what holds the frame in each browser.
+- I confirmed with a probe that WebKit holds the gate's first frame until the page has loaded, whether the client entry or an image delays load.
+
+**tests:** Unit tests (fail against the 47b93cb sources, pass now):
+- start.test.tsx: 'leaves the target of the fragment, and else the first block on the display, as it was when it cannot take focus either'.
+- gate.test.ts: 'leaves the gate that shows as it is, and hides the page under it'.
+- gate.test.ts: 'hides the gate that does not show, and leaves the page as it is'.
+
+Browser tests in gate.spec.ts: 'Tab pressed before the first frame of the gate > focuses the first control of the gate, which has focus once the page has loaded, at /' and '... at /legal#terms-of-use'.
+- They hold the stylesheet and the client entry and press Tab before the first frame. They then check the precondition (window.keysBeforeFirstGateFrame is ['Tab']), that focus is on connect right after the Tab and after load, and that strayTabIndexes is [].
+- Against rev6 they failed in chromium, chromium-mobile, webkit and webkit-mobile: 'the element Tab reached' expected 'connect', received 'a'.
+- They pass on the final image. Repeated 10 times in Chromium and 8 times in the container with no failure.
+
+'hides the page under it from its first frame, also when Firefox renders it before the stylesheet has loaded' (Firefox only) passes. CONNECT_FOCUSED now also requires pageHidden: true in every first-frame check.
+
+#### item 2
+
+**id:** E6
+
+**status:** fixed
+
+**what:** Found out what Firefox does, with a probe spec run in the Playwright 1.65.2 image (copy kept at /tmp/claude-0/s/735918908498/scratchpad/w11/zz-w11-probe.spec.ts). Stylesheet held, Shift pressed once the gate is parsed, at /legal#terms-of-use, 3 runs per setting:
+- Trace on (the config's 'retain-on-failure' records every test): the first gate frame came at 77-105 ms with the stylesheet still pending, and the keydown 5-170 ms after it.
+- Trace off: Firefox delivered no keydown at all and held the first frame until the stylesheet had loaded.
+- Layout forced by the page: the frame comes about 10 ms after the layout, and the key after it.
+- Pref nglayout.initialpaint.delay=5000: delays only the paint, not the rendering update.
+- Pref layout.frame_rate=1: the key came first in 5 of 5 runs, but that depends on the refresh timer's phase, so it cannot be relied on.
+- In the installed playwright-core 1.65.2 (coreBundle.js), the snapshot streamer reads element.scrollTop for every element before each action, which forces a layout.
+
+So the reviewer and the skeptic were both right: the runner's trace snapshots lay the page out (the key then comes after the frame), and without them Firefox drops the key.
+
+No test can hold Firefox's first gate frame, so the case is checked in Chromium and WebKit only.
+- The earlier lane commits skip it in Firefox with a reason, both for the Shift test and for the new Tab tests.
+- I rewrote the reason (FIREFOX_KEY_BEFORE_FIRST_FRAME and its comment in gate.spec.ts) to state exactly why.
+- I reworded the test-list text in docs/architecture.md and docs/accessibility.md. Both now name the browsers that check the case, what holds the frame there, and why Firefox cannot, with the reflow kept to the lines touched.
+- No Firefox coverage is lost: 'stays on connect after a key that moves no focus', which presses its key after the first frame, still runs in Firefox.
+
+**tests:** 'connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate':
+- It now presses its key through pressBeforeFirstGateFrame, which asserts that the key came before the frame, in Chromium and WebKit. It is skipped in Firefox with the stated reason.
+- It passed 10 times in a row in Chromium and 8 times in a row in WebKit.
+- Before the fix it ran in Firefox without checking the precondition: the reviewer's logs show keysBeforeFirstGateFrame [] in 12 of 12 runs.
+
+The new Tab tests apply the same rule.
+
+Full suites: host 546 passed and 4 skipped; container 1045 passed and 24 skipped, of which 8 are the new Firefox and WebKit skips.
+
+#### item 3
+
+**id:** X1
+
+**status:** fixed
+
+**what:** Defect already present at 47b93cb. When the body is slow, the gate script has set data-gate and the stylesheet has hidden the page underneath. A Tab pressed before the gate's markup is parsed then focuses nothing, yet it set jaStart.focusMoved. At a fragment address, where browsers skip autofocus, connect never took focus and focus stayed on the document after load.
+
+The earlier lane commit 'count a Tab as moving focus only once it focuses an element' fixes it, and I kept it after checking the bookkeeping. START_SCRIPT now sets focusMoved after a Tab only when a focusin follows in that Tab's task, as it already did for a pointer press. Docs and comments were updated to match.
+
+**tests:** gate.test.ts 'focuses it after a Tab pressed before then that finds nothing to focus' and start.test.tsx 'records that the visitor moved focus once a Tab focuses an element, not after a Tab that focuses nothing': both fail against the 47b93cb sources and pass now.
+
+Browser test 'Tab pressed before the gate is parsed, which finds nothing to focus > focuses connect once it is parsed, which keeps focus once the page has loaded, at /legal#terms-of-use' (and at /):
+- It holds the parser with a nonced script at the end of `<head>`.
+- Against rev6 it failed at /legal#terms-of-use in all six projects (expected 'connect', received 'body'). At / it passed there, since autofocus covers it.
+- It passes on the final image in all six projects.
+
+#### item 4
+
+**id:** X2
+
+**status:** fixed
+
+**what:** The docs said only Firefox and WebKit clear focus at a fragment address. A probe of a Tab before the gate's first frame (Chromium, /legal#terms-of-use) showed 'focusin connect' at 61 ms, 'focusout connect -> null' at 84 ms, and focus given back only after load.
+
+The docs and the gate comment now name Chromium too (once parsing has ended and the style sheets have loaded):
+- docs/accessibility.md Gate paragraph;
+- docs/architecture.md Gate bullet;
+- the GATE_SCRIPT comment in apps/web/app/lib/gate.ts.
+
+This is in my commit 'docs(web): name Chromium among the browsers that clear focus at a fragment'.
+
+**tests:** Docs and comments only. The behaviour is exercised by the E1 test at /legal#terms-of-use in Chromium, where focus is given back to connect after load.
+
+#### item 5
+
+**id:** X3
+
+**status:** fixed
+
+**what:** The docs said WebKit holds the first rendering of the gate 'until its module scripts have run'. With the page under the gate hidden from the first parse, WebKit renders no frame of the sparse gate until the page has loaded.
+
+My probe: client entry held for 1.5 s gave the first gate frame at 1561 ms and load at 1562 ms. Only an image holding load gave load at 1514 ms and the frame at 1517 ms.
+
+The earlier lane commits adapted openBeforeLoad: in WebKit it waits for the style sheets to load instead of animation frames, which never come before load. They also corrected the docs and comments ('until it has loaded', and WebKit's focus clearing comes before the gate's first frame). I kept them and checked them against the probe.
+
+**tests:** 'focus moved before the page has loaded' tests (stays on the control Tab reached, on connect after a key that moves no focus, on the control a click focused, the click on connect, the click on the background): repeated 8 times in the container with no failure, and pass in the full suites.
+
+### commits
+
+- 9fd20a9 fix(web): leave no tabindex where the start script cannot give focus
+
+- ddfcf5e fix(web): hide the page under the gate before the stylesheet has loaded
+
+- e177112 test(web): check a key before the gate's first frame where browsers allow it
+
+- c191d53 fix(web): count a Tab as moving focus only once it focuses an element
+
+- 155436a test(web): focus connect early in WebKit once the style sheets have loaded
+
+- dead37e test(web): word why Firefox skips the keys before the gate's first frame
+
+- 8dd5c7d docs(web): place WebKit's focus clearing before the gate's first frame
+
+- 64a6e7b docs(web): describe the gate's inline style as rules for the gate and the page
+
+- b748e1b test(web): give the exact reason Firefox presses no key before the gate's first frame
+
+- 0e040b4 docs(web): name Chromium among the browsers that clear focus at a fragment
+
+**verification:** Everything ran on 0e040b4.\n\nChecks and builds:\n- pnpm exec biome ci .: 472 files checked, no errors.\n- shellcheck (koalaman/shellcheck:stable) on scripts/*.sh, packages/*/e2e/*.sh, apps/*/e2e/*.sh and apps/*/scripts/*.sh (7 files): exit 0.\n- actionlint 1.7.12 (pinned digest): exit 0.\n- pnpm typecheck: exit 0.\n- pnpm types:check: 'packages/shared/src/generated/content.ts matches the versioned schema.'\n- pnpm --filter @jonathan-about/fonts build:check: exit 0.\n- pnpm --filter @jonathan-about/share-image check: 'share-image.png matches its rendering.'\n- pnpm test: 109 files, 1150 tests passed (apps/web 37 files and 476 tests; apps/directus 159; packages/intro 123; tools/ops 84; others as in the log).\n- pnpm --filter @jonathan-about/web build: exit 0.\n- bundle-size: 91.1 kB Brotli and 105.0 kB gzip on each of the 8 page types, all within the 100 kB budget.\n- pnpm audit --audit-level moderate: 'No known vulnerabilities found'.\n\nImages and stack:\n- Both images rebuilt from 0e040b4 with the session build arguments. jonathan-about-web:sh is sha256:0e047ffd4086...; jonathan-about-directus:sh is sha256:6a2bbb33dbe6..., a full cache hit since its inputs did not change.\n- Stack ja-sh recreated with down -v, then up --no-build --wait.\n\nBrowser suites:\n- Host, Chromium projects (E2E_BROWSERS=chromium,chromium-mobile, --trace off, under the heavy lock): 546 passed, 4 skipped, 0 failed, 7.2 min. The skips are the Firefox-only first-frame test ×2 and the two touch-tap sound tests in desktop Chromium.\n- Container, Firefox and WebKit (test:e2e:container, under the heavy lock): 1045 passed, 24 skipped, 0 failed, 20.4 min. The skips are the 12 Chromium-only keypress tests, 4 sound touch-tap tests, 2 Firefox-only first-frame tests in WebKit, and 6 key-before-first-frame tests in Firefox.\n- Repeats of the new and changed gate tests: Chromium --repeat-each 10, 101 passed. Container --repeat-each 8, 289 passed and 64 skipped.\n\nBefore the fix:\n- The new browser tests, run against rev6 (my stack's web service switched to that image, then back), failed as described in the findings.\n- The 4 new or changed unit tests failed against the 47b93cb sources.\n\nLighthouse (apps/web/scripts/lighthouse.sh, CHROME_PATH set to Chromium 1243, under the heavy lock):\n- Content: 21 runs on 7 URLs. Gate: 3 runs.\n- Performance, accessibility, best practices and SEO were 100 in every run.\n- Max LCP 908 ms on content pages and 757 ms on the gate; CLS 0.000; max TBT 44 ms. All assertions passed (exit 0).\n\nEach branch commit (9fd20a9 through b748e1b, checked out detached in the worktree): biome ci, the web typecheck and the web unit tests pass (474 tests up to e177112, 476 from c191d53).\n\nNot run, since nothing under apps/directus or packages changed: the Directus integration and Studio suites, and the intro and sound browser suites.\n\nCleanup: stack brought down with -v; git status clean.\n\nFigures that changed, for docs/measurements.md. Each string compressed on its own, gzip level 9 and Brotli quality 11, 47b93cb -> 0e040b4:\n- START_SCRIPT: 2155 -> 2290 raw, 912 -> 946 gzip, 768 -> 808 Brotli.\n- GATE_SCRIPT: unchanged at 1501 / 749 / 600.\n- GATE_STYLE: 41 -> 85 raw, 58 -> 93 gzip, 42 -> 64 Brotli.\n- The `<style>` element: 56 -> 100 raw, 69 -> 103 gzip, 51 -> 63 Brotli.\n\nmeasurements.md also says 'the gate's style rule' (singular), which is now two rules. START_SCRIPT and GATE_STYLE are also strings in the client entry, so its size moves by about these deltas.
+
+**progress_notes:** Departure, with its reason, to record:\n- In Firefox and firefox-mobile, three gate tests are skipped: the key that moves no focus pressed before the gate's first frame, and the Tab pressed before that frame at / and at /legal#terms-of-use. They run in Chromium and WebKit, which check that the key came before that frame.\n- Reason: Firefox handles a key only once it has laid the page out, and runs the gate's first frame at its next rendering update, which no test can hold back.\n- Before the stylesheet has loaded, Firefox lays the page out only when a script reads the layout, as Playwright's trace snapshots do before each action. Without such a script it drops the key.\n- This is measured in the Playwright 1.65.2 image and written in docs/architecture.md and docs/accessibility.md.\n\nManual check for Jonathan, in French:\n« Dans Firefox, avec une connexion lente (outils de développement, onglet Réseau, limitation « 3G lente »), ouvre /legal#terms-of-use dans une nouvelle session et appuie sur Tab pendant que la page charge, avant que l'écran noir n'apparaisse. Une fois la page chargée, vérifie que le focus est visible sur [ Click to connect ] (ou sur le bouton que Tab a atteint), jamais sur le document, et que rien de la page n'apparaît sous l'écran noir. Refais l'essai à l'adresse /. »\n\nOpen question for Jonathan, in French:\n« Dans Chromium, si tu appuies sur Tab avant la première image de l'écran noir à une adresse avec fragment, le navigateur retire le focus en défilant vers la cible, et le script ne le rend qu'après le chargement complet de la page : le focus reste sur le document pendant ce temps (environ une seconde dans le test, plus longtemps si le script principal arrive lentement). Veux-tu que le focus soit rendu dès la première image de l'écran noir, au prix d'un script en ligne un peu plus gros ? »
+
+**risks:** - Chromium, unchanged by design. At a fragment address, after a Tab pressed before the gate's first frame, Chromium clears focus when it scrolls to the target (right after the stylesheet arrives). The start script gives focus back only in a task after load, so focus is on the document from the first frame until load. I measured about 1 s with the client entry held for 1 s; in WebKit it is about 7 ms. The docs describe this (give-back after load), and the E1 test checks the state after load. An earlier give-back would need START_SCRIPT and GATE_SCRIPT to share the noted element; it is left as an open question in the progress notes.\n- Firefox, when a page script reads the layout before the stylesheet has loaded: it shows a frame without the stylesheet. That frame now hides the page under the gate, but shows the unstyled gate controls on the browser's default background. The page and its focus were not reachable there before either; I did not try to style that frame.\n- Firefox cannot check a key pressed before the gate's first frame. That case rests on Chromium and WebKit, and on the manual check.\n- WebKit renders the gate's first frame only once the page has loaded. That is unchanged for real visitors, but tests that wait for animation frames before load would hang in WebKit; openBeforeLoad now waits for the style sheets there instead.\n- The figures in docs/measurements.md are stale (sizes above). I did not edit that file, as instructed.\n- The Directus jonathan-about-directus:sh image was a full cache hit, since its inputs are unchanged since its last build.
+
+## Stage: verification 1
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**resolved:** True
+
+**evidence:** I re-ran the reviewer's probe (copy at /tmp/claude-0/s/735918908498/scratchpad/wh-probe/tab-before.cjs) against my own ja-wh stack built from 0e040b4. Setup: Chromium, regular Chrome UA, stylesheet held, one Tab once the gate markup is attached.
+- /legal#terms-of-use, 2 of 2 runs: Tab -> focusin connect. Chromium then clears focus at its first frame after the stylesheet (focusout connect -> null) and focus comes back to connect about 10 ms after load. activeElement stays connect, SECTION#terms-of-use has tabindex=null, and the only [tabindex=-1] left is the server-rendered MAIN#content.
+- /, 2 of 2 runs: connect from the Tab to load.
+- Natural timing: 6 runs, all on connect, then skip after the next Tab.
+
+The diff fixes the root cause. GATE_STYLE now also holds `html[data-gate] .terminal{visibility:hidden}`. The stylesheet's reveal rule (0,3,1) still beats it. With no data-gate (no JS, crawlers, intro already seen, failed start) nothing is hidden: I checked the served <style> with curl, and body holds only .terminal and .gate. START_SCRIPT h() now removes the tabindex it added when focus does not land, as focusUntilBlur does.
+
+Tests catch the defect:
+- HEAD's new gate tests run against jonathan-about-web:rev6 (my web service switched to that image, then back) fail as the lane says. The two 'Tab pressed before the first frame' tests get 'a' where 'connect' is expected; the parser-held test at /legal#terms-of-use gets 'body'.
+- The 4 new unit tests fail with gate.ts and start.ts checked out from 47b93cb, and pass at HEAD (476 of 476).
+- The changed gate tests, repeated 3 times in Chromium with tracing on (as CI runs them): 61 passed, 6 skipped.
+
+Residual, not part of this finding and not caused by the diff (before the fix focus stayed on the document for good). In Chromium, at a fragment address, after a Tab pressed before the gate's first frame, focus is on BODY from that frame until load. Measured with the client entry held: BODY 1 s after the stylesheet is released, connect once load comes. Without a key, connect has focus from the first frame. The docs describe this (focus given back after load), and the lane raises it as an open question for Jonathan.
+
+#### item 2
+
+**id:** E6
+
+**resolved:** True
+
+**evidence:** I checked the Firefox behaviour myself with the lane's probe spec, 3 runs per setting, in the Playwright 1.65.2 image against my stack:
+- Trace on: the first gate frame came at 210, 44 and 44 ms with the stylesheet still pending (sheet=false), and keydown Shift came after it, at 228, 83 and 91 ms.
+- Trace off: no keydown reached the page at all, and the first frame waited for the stylesheet (sheet=true).
+
+So no test can press a key in Firefox before that frame. I agree with the reason given.
+
+What changed:
+- The Shift test now presses through pressBeforeFirstGateFrame, which asserts keysBeforeFirstGateFrame equals [key], in Chromium and WebKit, and is skipped in Firefox with FIREFOX_KEY_BEFORE_FIRST_FRAME.
+- The old comment (stylesheet holds Firefox's frame; Firefox drops the key) is replaced by the exact mechanism.
+- docs/architecture.md and docs/accessibility.md now say 'in Chromium and WebKit' and why Firefox cannot.
+- Firefox still runs 'stays on connect after a key that moves no focus', which presses its key after the frame.
+
+Full container suite at HEAD: 1045 passed, 24 skipped, with tracing on as CI runs it. Host Chromium suite: 546 passed, 4 skipped.
+
+#### item 3
+
+**id:** X1
+
+**resolved:** True
+
+**evidence:** Lane's own extra finding. It was real at 47b93cb: HEAD's test 'Tab pressed before the gate is parsed ... at /legal#terms-of-use', run against rev6, failed with 'body' where 'connect' was expected.
+
+The new START_SCRIPT sets focusMoved after a Tab only when a focusin follows in that Tab's task (flag j, cleared by the same setTimeout as v). I reviewed the event order:
+- A Tab to another element: focusin sets the flag.
+- A Tab that focuses nothing: the flag stays unset.
+- A pointer press: unchanged.
+- c and v bookkeeping: unchanged.
+
+The test passes at HEAD in all six projects (both full suites green), and the 2 new unit tests fail against the 47b93cb sources.
+
+#### item 4
+
+**id:** X2
+
+**resolved:** True
+
+**evidence:** Lane's own extra finding. My Chromium probe, stylesheet held, /legal#terms-of-use, Tab before the first frame, shows 'focusout connect -> null' at the first frame after the stylesheet loads, and focus given back after load. The GATE_SCRIPT comment, accessibility.md and architecture.md now name Chromium. Without a key, the clearing happens before GATE_SCRIPT's rAF and connect then gets focus, which matches the docs.
+
+#### item 5
+
+**id:** X3
+
+**resolved:** True
+
+**evidence:** Lane's own extra finding. My WebKit frame probe, trace off:
+- At HEAD with the client entry held 1.5 s: first gate frame at 1549-1562 ms, load at 1550-1565 ms.
+- With an image holding load: the frame comes 2-4 ms after load.
+
+The same probe against rev6 gives the same results (frame 1545-1555 vs load 1546-1556; frame 2-3 ms after load). So the new docs ('until it has loaded') are correct, and the diff does not delay WebKit's first paint for real visitors. The openBeforeLoad change (WebKit waits for link.sheet instead of animation frames) is needed and passes in the container suite.
+
+### regressions
+
+#### item 1
+
+**file:** apps/web/e2e/gate.spec.ts
+
+**severity:** minor
+
+**summary:** Commits ddfcf5e, e177112 and c191d53 leave the WebKit e2e red and their docs out of step with the code. The test fix (155436a) and the doc fixes (8dd5c7d, 64a6e7b) come in later commits.
+
+**scenario:** ddfcf5e adds `html[data-gate] .terminal{visibility:hidden}` to GATE_STYLE, but leaves openBeforeLoad waiting for animation frames in every browser. WebKit renders no frame of the gate before load, and the client entry is held, so that wait never ends; the lane's own 155436a message says so.
+
+I ran ddfcf5e's gate.spec.ts and support/intro.ts in the webkit project against a stack with the same GATE_STYLE. 'stays on the control Tab reached' and 'stays on connect after a key that moves no focus' both fail with 'page.evaluate: Test timeout of 60000ms exceeded'. The other 3 tests of that describe use the same helper, in webkit and webkit-mobile.
+
+At ddfcf5e..c191d53 the docs also lag the code:
+- docs/architecture.md still says WebKit holds the gate's rendering 'until its module scripts have run' (fixed only in 155436a).
+- docs/security.md and the Gate.tsx comment still say 'style rule', singular (fixed only in 64a6e7b).
+
+Merged commit by commit, master's container e2e job would be red at three commits. That breaks 'each one leaves master green' and 'when the code changes, the documentation changes in the same commit'.
+
+**fix:** Before integration, rebase the branch to fold the openBeforeLoad WebKit wait and the intro.ts clickEarly comment from 155436a, the architecture sentence from 155436a and 8dd5c7d, and the 'style rules' wording from 64a6e7b into ddfcf5e (fixup commits). Or squash ddfcf5e..64a6e7b. Then each commit should pass the container suite with docs that match it.
+
+#### item 2
+
+**file:** docs/measurements.md
+
+**severity:** minor
+
+**summary:** measurements.md still says 'a `<style>` element holds the gate's style rule (`GATE_STYLE`)'. GATE_STYLE now holds two rules, and the size rows are stale.
+
+**scenario:** docs/measurements.md lines 82-96 describe the current inline content of `<head>` in the present tense: 'the gate's style rule'. At HEAD, GATE_STYLE is `html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}`: two rules, 85 bytes raw against the 41 in the table. The `<style>` element is now 100 bytes raw against 56.
+
+The figures were already labelled 'at commit 0a94754', so the numbers lagged before this lane. The singular wording became false with ddfcf5e, while every other mention (security.md, architecture.md, root.tsx, Gate.tsx, app.css) was changed to 'rules'. The lane reported this and was told not to edit the file.
+
+**fix:** In the coming measurement commit, change line 83 to 'the gate's style rules' and re-measure. The lane's figures, which I did not re-measure: GATE_STYLE 85 / 93 / 64 (raw / gzip / Brotli), `<style>` element 100 / 103 / 63, START_SCRIPT 2290 / 946 / 808. Also re-measure the `<script>` element rows.
+
+**verdict:** E1 and E6 are fixed on fix/r6-gate at 0e040b4, and so are the lane's own extra findings X1, X2 and X3. I checked each one myself on my own stack (ja-wh, built from 0e040b4), using the reviewer's probes and my own Chromium, Firefox and WebKit probes, and compared against jonathan-about-web:rev6.\n\nEverything I ran passes at HEAD:\n- biome ci, web typecheck, web unit tests: 476 of 476.\n- Bundle: 91.1 kB Brotli per page, within the 100 kB budget.\n- Host Chromium suite with --trace off: 546 passed, 4 skipped.\n- Container Firefox and WebKit suite: 1045 passed, 24 skipped.\n- Changed gate tests, 3 repeats in Chromium with tracing on (as CI runs them): 61 passed, 6 skipped.\n- Lighthouse: 100 in every category on 21 content runs and 3 gate runs; max LCP 911 ms on content pages and 759 ms on the gate; CLS 0; TBT at most 33 ms.\n\nThe new tests fail against rev6, and the new unit tests fail against the 47b93cb sources. The inline style change does not delay WebKit's first paint (same timing on rev6). CSP style-src already has 'unsafe-inline'. I found no comment-policy or language problem and no commit hash in the diff, and every commit carries both trailers.\n\nThe Chromium window between the first frame and load, after an early Tab at a fragment address, is documented and left as an open question. It is not caused by this diff.\n\nTwo minor regressions remain, both about process and docs; the code at HEAD is correct:\n1. Commits ddfcf5e, e177112 and c191d53 leave the WebKit container e2e red and docs that do not match the code, until 155436a and 64a6e7b. Fold those fixes into ddfcf5e or squash the series before integration.\n2. docs/measurements.md still says 'the gate's style rule' (singular) with old sizes. Fix it in the measurement commit.\n\nCleanup done: my ja-wh stack is down with -v, both of my worktrees and the :wh images are removed, and the lane worktree is unchanged.
+
+## Stage: correction 1
+
+**branch:** fix/r6-gate
+
+**head:** 0e040b4
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**status:** fixed
+
+**what:** Reproduced on the reviewed image (jonathan-about-web:rev6) with the reviewer's probe, copied to /tmp/claude-0/s/735918908498/scratchpad/w11/probe/tab-before.cjs. Setup: Chromium, stylesheet held, one Tab once the gate markup is parsed.
+- At /legal#terms-of-use, focus went to A.skip-link, then to nothing, and the page ended on BODY with SECTION#terms-of-use left with tabindex="-1".
+- At / it also ended on BODY, with P.prompt left with tabindex="-1".
+
+Root-cause fix, kept and checked:
+- apps/web/app/lib/gate.ts: GATE_STYLE now also holds `html[data-gate] .terminal{visibility:hidden}`, so the page under the gate cannot be seen or focused from the first parse. The stylesheet's reveal rule `html[data-gate][data-intro-reveal] .terminal` has higher specificity, (0,3,1) against (0,2,1), so it still shows the page at the end of the intro.
+- apps/web/app/lib/start.ts: the load task's h() removes the tabindex it added when focus did not land, as focusUntilBlur does.
+- Comments in app.css, Gate.tsx and root.tsx, and docs/security.md, accessibility.md and architecture.md, were updated to match.
+
+Other paths, checked again in this stage with curl against my rebuilt stack:
+- A browser on a first visit gets the two rules in `<style>`.
+- With the cookie ja_intro=seen there is no `<style>`, and a crawler gets none either.
+- Without JavaScript, data-gate is never set; a failed start removes it (o()).
+- `visibility: hidden` does not change layout, so nothing shifts. Lighthouse CLS is 0.000 on the gate and on the content pages.
+
+Verifier result: resolved. It found no regression in code; I agree.
+
+**tests:** Unit tests (fail against the 47b93cb sources, pass now):
+- start.test.tsx: 'leaves the target of the fragment, and else the first block on the display, as it was when it cannot take focus either'.
+- gate.test.ts: 'leaves the gate that shows as it is, and hides the page under it' and 'hides the gate that does not show, and leaves the page as it is'.
+
+Browser tests in gate.spec.ts:
+- 'Tab pressed before the first frame of the gate > focuses the first control of the gate, which has focus once the page has loaded, at /' and '... at /legal#terms-of-use'. They hold the stylesheet and the client entry, press Tab, assert keysBeforeFirstGateFrame == ['Tab'], then check focus is on connect right after the Tab and after load, with strayTabIndexes [].
+- Against rev6 they failed in chromium, chromium-mobile, webkit and webkit-mobile (expected 'connect', received 'a').
+- They pass on the final image, in both full suites of this stage.
+- I repeated them 3 times in Chromium with tracing really off (73 passed, 6 skipped) and with tracing on as CI runs them (73 passed, 6 skipped). In the container with tracing off, Firefox and WebKit: 133 passed, 24 skipped.
+
+Firefox only: 'hides the page under it from its first frame, also when Firefox renders it before the stylesheet has loaded' passes. Every first-frame check (CONNECT_FOCUSED) also requires pageHidden: true.
+
+#### item 2
+
+**id:** E6
+
+**status:** fixed
+
+**what:** What Firefox does under the test runner was measured in the Playwright 1.65.2 image with a probe spec, kept at /tmp/claude-0/s/735918908498/scratchpad/w11/zz-w11-probe.spec.ts. The verifier confirmed it on its own stack.
+- With tracing on (the config's 'retain-on-failure'): the runner's DOM snapshots read the layout before each action. Firefox then lays the page out and runs the gate's first frame before the held stylesheet arrives, and the key comes after that frame.
+- With tracing off: Firefox delivers no keydown at all and holds the frame until the stylesheet loads.
+- So no test can press a key in Firefox before that frame. A long paint suppression delays only the paint, and a lower frame rate depends on the refresh timer's phase.
+
+The tests now check the case in Chromium and WebKit only:
+- 'connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate' and the new Tab tests press through pressBeforeFirstGateFrame, which asserts the precondition.
+- They are skipped in Firefox with FIREFOX_KEY_BEFORE_FIRST_FRAME, whose comment gives the exact mechanism.
+- docs/architecture.md and docs/accessibility.md name the browsers that check the case and say why Firefox cannot.
+- Firefox still runs 'stays on connect after a key that moves no focus', which presses its key after the frame.
+
+Verifier result: resolved.
+
+**tests:** In the full container suite of this stage, 6 Firefox skips carry the stated reason: 3 tests in firefox and firefox-mobile. The Chromium and WebKit runs assert keysBeforeFirstGateFrame == [key] and pass, with tracing on and off (repeat runs above).
+
+Before the fix, the test ran in Firefox without its precondition: the reviewer's logs show keysBeforeFirstGateFrame [] in 12 of 12 runs.
+
+#### item 3
+
+**id:** X1
+
+**status:** fixed
+
+**what:** This defect was already present at 47b93cb:
+- When the body is slow, the gate script has set data-gate, and the inline style now hides the page under the gate.
+- A Tab pressed before the gate's markup is parsed focuses nothing, yet it set jaStart.focusMoved.
+- At a fragment address, where browsers skip autofocus, connect therefore never took focus, and focus stayed on the document after load.
+
+The fix is in START_SCRIPT (apps/web/app/lib/start.ts). It sets focusMoved after a Tab only when a focusin follows in that Tab's task (flag j, cleared with v in the same setTimeout), as it already did for a pointer press. Docs and comments were updated to match.
+
+Verifier result: resolved.
+
+**tests:** Unit tests (both fail against the 47b93cb sources and pass now):
+- gate.test.ts: 'focuses it after a Tab pressed before then that finds nothing to focus'.
+- start.test.tsx: 'records that the visitor moved focus once a Tab focuses an element, not after a Tab that focuses nothing'.
+
+Browser tests: 'Tab pressed before the gate is parsed, which finds nothing to focus > focuses connect once it is parsed, which keeps focus once the page has loaded, at /legal#terms-of-use' (and at /). They hold the parser with a nonced script at the end of `<head>`.
+- Against rev6, the /legal#terms-of-use case failed in all six projects (expected 'connect', received 'body').
+- Both cases pass in all six projects in both full suites of this stage, and in the repeat runs.
+
+#### item 4
+
+**id:** X2
+
+**status:** fixed
+
+**what:** The docs said only Firefox and WebKit clear focus at a fragment address. Chromium does too: a probe of a Tab before the gate's first frame at /legal#terms-of-use logged 'focusin connect' at 61 ms, 'focusout connect -> null' at 84 ms, and focus given back only after load.
+
+The docs and the gate comment now name Chromium (once parsing has ended and the style sheets have loaded): the Gate paragraph of docs/accessibility.md, the Gate bullet of docs/architecture.md, and the GATE_SCRIPT comment in apps/web/app/lib/gate.ts.
+
+Verifier result: resolved; it reproduced the same Chromium event order.
+
+**tests:** Docs and comments only. The E1 browser test at /legal#terms-of-use exercises the behaviour in Chromium, where focus comes back to connect after load.
+
+#### item 5
+
+**id:** X3
+
+**status:** fixed
+
+**what:** The docs said WebKit holds the first rendering of the gate 'until its module scripts have run'. In fact WebKit renders no frame of a page as sparse as the gate until the page has loaded:
+- client entry held: frame at 1561 ms, load at 1562 ms;
+- an image holding load: frame 2-4 ms after load;
+- rev6 gives the same timings, so real visitors see no change.
+
+Changes:
+- openBeforeLoad (gate.spec.ts) waits in WebKit for the style sheets to load instead of animation frames, which never come before load.
+- The docs and comments say 'until it has loaded', and that WebKit clears focus before the gate's first frame.
+
+Verifier result: resolved.
+
+**tests:** The 'focus moved before the page has loaded' tests pass in WebKit and webkit-mobile in the full container suite of this stage and in the 3x repeat with tracing off:
+- stays on the control Tab reached;
+- stays on connect after a key that moves no focus;
+- stays on the control a click focused;
+- a click on connect plays the intro, focus on Skip intro;
+- stays on the page after a click on the gate away from its controls.
+
+### commits
+
+- 9fd20a9 fix(web): leave no tabindex where the start script cannot give focus
+
+- ddfcf5e fix(web): hide the page under the gate before the stylesheet has loaded
+
+- e177112 test(web): check a key before the gate's first frame where browsers allow it
+
+- c191d53 fix(web): count a Tab as moving focus only once it focuses an element
+
+- 155436a test(web): focus connect early in WebKit once the style sheets have loaded
+
+- dead37e test(web): word why Firefox skips the keys before the gate's first frame
+
+- 8dd5c7d docs(web): place WebKit's focus clearing before the gate's first frame
+
+- 64a6e7b docs(web): describe the gate's inline style as rules for the gate and the page
+
+- b748e1b test(web): give the exact reason Firefox presses no key before the gate's first frame
+
+- 0e040b4 docs(web): name Chromium among the browsers that clear focus at a fragment
+
+- (no new commit in the correction stage: both verifier items need either a history rewrite, which the lane rules forbid, or an edit of docs/measurements.md, which the integrator owns)
+
+**verification:** Everything ran on 0e040b4, the branch head (no commit in this stage).
+
+**Checks and builds**
+- pnpm exec biome ci .: 472 files checked, no errors.
+- shellcheck (koalaman/shellcheck:stable) on the 7 files CI checks (scripts/*.sh, packages/*/e2e/*.sh, apps/*/e2e/*.sh, apps/*/scripts/*.sh): exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: 'packages/shared/src/generated/content.ts matches the versioned schema.'
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: 'share-image.png matches its rendering.'
+- pnpm test: 109 files, 1150 tests passed (apps/web 37 files, 476 tests).
+- pnpm --filter @jonathan-about/web build: exit 0.
+- bundle-size: 91.1 kB Brotli and 105.0 kB gzip on each of the 8 page types, all within the 100 kB budget.
+- pnpm audit --audit-level moderate: 'No known vulnerabilities found'.
+
+**Images and stack**
+- Both images rebuilt from 0e040b4 with the session build arguments: jonathan-about-web:sh is sha256:111e6cb12e1a..., jonathan-about-directus:sh is sha256:32d3806206e5....
+- Stack ja-sh recreated with down -v, then up --no-build --wait, all healthy.
+
+**Browser suites**
+- Host, Chromium projects (E2E_BROWSERS=chromium,chromium-mobile, under the heavy lock): 546 passed, 4 skipped, 0 failed, 7.0 min. The skips are the Firefox-only first-frame test twice and the two touch-tap sound tests in desktop Chromium.
+- Container, Firefox and WebKit (test:e2e:container, under the heavy lock): 1045 passed, 24 skipped, 0 failed, 21.0 min. The skips are:
+  - 12 Chromium-only keypress tests;
+  - 4 sound touch-tap tests;
+  - 2 Firefox-only first-frame tests in WebKit;
+  - 6 key-before-first-frame tests in Firefox.
+- Note on the host command: with `pnpm ... test:e2e -- --trace off`, Playwright receives `-- --trace off` and ignores everything after `--`. The host suite therefore ran with the config's trace 'retain-on-failure', as CI runs it; the lane's earlier '--trace off' runs did too.
+- To cover both tracing conditions, I ran the changed gate tests (grep 'first frame|before the gate is parsed|before the page has loaded', --repeat-each 3) directly with the playwright binary:
+  - Chromium, tracing really off: 73 passed, 6 skipped.
+  - Chromium, tracing on: 73 passed, 6 skipped.
+  - Container (e2e/container.sh with arguments), Firefox and WebKit, tracing off: 133 passed, 24 skipped.
+- A first attempt at that repeat went through `pnpm -- ...` and so ran the whole host suite. I stopped it before the stack tests; the 275 tests it had run all passed.
+
+**Lighthouse** (apps/web/scripts/lighthouse.sh, CHROME_PATH set to Chromium 1243, under the heavy lock), exit 0:
+- Content: 21 runs on 7 URLs. Gate: 3 runs on 1 URL.
+- Performance, accessibility, best practices and SEO were 100 in every run.
+- Max LCP 905 ms on content pages and 756 ms on the gate; CLS 0.000; max TBT 12 ms (content) and 38 ms (gate).
+
+**Not run**: the Directus integration and Studio suites, and the intro and sound browser suites. git diff 47b93cb..HEAD touches nothing under apps/directus or packages.
+
+**Cleanup**: stack ja-sh brought down with -v, Lighthouse reports removed, git status clean.
+
+**Figures that changed, for docs/measurements.md** (gzip level 9, Brotli quality 11, each compressed on its own):
+- START_SCRIPT: 2290 raw / 946 gzip / 808 Brotli.
+- GATE_SCRIPT: 1501 / 749 / 600.
+- GATE_STYLE: 85 / 93 / 64.
+- Served /skills, 20 responses each, nonce included:
+  - `<script>` element without the gate: 2340 raw, 984-991 gzip, 836-865 Brotli.
+  - `<script>` element with the gate: 3841 raw, 1526-1535 gzip, 1305-1314 Brotli.
+  - `<style>` element with the gate: 100 raw, 103 gzip, 63 Brotli.
+- At 47b93cb these were: START_SCRIPT 2155 / 912 / 768, GATE_STYLE 41 / 58 / 42, `<style>` element 56 / 69 / 51.
+
+**progress_notes:** **For the integrator when re-applying the branch (from the verifier's first item, confirmed)**
+- Commits ddfcf5e, e177112 and c191d53 hide the page under the gate from the first parse. Their openBeforeLoad still waits for animation frames in every browser (checked with git show), so the WebKit and webkit-mobile 'focus moved before the page has loaded' tests time out at those commits. The fix comes only in 155436a.
+- At those commits the docs also lag the code:
+  - docs/architecture.md and e2e/support/intro.ts still say 'until its module scripts have run', fixed in 155436a.
+  - docs/security.md and the Gate.tsx comment still say 'style rule' in the singular, fixed in 64a6e7b.
+- The specification asks that each commit leave master green and that docs change in the same commit. The lane rules forbid me to rewrite history, so: when re-applying, squash ddfcf5e, e177112, c191d53, 155436a, dead37e, 8dd5c7d and 64a6e7b into one commit, or at least fold 155436a, 8dd5c7d and 64a6e7b into ddfcf5e.
+- 9fd20a9, b748e1b and 0e040b4 stand on their own.
+
+**For the measurement commit (the verifier's second item)**
+- docs/measurements.md says 'a `<style>` element holds the gate's style rule (`GATE_STYLE`)'. It should say 'style rules' (plural).
+- Re-measure the inline rows; the figures are in verification.
+
+**Departure, with its reason, to record**
+- In firefox and firefox-mobile, three gate tests are skipped:
+  - the key that moves no focus, pressed before the gate's first frame;
+  - the Tab pressed before that frame, at /;
+  - the same Tab at /legal#terms-of-use.
+- They run in Chromium and WebKit, which check that the key came before that frame.
+- Reason: Firefox handles a key only once it has laid the page out, and then runs the gate's first frame at its next rendering update, which no test can hold back. Before the stylesheet has loaded, Firefox lays the page out only when a script reads the layout, as Playwright's trace snapshots do before each action; without such a script it drops the key.
+- This was measured in the Playwright 1.65.2 image and is written in docs/architecture.md and docs/accessibility.md.
+
+**Manual check for Jonathan, in French**
+« Dans Firefox, avec une connexion lente (outils de développement, onglet Réseau, limitation « 3G lente »), ouvre /legal#terms-of-use dans une nouvelle session et appuie sur Tab pendant que la page charge, avant que l'écran noir n'apparaisse. Une fois la page chargée, vérifie que le focus est visible sur [ Click to connect ] (ou sur le bouton que Tab a atteint), jamais sur le document, et que rien de la page n'apparaît sous l'écran noir. Refais l'essai à l'adresse /. »
+
+**Open question for Jonathan, in French**
+« Dans Chromium, si tu appuies sur Tab avant la première image de l'écran noir à une adresse avec fragment, le navigateur retire le focus en défilant vers la cible, et le script ne le rend qu'après le chargement complet de la page : le focus reste sur le document pendant ce temps (environ une seconde dans le test, plus longtemps si le script principal arrive lentement). Veux-tu que le focus soit rendu dès la première image de l'écran noir, au prix d'un script en ligne un peu plus gros ? »
+
+**risks:** - **Per-commit greenness.** Taken one at a time, ddfcf5e, e177112 and c191d53 would leave the container e2e (WebKit) red, and their docs lag until 155436a and 64a6e7b. The code at the head is correct; the fix needs the squash or fold described in progress_notes when the integrator re-applies the branch. I could not do it here without rewriting history.
+- **Chromium window, unchanged by design.** At a fragment address, after a Tab pressed before the gate's first frame, focus is on the document from that frame until load. The start script gives it back after load: about 1 s in the test with the client entry held, about 7 ms in WebKit. The docs describe the give-back after load, and the E1 tests check the state after load. An earlier give-back would need START_SCRIPT and GATE_SCRIPT to share the noted element; it is left as the open question to Jonathan.
+- **Firefox frame before the stylesheet.** When a page script reads the layout before the stylesheet has loaded, Firefox shows a frame without the stylesheet. That frame now hides the page under the gate, but shows the gate's controls unstyled on the browser's default background. It was not styled.
+- **No Firefox check of the early key.** Firefox cannot check a key pressed before the gate's first frame. That case rests on Chromium, WebKit and the manual check.
+- **WebKit first frame.** WebKit renders the gate's first frame only once the page has loaded (same timing on rev6). openBeforeLoad therefore waits for the style sheets there; a future test that waits for animation frames before load would hang in WebKit.
+- **`--trace off` was not applied.** The documented host command (`pnpm --filter @jonathan-about/web test:e2e -- --trace off`) does not pass the flag to Playwright, so the host suite ran with tracing on (as CI does). I covered tracing off separately with direct playwright runs of the changed gate tests in all six projects.
+- **Stale figures.** The figures in docs/measurements.md are stale. I left the file alone, as instructed; the new figures are in verification.
+
+## Stage: verification 2
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**resolved:** True
+
+**evidence:** Checked on my own stack ja-wh, with images built from 0e040b4 (jonathan-about-web:wh and jonathan-about-directus:wh).
+
+Reviewer's probe (sk-r6v10/probe/tab-before.cjs, copied to wh-probe2/): Chromium, regular Chrome UA, stylesheet held, one Tab once the gate markup is attached.
+- /legal#terms-of-use, 2/2 runs: keydown Tab, then focusin on connect. Chromium clears focus at the fragment (focusout connect -> null, then the first rAF with active=BODY). After load, focus goes back to connect and stays there. SECTION#terms-of-use keeps tabindex=null and the list of tabindex=-1 elements is empty. One more Tab reaches Skip intro.
+- /, 2/2 runs: focus is on connect at the first rAF and after load.
+- Natural timing, nothing held: 6/6 runs end on a gate control.
+
+A second probe checks that the focusin comes in the keydown's task: the setTimeout queued from keydown runs after it, so focusMoved=true is set correctly.
+
+WebKit (Playwright 1.65.2 image), stylesheet and client entry held, early Tab:
+- /legal#terms-of-use, 2/2 runs: focus cleared at about 1604 ms, then given back to connect at about 1638 ms, after load.
+- /: focus stays on connect.
+
+Root cause is gone:
+- The served `<style>` on a first visit is `html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}`.
+- There is no `<style>` with ja_intro=seen or for Googlebot.
+- The reveal rule html[data-gate][data-intro-reveal] .terminal (0,3,1) still wins over the inline rule (0,2,1). No other .terminal visibility rule exists in app.css.
+- h() now removes the tabindex it added when focus() does not land.
+
+The 4 new unit tests fail against the 47b93cb start.ts and gate.ts and pass at HEAD: 70/70 for gate and start, 476/476 for the whole web suite.
+
+Browser tests:
+- Host Chromium suite: 546 passed, 4 skipped. The new 'Tab pressed before the first frame' tests pass in chromium and chromium-mobile.
+- Container suite: 1045 passed, 24 skipped, 0 failed. The same tests pass in webkit and webkit-mobile.
+
+#### item 2
+
+**id:** E6
+
+**resolved:** True
+
+**evidence:** What changed:
+- docs/architecture.md and docs/accessibility.md now say that the key-before-first-frame case is checked in Chromium and WebKit, and why Firefox cannot be.
+- The test uses pressBeforeFirstGateFrame, which asserts keysBeforeFirstGateFrame == [key] in the browsers that run it.
+- In Firefox it is skipped with FIREFOX_KEY_BEFORE_FIRST_FRAME. The old comment, which wrongly said Firefox holds the frame, is gone.
+
+My standalone Firefox probe in the Playwright 1.65.2 image (stylesheet held, Shift once connect is attached):
+- Without a script reading the layout: keys [] and no gate frame within 300 ms, 3/3 runs. Firefox drops the key.
+- With document.documentElement.getBoundingClientRect() first: the key arrives after the first frame in 2/3 runs, and 16 ms before it in 1/3.
+- So the precondition cannot be made reliable in Firefox, which matches the documented reason (that frame runs at the next rendering update, which no test can hold until the key comes).
+
+In my container run, exactly the 6 expected Firefox skips carry that reason: 3 tests in firefox and firefox-mobile.
+
+Firefox still covers a key after the frame:
+- 'stays on connect after a key that moves no focus' passes in firefox and firefox-mobile.
+- The new Firefox-only test 'hides the page under it from its first frame...' passes in both Firefox projects.
+
+#### item 3
+
+**id:** X1
+
+**resolved:** True
+
+**evidence:** START_SCRIPT sets focusMoved after a Tab only when a focusin follows in that Tab's task: flag j, cleared with v in the same setTimeout.
+
+Unit tests: 'focuses it after a Tab pressed before then that finds nothing to focus' (gate.test.ts) and 'records that the visitor moved focus once a Tab focuses an element...' (start.test.tsx) both fail against the 47b93cb sources and pass at HEAD.
+
+Browser tests: 'Tab pressed before the gate is parsed, which finds nothing to focus' passes at / and at /legal#terms-of-use in all six projects in my host and container runs. The test holds the parser with a nonced script, so it runs under the page's real CSP.
+
+focusMoved is read only by GATE_SCRIPT n(), which stops once connect is found. The changed meaning of focusMoved therefore cannot affect anything after that point.
+
+#### item 4
+
+**id:** X2
+
+**resolved:** True
+
+**evidence:** The Chromium probe at /legal#terms-of-use logs focusout connect -> null at about the time the stylesheet loads, then the first rAF with active=BODY, then focusin connect after load.
+
+This matches the new text, which names Chromium among the browsers that clear focus at a fragment: the docs/accessibility.md Gate paragraph, the docs/architecture.md Gate bullet, and the GATE_SCRIPT JSDoc.
+
+#### item 5
+
+**id:** X3
+
+**resolved:** True
+
+**evidence:** WebKit probe, client entry held: the first rAF comes at 1650 ms and load at 1653 ms (at / with a Tab: 1622 and 1624 ms). The terminal's computed visibility is hidden in that first frame. So WebKit renders no frame of the sparse gate before load, as the updated docs and comments say.
+
+openBeforeLoad now waits in WebKit for every link[rel=stylesheet].sheet. All five 'focus moved before the page has loaded' tests pass in webkit and webkit-mobile in my container run.
+
+### regressions
+
+#### item 1
+
+**file:** apps/web/e2e/gate.spec.ts
+
+**severity:** major
+
+**summary:** Taken one at a time, commits ddfcf5e, e177112 and c191d53 leave CI red, and their docs lag the code. ddfcf5e adds the inline rule that hides the terminal from the first parse, but at all three commits openBeforeLoad still waits for animation frames in every browser (`await nextFrames(page)`; checked with git show). The wait for the style sheets in WebKit arrives only in 155436a. The spec requires that every commit leave master green and that docs change in the same commit as the code.
+
+**scenario:** I checked out ddfcf5e in a separate worktree and ran its gate.spec.ts through e2e/container.sh with --grep 'stays on the control Tab reached' --retries=0, against my ja-wh stack. That stack serves the 0e040b4 app, but GATE_STYLE, the part that matters here, is the same at ddfcf5e. Result: firefox and firefox-mobile passed; webkit and webkit-mobile failed with 'page.evaluate: Test timeout of 60000ms exceeded' in nextFrames, called from openBeforeLoad. e177112 and c191d53 have the same openBeforeLoad. At those commits docs/architecture.md still says WebKit holds the gate 'until its module scripts have run' (fixed in 155436a), and docs/security.md still says 'style rule' in the singular (fixed in 64a6e7b).
+
+**fix:** When the integrator re-applies the branch: squash ddfcf5e, e177112, c191d53, 155436a, dead37e, 8dd5c7d and 64a6e7b into one commit, or at least fold 155436a, 8dd5c7d and 64a6e7b into ddfcf5e. 9fd20a9, b748e1b and 0e040b4 stand alone.
+
+#### item 2
+
+**file:** docs/measurements.md
+
+**severity:** minor
+
+**summary:** docs/measurements.md:83 still says 'a `<style>` element holds the gate's style rule (`GATE_STYLE`)'. GATE_STYLE now holds two rules: it also hides the terminal while data-gate is set. The lane updated every other mention (architecture.md, security.md, root.tsx, Gate.tsx, app.css) but not this one. The GATE_STYLE and `<style>` rows of the same section (41 and 56 bytes, dated to an older commit) no longer describe what the document carries: 85 and 100 bytes raw now.
+
+**scenario:** A reader of docs/measurements.md learns that first-visit documents inline one style rule of 41 bytes. The served `<style>` on /legal is `html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}` (two rules).
+
+**fix:** Say 'style rules' and re-measure the inline rows (the lane's figures: GATE_STYLE 85/93/64, START_SCRIPT 2290/946/808, `<style>` element 100/103/63), in the same commit as the code or in the measurement commit.
+
+#### item 3
+
+**file:** docs/architecture.md
+
+**severity:** minor
+
+**summary:** docs/architecture.md:934-935 says 'Every functional test runs in all six projects unless E2E_BROWSERS limits the browser projects'. The lane adds one test that runs in Firefox only (gate.spec.ts:690, skipped in Chromium and WebKit) and skips three tests in Firefox (gate.spec.ts:711 for two addresses, and :816). That makes the general statement more wrong than before. It was already inexact at the base, which had Chromium-only keypress tests and touch-only sound tests. The individual list entries do name the browsers; the general sentence does not.
+
+**scenario:** My container run reports 24 skips, 8 of them from tests the lane added or changed: 6 in Firefox and 2 of the Firefox-only test in WebKit. In the host run, the Firefox-only test is skipped in chromium and chromium-mobile. A reader who trusts the sentence would expect these tests to run in all six projects.
+
+**fix:** Qualify the sentence, for example 'Every functional test runs in all six projects, except those the list below names for some browsers only, unless E2E_BROWSERS limits...'.
+
+**verdict:** At 0e040b4, findings E1 and E6 are fixed, and so are the lane's own X1, X2 and X3. I checked them on my own stack (ja-wh, images built from the lane's head).
+
+What ran:
+- Reviewer's E1 probe in Chromium, plus my own probes in WebKit and Firefox.
+- The 4 new unit tests: they fail against the 47b93cb sources and pass at the head. The web unit suite passes 476/476.
+- biome ci and typecheck pass. The JavaScript bundle is 91.1 kB per page, within the 100 kB budget.
+- Host Chromium suite: 546 passed, 4 skipped.
+- Container Firefox and WebKit suite: 1045 passed, 24 skipped, 0 failed. All skips carry their stated reasons.
+- Lighthouse on the gate: 100 in all categories, LCP about 755 ms, CLS 0, TBT 34 ms at most.
+
+The application code shows no regression in behaviour, CSP, accessibility or performance. The inline rule appears only on first-visit documents, and the intro's reveal rule still wins over it. Comments follow the policy, the repository text is in English, and all 10 commits are Conventional Commits with both trailer lines.
+
+Regressions found:
+- **Major:** commits ddfcf5e, e177112 and c191d53, taken one at a time, leave the WebKit e2e red. I confirmed it: 'stays on the control Tab reached' times out in webkit and webkit-mobile with ddfcf5e's test code. Their docs also lag the code until 155436a and 64a6e7b. Fix: squash or fold these commits when the branch is re-applied.
+- **Minor:** docs/measurements.md still describes a single gate style rule with old sizes.
+- **Minor:** docs/architecture.md says every functional test runs in all six projects; the lane adds more exceptions to that sentence.
+
+Stack ja-wh is down with -v, and my worktrees verify-wh and verify-wh2 are removed. The lane worktree is unchanged.
+
+Files:
+- /tmp/claude-0/s/735918908498/scratchpad/wh-e2e-host.log
+- /tmp/claude-0/s/735918908498/scratchpad/wh-e2e-container.log
+- /tmp/claude-0/s/735918908498/scratchpad/wh-percommit.log
+- /tmp/claude-0/s/735918908498/scratchpad/wh-lh-gate.log
+- probes in /tmp/claude-0/s/735918908498/scratchpad/wh-probe2/
+
+## Stage: correction 2
+
+**branch:** fix/r6-gate
+
+**head:** 58da519
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**status:** fixed
+
+**what:** Reproduced on the reviewed image (jonathan-about-web:rev6) with the reviewer's probe, copied to /tmp/claude-0/s/735918908498/scratchpad/w11/probe/tab-before.cjs. Setup: Chromium, stylesheet held, one Tab once the gate markup is parsed.
+- At /legal#terms-of-use, focus went to A.skip-link, then to nothing. The page ended on BODY, and SECTION#terms-of-use kept tabindex="-1".
+- At /, the page also ended on BODY, and P.prompt kept tabindex="-1".
+
+Root-cause fix:
+- apps/web/app/lib/gate.ts: GATE_STYLE now also holds `html[data-gate] .terminal{visibility:hidden}`. The page under the gate therefore cannot be seen or focused from the first parse.
+- The reveal rule in the stylesheet, `html[data-gate][data-intro-reveal] .terminal`, still wins at the end of the intro: its specificity is (0,3,1) against (0,2,1).
+- apps/web/app/lib/start.ts: the load task's helper h() now removes the tabindex it added when focus did not land, as focusUntilBlur does.
+- Comments in app.css, Gate.tsx and root.tsx, and the text in docs/security.md, accessibility.md and architecture.md, match the code.
+
+The other paths, checked again with curl against the stack rebuilt from 58da519:
+- A first visit gets `<style>html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}</style>`.
+- With ja_intro=seen there is no `<style>`, and Googlebot gets none either.
+- Without JavaScript, data-gate is never set; a failed start removes it.
+- visibility:hidden does not change layout. Lighthouse CLS is 0 on the gate and on every content page.
+
+Verifier: resolved, no code regression.
+
+**tests:** Unit tests (they fail against the 47b93cb sources and pass now):
+- start.test.tsx: 'leaves the target of the fragment, and else the first block on the display, as it was when it cannot take focus either'.
+- gate.test.ts: 'leaves the gate that shows as it is, and hides the page under it' and 'hides the gate that does not show, and leaves the page as it is'.
+
+Browser tests in gate.spec.ts:
+- 'Tab pressed before the first frame of the gate > focuses the first control of the gate, which has focus once the page has loaded, at /' and the same test at '/legal#terms-of-use'.
+- They assert keysBeforeFirstGateFrame == ['Tab'], focus on connect after the Tab and after load, and strayTabIndexes [].
+- Against rev6 they failed in chromium, chromium-mobile, webkit and webkit-mobile: expected 'connect', received 'a'.
+- At 58da519 they pass in the host suite (chromium, chromium-mobile) and the container suite (webkit, webkit-mobile).
+
+Firefox only: 'hides the page under it from its first frame, also when Firefox renders it before the stylesheet has loaded' passes in firefox and firefox-mobile. Every first-frame check (CONNECT_FOCUSED) also requires pageHidden: true.
+
+#### item 2
+
+**id:** E6
+
+**status:** fixed
+
+**what:** I measured what Firefox does under the test runner in the Playwright 1.65.2 image; the verifier confirmed it independently. The probe is /tmp/claude-0/s/735918908498/scratchpad/w11/zz-w11-probe.spec.ts.
+- With tracing on: the trace's DOM snapshots read the layout before each action, so Firefox lays the page out and runs the gate's first frame before the held stylesheet. The key then comes after that frame.
+- With tracing off: Firefox drops the key, and holds the frame until the stylesheet loads.
+- So no test can press a key in Firefox before that frame.
+
+What changed:
+- The key-before-first-frame test and the new Tab tests press through pressBeforeFirstGateFrame, which asserts the precondition.
+- They run in Chromium and WebKit, and are skipped in Firefox with FIREFOX_KEY_BEFORE_FIRST_FRAME, which states the exact mechanism. The old comment, which gave a wrong reason, is gone.
+- docs/architecture.md and docs/accessibility.md name the browsers that check the case and say why Firefox cannot.
+- Firefox still runs 'stays on connect after a key that moves no focus', which presses its key after that frame.
+
+In this stage I also qualified the browser-matrix sentence of docs/architecture.md (third verifier item). It said every functional test runs in all six projects; it now says 'except those the list below names for some browsers or for the touch screens only'. The list names each such test: the Chromium-only keypress tests, the Firefox-only first-frame test, the keys before the first frame skipped in Firefox, and the touch-screen taps. This was the only general claim of that kind in the docs (checked with grep).
+
+**tests:** Container suite at 58da519: exactly 6 Firefox skips carry FIREFOX_KEY_BEFORE_FIRST_FRAME. They are 3 tests in each of firefox and firefox-mobile:
+- the key that moves no focus, gate.spec.ts:812;
+- the Tab at / and at /legal#terms-of-use, gate.spec.ts:714.
+
+In Chromium and WebKit these tests assert keysBeforeFirstGateFrame == [key] and pass. Before the fix, the test ran in Firefox without its precondition: the reviewer's logs show keysBeforeFirstGateFrame [] in 12 of 12 runs.
+
+The browser-matrix sentence is a docs-only change: biome ci is clean and the lines are wrapped at 100 columns.
+
+#### item 3
+
+**id:** X1
+
+**status:** fixed
+
+**what:** This defect was already present at 47b93cb. A Tab pressed before the gate's markup is parsed focuses nothing, yet it set jaStart.focusMoved. At a fragment address, where browsers skip autofocus, connect therefore never took focus, and focus stayed on the document after load.
+
+Fix in START_SCRIPT (apps/web/app/lib/start.ts): focusMoved is set after a Tab only when a focusin follows in that Tab's task (flag j, cleared with v in the same setTimeout), as it already was for a pointer press. Docs and comments match.
+
+Verifier: resolved.
+
+**tests:** Unit tests (they fail against the 47b93cb sources and pass now):
+- gate.test.ts: 'focuses it after a Tab pressed before then that finds nothing to focus'.
+- start.test.tsx: 'records that the visitor moved focus once a Tab focuses an element, not after a Tab that focuses nothing'.
+
+Browser tests: 'Tab pressed before the gate is parsed, which finds nothing to focus > focuses connect once it is parsed, which keeps focus once the page has loaded', at /legal#terms-of-use and at /.
+- Against rev6, the /legal case failed in all six projects: expected 'connect', received 'body'.
+- At 58da519 both cases pass in all six projects.
+
+#### item 4
+
+**id:** X2
+
+**status:** fixed
+
+**what:** The docs said only Firefox and WebKit clear focus at a fragment address. Chromium does too, once parsing has ended and the style sheets have loaded: the probe logged focusin connect at 61 ms, then focusout connect -> null at 84 ms.
+
+Chromium is now named in the Gate paragraph of docs/accessibility.md, the Gate bullet of docs/architecture.md, and the GATE_SCRIPT comment in apps/web/app/lib/gate.ts.
+
+Verifier: resolved; it reproduced the same Chromium event order.
+
+**tests:** Docs and comments only. The E1 browser test at /legal#terms-of-use exercises this in Chromium: focus comes back to connect after load. It passes at 58da519.
+
+#### item 5
+
+**id:** X3
+
+**status:** fixed
+
+**what:** The docs said WebKit holds the gate's first rendering 'until its module scripts have run'. In fact WebKit renders no frame of a page as sparse as the gate until the page has loaded:
+- with the client entry held, the first frame came at 1561 ms and load at 1562 ms;
+- rev6 behaves the same, so real visitors see no change.
+
+Changes:
+- openBeforeLoad (gate.spec.ts) now waits in WebKit for the style sheets to load, instead of waiting for animation frames.
+- The docs and comments now say 'until it has loaded'.
+
+Verifier: resolved.
+
+**tests:** All five 'focus moved before the page has loaded' tests pass in webkit and webkit-mobile in the container suite at 58da519:
+- Tab;
+- a key that moves no focus;
+- a click on a control;
+- a click on connect;
+- a click away from the controls.
+
+### commits
+
+- 9fd20a9 fix(web): leave no tabindex where the start script cannot give focus
+
+- ddfcf5e fix(web): hide the page under the gate before the stylesheet has loaded
+
+- e177112 test(web): check a key before the gate's first frame where browsers allow it
+
+- c191d53 fix(web): count a Tab as moving focus only once it focuses an element
+
+- 155436a test(web): focus connect early in WebKit once the style sheets have loaded
+
+- dead37e test(web): word why Firefox skips the keys before the gate's first frame
+
+- 8dd5c7d docs(web): place WebKit's focus clearing before the gate's first frame
+
+- 64a6e7b docs(web): describe the gate's inline style as rules for the gate and the page
+
+- b748e1b test(web): give the exact reason Firefox presses no key before the gate's first frame
+
+- 0e040b4 docs(web): name Chromium among the browsers that clear focus at a fragment
+
+- 58da519 docs(web): say which browser tests run in some projects only (this stage)
+
+**verification:** Everything ran on 58da519, the branch head.
+
+**Checks and builds**
+- pnpm exec biome ci .: 472 files checked, no errors.
+- shellcheck (koalaman/shellcheck:stable) on the 7 files CI checks (scripts/*.sh, packages/*/e2e/*.sh, apps/*/e2e/*.sh, apps/*/scripts/*.sh): exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: 'packages/shared/src/generated/content.ts matches the versioned schema.'
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: 'share-image.png matches its rendering.'
+- pnpm test: 109 files, 1150 tests passed (apps/web: 37 files, 476 tests).
+- pnpm --filter @jonathan-about/web build: exit 0.
+- bundle-size: 91.1 kB Brotli and 105.0 kB gzip on each of the 8 page types, all within the 100 kB budget.
+- pnpm audit --audit-level moderate: 'No known vulnerabilities found'.
+
+**Images and stack**
+- Both images rebuilt from 58da519 with the session build arguments: jonathan-about-web:sh is sha256:8a7ca03e6652..., jonathan-about-directus:sh is sha256:4b3cc373a529....
+- Stack ja-sh recreated with down -v, then up --no-build --wait: all three services healthy.
+- curl on that stack: a first visit gets the two-rule `<style>`; ja_intro=seen and Googlebot get no `<style>`.
+
+**Browser suites**
+- Host, Chromium projects (E2E_BROWSERS=chromium,chromium-mobile, heavy lock): 546 passed, 4 skipped, 0 failed, 7.9 min.
+  - Skips: the Firefox-only first-frame test in each project, and the two touch-tap sound tests in desktop chromium.
+- Container, Firefox and WebKit (test:e2e:container, heavy lock): 1045 passed, 24 skipped, 0 failed, 22.0 min. Skips:
+  - 12 Chromium-only keypress tests;
+  - 4 touch-tap sound tests in firefox and webkit;
+  - 2 Firefox-only first-frame tests in webkit and webkit-mobile;
+  - 6 key-before-first-frame tests in firefox and firefox-mobile.
+- As in the earlier stage, `test:e2e -- --trace off` reaches Playwright after `--`, so Playwright ignores it. The host suite ran with the config's trace 'retain-on-failure', as CI runs it. The earlier stage covered tracing really off with direct playwright runs of the changed gate tests, repeated 3 times: Chromium 73 passed, 6 skipped; container 133 passed, 24 skipped. The code under test has not changed since then.
+
+**Lighthouse** (apps/web/scripts/lighthouse.sh http://localhost:13769, CHROME_PATH=Chromium 1243, heavy lock): exit 0.
+- Content: 21 runs on 7 URLs. Gate: 3 runs on 1 URL.
+- Performance, accessibility, best practices and SEO were 100 in every run.
+- Max LCP 916 ms on content pages and 758 ms on the gate; CLS 0; max TBT 41 ms (content) and 28 ms (gate).
+
+**Not run**: the Directus integration and Studio suites, and the intro and sound browser suites. git diff 47b93cb..HEAD touches nothing under apps/directus, packages or the configuration.
+
+**Cleanup**: stack ja-sh down with -v, Lighthouse reports removed, git status clean.
+
+**Figures for docs/measurements.md**, re-measured at 58da519 (gzip level 9, Brotli quality 11), unchanged from the earlier stage:
+- START_SCRIPT 2290 raw / 946 gzip / 808 Brotli.
+- GATE_SCRIPT 1501 / 749 / 600.
+- GATE_STYLE 85 / 93 / 64.
+- Served /skills, measured in the earlier stage:
+  - `<script>` without the gate: 2340 raw, 984-991 gzip, 836-865 Brotli.
+  - `<script>` with the gate: 3841 raw, 1526-1535 gzip, 1305-1314 Brotli.
+  - `<style>` with the gate: 100 raw, 103 gzip, 63 Brotli.
+- At 47b93cb: START_SCRIPT 2155 / 912 / 768, GATE_STYLE 41 / 58 / 42, `<style>` element 56 / 69 / 51.
+
+**progress_notes:** **For the integrator when re-applying the branch** (verifier's major item, confirmed with git show)
+- ddfcf5e adds the inline rule that hides the page under the gate from the first parse. At ddfcf5e, e177112 and c191d53, openBeforeLoad still waits for animation frames in every browser. The webkit and webkit-mobile 'focus moved before the page has loaded' tests therefore time out at those commits; the WebKit wait arrives only in 155436a.
+- At those commits the docs also lag the code:
+  - docs/architecture.md and e2e/support/intro.ts say 'until its module scripts have run' until 155436a;
+  - docs/security.md and the Gate.tsx comment say 'style rule' (singular) until 64a6e7b.
+- I cannot rewrite history in this lane. When re-applying, squash ddfcf5e, e177112, c191d53, 155436a, dead37e, 8dd5c7d and 64a6e7b into one commit, or at least fold 155436a, 8dd5c7d and 64a6e7b into ddfcf5e.
+- 9fd20a9, b748e1b, 0e040b4 and 58da519 stand on their own.
+- 58da519 edits one sentence of the browser-matrix bullet in docs/architecture.md (the test-list area the history lane also edits). Merge by hand if both lanes touched it.
+
+**For the measurement commit** (verifier's minor item; docs/measurements.md belongs to the integrator)
+- docs/measurements.md says 'a `<style>` element holds the gate's style rule (`GATE_STYLE`)'. Make it 'style rules': GATE_STYLE now also hides the terminal while data-gate is set.
+- Update the inline rows to the figures in verification: START_SCRIPT 2290/946/808, GATE_SCRIPT 1501/749/600, GATE_STYLE 85/93/64, `<style>` element 100/103/63.
+
+**Departure, with its reason**
+- In firefox and firefox-mobile, three gate tests are skipped:
+  - the key that moves no focus, pressed before the gate's first frame;
+  - the Tab pressed before that frame, at /;
+  - the same Tab at /legal#terms-of-use.
+- They run in Chromium and WebKit, which check that the key came before that frame.
+- Reason: Firefox handles a key only once it has laid the page out. Before the stylesheet has loaded, it lays the page out only when a script reads the layout, as a trace's DOM snapshots do before each action. It then runs the gate's first frame at its next rendering update, which no test can hold back. Without such a script it drops the key.
+- Measured in the Playwright 1.65.2 image; written in docs/architecture.md and docs/accessibility.md.
+
+**Manual check for Jonathan, in French**
+« Dans Firefox, avec une connexion lente (outils de développement, onglet Réseau, limitation « 3G lente »), ouvre /legal#terms-of-use dans une nouvelle session et appuie sur Tab pendant que la page charge, avant que l'écran noir n'apparaisse. Une fois la page chargée, vérifie que le focus est visible sur [ Click to connect ] (ou sur le bouton que Tab a atteint), jamais sur le document, et que rien de la page n'apparaît sous l'écran noir. Refais l'essai à l'adresse /. »
+
+**Open question for Jonathan, in French**
+« Dans Chromium, si tu appuies sur Tab avant la première image de l'écran noir à une adresse avec fragment, le navigateur retire le focus en défilant vers la cible, et le script ne le rend qu'après le chargement complet de la page : le focus reste sur le document pendant ce temps (environ une seconde dans le test, plus longtemps si le script principal arrive lentement). Veux-tu que le focus soit rendu dès la première image de l'écran noir, au prix d'un script en ligne un peu plus gros ? »
+
+**risks:** - **Per-commit greenness.** Taken one at a time, ddfcf5e, e177112 and c191d53 leave the container e2e red in WebKit, and their docs lag until 155436a and 64a6e7b. The head is correct. Fixing the history needs the squash or fold described in progress_notes; I could not do it without rewriting history.
+- **Chromium window, unchanged by design.** At a fragment address, after a Tab pressed before the gate's first frame, focus is on the document from that frame until load. The start script gives it back after load: about 1 s in the test, about 7 ms in WebKit. The docs describe the give-back after load, and the tests check the state after load. An earlier give-back is left as the open question for Jonathan.
+- **Firefox frame before the stylesheet.** When a page script reads the layout before the stylesheet has loaded, Firefox shows one frame without the stylesheet. That frame hides the page under the gate, but shows the gate's controls unstyled on the browser's default background.
+- **No Firefox check of the early key.** That case rests on Chromium, WebKit and the manual check.
+- **WebKit first frame.** WebKit renders the gate's first frame only once the page has loaded. A future test that waits for animation frames before load would hang in WebKit; openBeforeLoad waits for the style sheets there instead.
+- **Tracing off not re-run at 58da519.** The documented host command does not pass `--trace off` to Playwright. The host suite ran with tracing on, as CI does. Tracing-off coverage comes from the earlier stage's direct runs; the code under test has not changed since.
+- **Stale figures.** docs/measurements.md is stale (singular 'style rule', old sizes) until the integrator's measurement commit.
+
+## Stage: verification 3
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**resolved:** True
+
+**evidence:** Checked on a stack built from 58da519 (images jonathan-about-web:wh and jonathan-about-directus:wh, project ja-wh).
+
+- curl, first visit: the page gets `<style>html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}</style>`. With ja_intro=seen there is no `<style>`, and Googlebot gets none either.
+- Reviewer's probe (/tmp/claude-0/s/735918908498/scratchpad/vwh-probe/tab-before.cjs; Chromium, stylesheet held, one Tab once the gate markup is attached):
+  - At /, 3 of 3 runs: `focusin BUTTON[connect]`, and connect keeps focus at the first frame, at load and after.
+  - At /legal#terms-of-use, 3 of 3 runs: the Tab focuses connect. Chromium then clears focus as it scrolls to the target when the stylesheet is released (731 ms), and START_SCRIPT gives focus back to connect after load (787 ms).
+  - In every run the only `[tabindex="-1"]` left is MAIN#content, which the server renders. SECTION#terms-of-use has no tabindex.
+- Firefox probe, layout read before the stylesheet: its first gate frame before the stylesheet has the terminal hidden (pageHidden=true, 3 of 3).
+- Unit tests: run against the 47b93cb gate.ts and start.ts, the 4 new tests fail. At HEAD all 70 tests pass.
+- Browser suites at HEAD:
+  - Host (chromium, chromium-mobile): 546 passed, 4 skipped.
+  - Container (Firefox, WebKit): 1045 passed, 24 skipped, 0 failed.
+  - Both 'Tab pressed before the first frame of the gate' tests pass in chromium, chromium-mobile, webkit and webkit-mobile.
+  - With tracing really off, the changed gate tests passed 61 of 61 in Chromium, repeated 3 times.
+- What remains is documented: at a fragment address in Chromium, focus is on the document from the first frame until load, then given back. At 47b93cb it stayed on the document for good. The lane raises this as an open question, not a defect of E1.
+
+#### item 2
+
+**id:** E6
+
+**resolved:** True
+
+**evidence:** Docs:
+- docs/accessibility.md and docs/architecture.md now say that the key-before-first-frame case is checked in Chromium and WebKit, and why Firefox is not.
+- The browser-matrix sentence now names the tests that run in some projects only.
+- The old comment, with its wrong reason, is gone.
+
+Tests:
+- The test presses through pressBeforeFirstGateFrame, which asserts keysBeforeFirstGateFrame == [key]. That passes in chromium, chromium-mobile, webkit and webkit-mobile.
+- The container log shows the 6 Firefox skips with FIREFOX_KEY_BEFORE_FIRST_FRAME, 3 per Firefox project.
+- Firefox still runs 'stays on connect after a key that moves no focus', and it passes.
+
+I checked the stated mechanism myself (/tmp/claude-0/s/735918908498/scratchpad/vwh-probe/ff-key.cjs, Playwright 1.65.2 image, stylesheet held):
+- With no layout read, Firefox never delivers the Shift keydown (3 of 3).
+- With a layout read once the gate is parsed, Firefox runs the gate's first frame 14-18 ms after the read and delivers the key 1-6 ms after that frame (3 of 3).
+
+So the documented reason matches what Firefox does.
+
+#### item 3
+
+**id:** X1
+
+**resolved:** True
+
+**evidence:** This one was added by the lane, not taken from the file.
+- START_SCRIPT now sets focusMoved after a Tab only when a focusin follows in that Tab's task (flag j).
+- The new unit tests in gate.test.ts and start.test.tsx fail against the 47b93cb sources and pass at HEAD.
+- 'Tab pressed before the gate is parsed, which finds nothing to focus' passes at / and at /legal#terms-of-use in all six projects at HEAD.
+- jaStart.focusMoved is read only by GATE_SCRIPT's n(), which runs once when the button arrives, so the narrower meaning does not affect any other path.
+
+#### item 4
+
+**id:** X2
+
+**resolved:** True
+
+**evidence:** Reproduced in Chromium on the HEAD stack after a Tab before the first frame at /legal#terms-of-use:
+- `focusout BUTTON[connect] -> null` at 731 ms, just as the held stylesheet was released, then the first rAF with BODY focused.
+- Focus comes back to connect after load.
+
+The gate.ts comment and the accessibility and architecture docs now name Chromium.
+
+#### item 5
+
+**id:** X3
+
+**resolved:** True
+
+**evidence:** WebKit probe in the Playwright 1.65.2 image (/tmp/claude-0/s/735918908498/scratchpad/vwh-probe/wk-paint.cjs, client entry held 2 s, no script reading layout):
+- At /, /legal and /legal#terms-of-use, the first rAF and first-contentful-paint come only at load (about 2045 ms).
+- That holds with HEAD's GATE_STYLE and with the 47b93cb rule swapped back in.
+
+So 'until it has loaded' is accurate, and real visitors see no change. The new WebKit wait in openBeforeLoad makes the five 'focus moved before the page has loaded' tests pass in webkit and webkit-mobile at HEAD.
+
+### regressions
+
+#### item 1
+
+**file:** apps/web/e2e/gate.spec.ts
+
+**severity:** major
+
+**summary:** Several lane commits are not green and do not update their docs in the same commit. ddfcf5e hides the terminal from the first parse, but openBeforeLoad still waits for animation frames in WebKit until 155436a. So ddfcf5e, e177112 and c191d53 leave the WebKit container suite red. Their docs also trail the code: security.md and the Gate.tsx comment say 'style rule' (singular) until 64a6e7b, and architecture.md and e2e/support/intro.ts say 'until its module scripts have run' until 155436a. The specification requires every commit on master to stay green and docs to change in the same commit as the code.
+
+**scenario:** I checked out ddfcf5e and ran its gate.spec.ts in the Playwright image (--project=webkit -g 'focus moved before the page has loaded') against the HEAD stack, which serves the same GATE_STYLE. All 5 tests failed with 'page.evaluate: Test timeout of 60000ms exceeded': nextFrames waits for an rAF that WebKit does not run before load, and load waits for the held client entry. Log: /tmp/claude-0/s/735918908498/scratchpad/vwh-ddfcf5e-webkit.log. A WebKit probe shows why: with a layout read before the stylesheet, as trace snapshots do, the old style let WebKit paint at about 96 ms; the new style holds the paint until load, about 2085 ms. If the branch is fast-forwarded as it is, three commits on master fail CI's container job.
+
+**fix:** Before integration, squash ddfcf5e, e177112, c191d53, 155436a, dead37e, 8dd5c7d and 64a6e7b into one commit. Otherwise, at least fold 155436a, 8dd5c7d and 64a6e7b into ddfcf5e and carry the WebKit branch of openBeforeLoad through e177112 and c191d53. Then check the WebKit gate tests and the docs at each remaining commit.
+
+#### item 2
+
+**file:** docs/measurements.md
+
+**severity:** minor
+
+**summary:** Line 83 still says the `<style>` element 'holds the gate's style rule (`GATE_STYLE`)'. GATE_STYLE now holds two rules: it hides the gate unless it shows, and hides the terminal while it does. The lane changed GATE_STYLE and START_SCRIPT without touching this file, and left the fix to the integrator.
+
+**scenario:** Someone reading docs/measurements.md next to app/lib/gate.ts at 58da519 finds one rule described where the code serves two. The served `<style>` is now 100 bytes raw, against the 56 in the table, which is labelled as figures at commit 0a94754.
+
+**fix:** In the integrator's measurement commit, change the sentence to 'the gate's style rules' and re-measure the inline rows: START_SCRIPT, GATE_SCRIPT, GATE_STYLE and the `<style>` element.
+
+**verdict:** E1 and E6 are resolved at 58da519, and so are the three issues the lane added (X1, X2, X3). I found no code regression; there are two process and doc issues to fix at integration.
+
+Runs on a stack built from 58da519 (project ja-wh, now down with -v; my worktrees removed; the lane worktree is untouched and clean):
+- **Static checks**: biome ci is clean on 472 files, and the web typecheck exits 0.
+- **Unit tests**: the changed suites pass 70 of 70; the 4 new tests fail against the 47b93cb sources.
+- **Host browser suite** (Chromium projects): 546 passed, 4 skipped. The changed gate tests also passed with tracing really off, 61 of 61 over 3 repeats.
+- **Container suite** (Firefox and WebKit): 1045 passed, 24 skipped, 0 failed. The skips are exactly the documented ones.
+- **Lighthouse**: exit 0 with no failed assertion. Every run scored 100 in all four categories except one /legal run at 99 performance (TBT 124 ms, measured while other agents' suites shared the CPU). LCP stayed between 754 and 914 ms and CLS was 0.
+
+Other checks:
+- CSP is unaffected: styles allow 'unsafe-inline'.
+- No test was weakened. The Firefox skips name the exact mechanism, which my probe confirms: no layout read means the key is dropped; a layout read means the first frame comes first.
+- Comments follow the policy, the diff is in English, no commit hash was added, and the commits are Conventional with both trailer lines.
+
+The two issues to fix:
+- **Major, history**: ddfcf5e, e177112 and c191d53 are not green in WebKit. I reproduced it: all 5 'focus moved before the page has loaded' tests time out in webkit at ddfcf5e. Their docs also trail the code until 155436a and 64a6e7b. The commits need squashing before they reach master.
+- **Minor**: docs/measurements.md still says 'style rule', singular.
+
+Two notes that are not regressions:
+- At a fragment address in Chromium, a Tab pressed before the gate's first frame leaves focus on the document until load, then it is given back. This is documented and raised as an open question for Jonathan; at 47b93cb focus stayed on the document for good.
+- In WebKit, when a page script reads the layout before the stylesheet has loaded, the gate's first paint now waits until load: about 2085 ms in my probe against about 96 ms with the old style. With no such read, WebKit painted at load with both styles, and I found no such script on a real visit, so I am not reporting this as a regression.
+
+## Stage: correction 3
+
+**branch:** fix/r6-gate
+
+**head:** 58da519
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**status:** fixed
+
+**what:** Reproduced on the reviewed image (jonathan-about-web:rev6) with the reviewer's probe, copied to /tmp/claude-0/s/735918908498/scratchpad/w11/probe/tab-before.cjs (Chromium, stylesheet held, one Tab once the gate markup is parsed).
+- At /legal#terms-of-use, focus went to A.skip-link, then to nothing. The page ended on BODY, and SECTION#terms-of-use kept tabindex="-1".
+- At /, the page also ended on BODY, and P.prompt kept tabindex="-1".
+
+Root-cause fix:
+- apps/web/app/lib/gate.ts: GATE_STYLE now also holds `html[data-gate] .terminal{visibility:hidden}`, the same rule the stylesheet already has. From the first parse, the page under a gate that shows cannot be seen or focused.
+- The stylesheet's reveal rule `html[data-gate][data-intro-reveal] .terminal` (specificity 0,3,1) still beats the inline rule (0,2,1).
+- apps/web/app/lib/start.ts: the load task's helper h() removes the tabindex it added when focus does not land, as focusUntilBlur does.
+- Comments (app.css, Gate.tsx, root.tsx) and docs (security.md, accessibility.md, architecture.md) match the code.
+
+The other paths, checked again in this stage with curl against a clean stack rebuilt from 58da519:
+- A first visit gets `<style>html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}</style>`.
+- With ja_intro=seen there is no `<style>` and no gate. Googlebot gets no `<style>` either.
+- Without JavaScript, data-gate is never set; a failed start removes it.
+- visibility:hidden does not change layout: Lighthouse CLS is 0 on the gate and on every content page.
+
+Correction stage (the verifier judged E1 resolved; its major regression is about history):
+- ddfcf5e, e177112 and c191d53 are not green in WebKit, because openBeforeLoad waits for animation frames until 155436a. I reproduced it on my stack: ddfcf5e's gate.spec.ts 'focus moved before the page has loaded > stays on the control Tab reached' timed out in webkit (60 s, page.evaluate), while the same test from HEAD passed in the same run.
+- Fixing it would mean rewriting history, which this lane may not do. The exact re-apply recipe, checked, is in progress_notes.
+- No code change was needed in this stage.
+
+**tests:** Unit tests (they fail against the 47b93cb sources and pass now):
+- start.test.tsx: 'leaves the target of the fragment, and else the first block on the display, as it was when it cannot take focus either'.
+- gate.test.ts: 'leaves the gate that shows as it is, and hides the page under it' and 'hides the gate that does not show, and leaves the page as it is'.
+
+Browser tests in gate.spec.ts:
+- 'Tab pressed before the first frame of the gate > focuses the first control of the gate, which has focus once the page has loaded', at / and at /legal#terms-of-use.
+- They assert keysBeforeFirstGateFrame == ['Tab'], focus on connect after the Tab and after load, and strayTabIndexes [].
+- Against rev6 they failed in chromium, chromium-mobile, webkit and webkit-mobile (expected 'connect', received 'a'). In this stage they pass at 58da519 in the host suite (chromium, chromium-mobile) and the container suite (webkit, webkit-mobile).
+- Firefox: 'hides the page under it from its first frame, also when Firefox renders it before the stylesheet has loaded' passes in firefox and firefox-mobile.
+- Every first-frame check (CONNECT_FOCUSED) also requires pageHidden: true.
+
+#### item 2
+
+**id:** E6
+
+**status:** fixed
+
+**what:** What Firefox does under the test runner, measured in the Playwright 1.65.2 image (probe /tmp/claude-0/s/735918908498/scratchpad/w11/zz-w11-probe.spec.ts; the verifier confirmed it with its own probe):
+- Firefox handles a key only once it has laid the page out.
+- Before the stylesheet has loaded, it lays the page out only when a script reads the layout, as a trace's DOM snapshots do before each action. It then runs the gate's first frame at its next rendering update, 14-18 ms later, and delivers the key after that frame.
+- Without such a read, it drops the key and holds the frame.
+- So no test can press a key in Firefox before that frame.
+
+What changed:
+- The key-before-first-frame test and the new Tab tests of E1 press through pressBeforeFirstGateFrame, which asserts the precondition (keysBeforeFirstGateFrame == [key]).
+- They run in Chromium and WebKit, and are skipped in Firefox with FIREFOX_KEY_BEFORE_FIRST_FRAME, which states the exact mechanism. The old comment, which gave a wrong reason, is gone.
+- docs/architecture.md and docs/accessibility.md name the browsers that check the case and say why Firefox cannot.
+- The browser-matrix sentence of docs/architecture.md now names the tests that run in some projects only.
+- Firefox still runs 'stays on connect after a key that moves no focus', which presses its key after that frame.
+
+The verifier judged it resolved and found nothing to correct.
+
+**tests:** Container suite at 58da519 (this stage): exactly 6 Firefox skips carry FIREFOX_KEY_BEFORE_FIRST_FRAME, 3 in each of firefox and firefox-mobile:
+- the key that moves no focus, gate.spec.ts:812;
+- the Tab at / and at /legal#terms-of-use, gate.spec.ts:714.
+
+In chromium, chromium-mobile, webkit and webkit-mobile these tests assert the precondition and pass. Before the fix, the reviewer's logs show keysBeforeFirstGateFrame [] in 12 of 12 Firefox runs.
+
+#### item 3
+
+**id:** X1
+
+**status:** fixed
+
+**what:** This defect was already present at 47b93cb. A Tab pressed before the gate's markup is parsed focuses nothing, yet it set jaStart.focusMoved. At a fragment address, where browsers skip autofocus, connect therefore never took focus, and focus stayed on the document after load.
+
+Fix in START_SCRIPT (apps/web/app/lib/start.ts): focusMoved is set after a Tab only when a focusin follows in that Tab's task (flag j, cleared in the same setTimeout as v), as it already was for a pointer press. Docs and comments match.
+
+The verifier judged it resolved: jaStart.focusMoved is read only by GATE_SCRIPT's n().
+
+**tests:** Unit tests (they fail against the 47b93cb sources and pass now):
+- gate.test.ts: 'focuses it after a Tab pressed before then that finds nothing to focus'.
+- start.test.tsx: 'records that the visitor moved focus once a Tab focuses an element, not after a Tab that focuses nothing'.
+
+Browser tests: 'Tab pressed before the gate is parsed, which finds nothing to focus > focuses connect once it is parsed, which keeps focus once the page has loaded', at / and at /legal#terms-of-use.
+- Against rev6, the /legal case failed in all six projects (received 'body').
+- In this stage both cases pass in all six projects.
+
+#### item 4
+
+**id:** X2
+
+**status:** fixed
+
+**what:** The docs said only Firefox and WebKit clear focus at a fragment address. Chromium does too, once parsing has ended and the style sheets have loaded: the probe logged focusin connect, then focusout connect -> null when the held stylesheet was released. The verifier reproduced the same order.
+
+Chromium is now named in the Gate paragraph of docs/accessibility.md, the Gate bullet of docs/architecture.md, and the GATE_SCRIPT comment in apps/web/app/lib/gate.ts.
+
+**tests:** Docs and comments only. The E1 browser test at /legal#terms-of-use exercises it in Chromium: focus is back on connect after load. It passes in chromium and chromium-mobile at 58da519 (this stage).
+
+#### item 5
+
+**id:** X3
+
+**status:** fixed
+
+**what:** The docs said WebKit holds the gate's first rendering 'until its module scripts have run'. In fact WebKit renders no frame of a page as sparse as the gate until the page has loaded. Both the lane and the verifier probed this; rev6 behaves the same, so visitors see no change.
+- openBeforeLoad (gate.spec.ts) now waits in WebKit for the style sheets to load, instead of waiting for animation frames.
+- Docs and comments say 'until it has loaded'.
+
+**tests:** All five 'focus moved before the page has loaded' tests pass in webkit and webkit-mobile in the container suite at 58da519 (this stage): Tab, a key that moves no focus, a click on a control, a click on connect, and a click away from the controls.
+
+The same tests time out in WebKit with ddfcf5e's spec, which still waits for frames (reproduced in this stage).
+
+### commits
+
+- 9fd20a9 fix(web): leave no tabindex where the start script cannot give focus
+
+- ddfcf5e fix(web): hide the page under the gate before the stylesheet has loaded
+
+- e177112 test(web): check a key before the gate's first frame where browsers allow it
+
+- c191d53 fix(web): count a Tab as moving focus only once it focuses an element
+
+- 155436a test(web): focus connect early in WebKit once the style sheets have loaded
+
+- dead37e test(web): word why Firefox skips the keys before the gate's first frame
+
+- 8dd5c7d docs(web): place WebKit's focus clearing before the gate's first frame
+
+- 64a6e7b docs(web): describe the gate's inline style as rules for the gate and the page
+
+- b748e1b test(web): give the exact reason Firefox presses no key before the gate's first frame
+
+- 0e040b4 docs(web): name Chromium among the browsers that clear focus at a fragment
+
+- 58da519 docs(web): say which browser tests run in some projects only
+
+- (this correction stage added no commit: both verifier items need either a history rewrite or an edit of docs/measurements.md, which this lane may not do)
+
+**verification:** Everything ran on 58da519, the branch head, in this stage.
+
+**Checks and builds**
+- pnpm exec biome ci .: 472 files checked, no errors.
+- shellcheck (koalaman/shellcheck:stable) on the 7 files CI checks (scripts/*.sh, packages/*/e2e/*.sh, apps/*/e2e/*.sh, apps/*/scripts/*.sh): exit 0.
+- actionlint 1.7.12 (pinned digest): exit 0.
+- pnpm typecheck: exit 0.
+- pnpm types:check: 'packages/shared/src/generated/content.ts matches the versioned schema.'
+- pnpm --filter @jonathan-about/fonts build:check: exit 0.
+- pnpm --filter @jonathan-about/share-image check: 'share-image.png matches its rendering.'
+- pnpm test: 109 files, 1150 tests passed (apps/web: 37 files, 476 tests).
+- pnpm --filter @jonathan-about/web build: exit 0.
+- bundle-size: 91.1 kB Brotli and 105.0 kB gzip on each of the 8 page types, all within the 100 kB budget.
+- pnpm audit --audit-level moderate: 'No known vulnerabilities found'.
+
+**Images and stack**
+- Both images rebuilt from 58da519 with the session build arguments; every layer came from cache. jonathan-about-web:sh is sha256:ae0ff6bd89dd..., jonathan-about-directus:sh is sha256:b1b36632732d....
+- Stack ja-sh: down -v, then up --no-build --wait. All three services were healthy.
+- curl:
+  - a first visit gets the two-rule `<style>`;
+  - ja_intro=seen gets no `<style>` and no gate;
+  - Googlebot gets no `<style>`.
+
+**Browser suites** (heavy lock)
+- Host suite (E2E_BROWSERS=chromium,chromium-mobile, the documented test:e2e command): 550 tests, 546 passed, 4 skipped, 0 failed, 7.1 min.
+  - Skips: the Firefox-only first-frame test in chromium and chromium-mobile, and the two touch-tap sound tests in desktop chromium.
+- Container suite (test:e2e:container, Firefox and WebKit): 1069 tests, 1045 passed, 24 skipped, 0 failed, 21.1 min. Skips:
+  - firefox 8: 3 Chromium-only keypress tests, 3 FIREFOX_KEY_BEFORE_FIRST_FRAME, 2 touch-tap sound tests;
+  - firefox-mobile 6: 3 keypress, 3 FIREFOX_KEY_BEFORE_FIRST_FRAME;
+  - webkit 6: 3 keypress, 2 touch-tap, 1 Firefox-only first-frame;
+  - webkit-mobile 4: 3 keypress, 1 Firefox-only first-frame.
+
+**Lighthouse** (apps/web/scripts/lighthouse.sh http://localhost:13769, CHROME_PATH=Chromium 1243, heavy lock): exit 0, no failed assertion.
+- Content: 21 runs on 7 URLs. Performance, accessibility, best practices and SEO were 100 in every run. Max LCP 910 ms, CLS 0, max TBT 16 ms.
+- Gate: 3 runs on 1 URL, 100 in all four categories. Max LCP 759 ms, CLS 0, max TBT 23 ms.
+
+**Checks of the verifier's items**
+- Major (history): reproduced in the Playwright 1.65.2 container, webkit project, against my HEAD stack. ddfcf5e's gate.spec.ts 'focus moved before the page has loaded > stays on the control Tab reached' failed with 'page.evaluate: Test timeout of 60000ms exceeded'. HEAD's same test passed in the same run (2 passed: setup and HEAD's test; 1 failed).
+- Re-apply recipe: I checked the trees it produces.
+  - At 9fd20a9: biome ci clean (472 files), web typecheck exit 0, web unit tests 37 files and 474 passed.
+  - At 64a6e7b: biome ci clean, web typecheck exit 0, web unit tests 37 files and 476 passed.
+  - git diff 64a6e7b 58da519 -- apps/ shows only a JSDoc comment in gate.ts, one skip-reason string and one test title in gate.spec.ts.
+  - 58da519's diff applies cleanly on 64a6e7b (git apply --check on a temporary index).
+- Minor (docs/measurements.md): confirmed that it still says 'style rule'. It is not edited, by the integrator's instruction; see progress_notes.
+
+**Figures** (re-measured at 58da519, gzip level 9, Brotli quality 11)
+- START_SCRIPT 2290 raw / 946 gzip / 808 Brotli.
+- GATE_SCRIPT 1501 / 749 / 600.
+- GATE_STYLE 85 / 93 / 64.
+- `<style>` element 100 / 103 / 63.
+- Unchanged from the earlier stage.
+
+**Not run**: the Directus integration and Studio suites, and the intro and sound browser suites. git diff 47b93cb..HEAD touches nothing under apps/directus, packages, tools, scripts, .github or the configuration.
+
+**Cleanup**: stack ja-sh down with -v, Lighthouse reports removed, temporary spec removed, git status clean.
+
+**progress_notes:** **1. Re-apply the branch as green commits**
+The verifier's major item is confirmed: in this stage I reproduced the WebKit timeout at ddfcf5e.
+- At ddfcf5e, e177112 and c191d53, the webkit and webkit-mobile 'focus moved before the page has loaded' tests time out: openBeforeLoad still waits for animation frames there, and only 155436a fixes that.
+- Their docs also trail the code until 155436a and 64a6e7b.
+- This lane may not rewrite history, so the integrator should re-apply the branch this way (hashes of fix/r6-gate):
+  1. git cherry-pick 9fd20a9
+  2. git cherry-pick --no-commit ddfcf5e e177112 c191d53 155436a dead37e 8dd5c7d 64a6e7b, then git commit as one Conventional Commit (for example 'fix(web): hide the page under the gate from the first parse') with the two trailer lines.
+  3. git cherry-pick b748e1b 0e040b4 58da519
+- The squashed commit has exactly the tree of 64a6e7b, which I checked: biome clean, web typecheck clean, 476 web unit tests passed. Its apps/ code differs from the fully tested 58da519 only by a comment, a skip-reason string and a test title.
+- 9fd20a9 alone: biome clean, typecheck clean, 474 web unit tests passed.
+- Optional: fold 58da519 into the squash as well (its diff applies cleanly on 64a6e7b). The browser-matrix sentence of docs/architecture.md then changes in the same commit as the Firefox skips.
+- Merge 58da519 by hand if the history lane also edits that sentence; it sits in the test-list part of docs/architecture.md.
+
+**2. Measurement commit** (docs/measurements.md belongs to the integrator)
+- Change 'a `<style>` element holds the gate's style rule (`GATE_STYLE`)' to 'style rules': GATE_STYLE now also hides the terminal while data-gate is set.
+- Update the inline rows, re-measured at 58da519:
+  - START_SCRIPT 2290 / 946 / 808;
+  - GATE_SCRIPT 1501 / 749 / 600;
+  - GATE_STYLE 85 / 93 / 64;
+  - `<style>` element 100 / 103 / 63.
+- Figures at 47b93cb, for comparison: START_SCRIPT 2155 / 912 / 768, GATE_STYLE 41 / 58 / 42, `<style>` element 56 / 69 / 51.
+- Bundles are unchanged: 91.1 kB Brotli and 105.0 kB gzip per page.
+
+**3. Departure, with its reason**
+- In firefox and firefox-mobile, three gate tests are skipped:
+  - the key that moves no focus, pressed before the gate's first frame;
+  - the Tab pressed before that frame, at /;
+  - the same Tab at /legal#terms-of-use.
+- They run in Chromium and WebKit, which assert that the key came before that frame.
+- Reason: Firefox handles a key only once it has laid the page out. Before the stylesheet has loaded, it lays the page out only when a script reads the layout, as a trace's DOM snapshots do. It then runs the gate's first frame at its next rendering update, which no test can hold back. Without such a read, it drops the key.
+- Measured in the Playwright 1.65.2 image and confirmed by the verifier; documented in docs/architecture.md and docs/accessibility.md.
+
+**4. Manual check for Jonathan, in French**
+« Dans Firefox, avec une connexion lente (outils de développement, onglet Réseau, limitation « 3G lente »), ouvre /legal#terms-of-use dans une nouvelle session de navigation et appuie sur Tab pendant le chargement, avant que l'écran noir n'apparaisse. Une fois la page chargée, vérifie que le focus est visible sur [ Click to connect ] (ou sur le bouton que Tab a atteint), jamais sur le document, et que rien de la page n'apparaît sous l'écran noir. Refais l'essai à l'adresse /. »
+
+**5. Open question for Jonathan, in French**
+« Dans Chromium, si tu appuies sur Tab avant la première image de l'écran noir à une adresse avec fragment, le navigateur retire le focus en faisant défiler la page vers la cible, et le script ne le rend qu'une fois la page entièrement chargée : pendant ce temps, le focus reste sur le document (environ une seconde dans le test, davantage si le script principal arrive lentement). Veux-tu que le focus soit rendu dès la première image de l'écran noir, au prix d'un script en ligne un peu plus gros ? »
+
+**risks:** - **Per-commit greenness.** Taken one at a time, ddfcf5e, e177112 and c191d53 leave the WebKit container tests red (reproduced in this stage), and their docs trail the code. The head is green. Fixing the history needs the squash recipe in progress_notes; if the integrator re-applies the commits unchanged, three red commits reach master.
+- **docs/measurements.md stays stale** (singular 'style rule', old inline sizes) until the integrator's measurement commit.
+- **Chromium window, unchanged by design.** At a fragment address, after a Tab pressed before the gate's first frame, focus is on the document from the stylesheet's arrival until load. It is then given back: about 1 s in the test. This is documented and left as the open question for Jonathan.
+- **Firefox frame before the stylesheet.** When a script reads the layout before the stylesheet has loaded, Firefox shows one frame without the stylesheet. That frame hides the page under the gate, but shows the gate's controls unstyled.
+- **No Firefox check of the early key.** That case rests on Chromium, WebKit and the manual check.
+- **WebKit first frame.** WebKit renders the gate's first frame only at load. A future test that waits for animation frames before load would hang in WebKit; openBeforeLoad waits for the style sheets there instead.
+- **Tracing.** The host suite ran with the documented `test:e2e -- --trace off`. The earlier stage found that pnpm hands the flag to Playwright after `--`, where it is ignored, so tracing followed the config ('retain-on-failure'), as in CI. Runs with tracing really off come from the earlier stage, and the code under test has not changed since. I did not re-run them in this stage.
+- **Suites not run.** The Directus integration and Studio suites and the intro and sound browser suites were not run; nothing they cover changed.
+
+## Stage: verification 4
+
+### findings
+
+#### item 1
+
+**id:** E1
+
+**resolved:** True
+
+**evidence:** I ran the reviewer's probe (sk-r6v10/probe/tab-before.cjs, copied to /tmp/claude-0/s/735918908498/scratchpad/vwh3-probe/) against my own ja-wh stack, built from 58da519. It uses Chromium with a regular user agent, holds the stylesheet, and presses one Tab once the gate markup is attached.
+- /legal#terms-of-use, 2 of 2 runs: `keydown Tab ready=interactive` -> `focusin BUTTON[connect]` -> load with connect focused -> `focusout connect -> null` (Chromium's scroll to the fragment) -> `focusin connect` about 13 ms later. After load, activeElement is connect, SECTION#terms-of-use has tabindex=null, and the only element with tabindex=-1 is MAIN#content, which the server renders that way.
+- /, 2 of 2 runs: connect is focused from the Tab through load.
+- Natural timing, 12 runs: every run ended on a gate control, never on BODY.
+- The served HTML has `<style>html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}</style>`. With ja_intro=seen or a Googlebot user agent there is no <style>.
+- The body's only children are div.terminal (skip link, main, footer, status bar), section.gate, p.visually-hidden and scripts, so the inline rule hides everything Tab could reach outside the gate.
+- The reveal rule `html[data-gate][data-intro-reveal] .terminal` (0,3,1) still beats the inline rule (0,2,1).
+- In h() (start.ts), the tabindex is removed when focus() does not land.
+
+Tests:
+- Against the 47b93cb start.ts and gate.ts, 4 of the lane's new unit tests fail (the h() test and the GATE_STYLE test among them). At HEAD, all 476 web unit tests pass.
+- The new browser tests 'Tab pressed before the first frame of the gate' at / and /legal#terms-of-use pass in chromium, chromium-mobile, webkit and webkit-mobile in my host and container runs.
+
+Remaining behaviour, which the lane already lists as open question 5 and which is not a regression (at 47b93cb focus never came back):
+- In Chromium at a fragment address, after such a Tab, the gate's frames show focus on the document from the stylesheet's arrival until the load give-back.
+- My probe (/tmp/claude-0/s/735918908498/scratchpad/vwh3-probe/window.cjs: stylesheet released at 300 ms, client entry at 1.5 s) logged `380 BODY` then `1624 connect`, a window of about 1.24 s.
+- At / there is no such window, and none without a key.
+- The docs now say that browsers may clear focus as the page loads and that the script gives it back.
+
+#### item 2
+
+**id:** E6
+
+**resolved:** True
+
+**evidence:** Code:
+- The key-before-first-frame test and the two new Tab tests press through pressBeforeFirstGateFrame, which asserts keysBeforeFirstGateFrame == [key].
+- They are skipped in Firefox with FIREFOX_KEY_BEFORE_FIRST_FRAME. The old comment, which gave a wrong reason ('holds the first frame ... in Chromium and Firefox'), is gone.
+- docs/accessibility.md and docs/architecture.md now say 'in Chromium and WebKit' and give the reason.
+- The six-projects sentence now excepts the tests the list names for some browsers or for touch screens only.
+
+Container suite at 58da519: 1045 passed, 24 skipped, 0 failed. Firefox and firefox-mobile each skip exactly the 3 tests of that reason (gate.spec.ts:714 twice, :812). Webkit and webkit-mobile run them and pass, so the precondition held there.
+
+I checked the documented mechanism with my own Firefox probe in the Playwright 1.65.2 image, stylesheet held, at /legal#terms-of-use:
+- Tracing off, no layout read: no gate frame and the Shift keydown dropped (keys []), 6 of 6 runs.
+- Tracing off, with a layout read: the gate frame at T, then the key 1-12 ms later, always after the frame, 6 of 6.
+- Under the runner's default tracing: the frame at 72-81 ms and the key at 149-176 ms, after the frame, even without an explicit read.
+
+This matches the new comment and docs. 'stays on connect after a key that moves no focus' still runs and passes in Firefox.
+
+#### item 3
+
+**id:** X1
+
+**resolved:** True
+
+**evidence:** START_SCRIPT sets focusMoved after a Tab only when a focusin follows in that Tab's task (flag j, cleared in the same setTimeout as v). A pointer press still sets it at once.
+- jaStart.focusMoved is read only by GATE_SCRIPT's n(). I grepped apps/web/app and packages.
+- Unit tests 'focuses it after a Tab pressed before then that finds nothing to focus' (gate.test.ts) and 'records that the visitor moved focus once a Tab focuses an element...' (start.test.tsx) fail on the 47b93cb sources and pass at HEAD.
+- The browser tests 'Tab pressed before the gate is parsed, which finds nothing to focus' at / and /legal#terms-of-use pass in all six projects in my runs: 2 host Chromium projects, 4 container projects.
+- The changed 'leaves focus to the visitor once Tab or a pointer press has moved it' unit test now uses a Tab that does focus an element. It still checks that n() leaves focus alone, so it was not weakened.
+
+#### item 4
+
+**id:** X2
+
+**resolved:** True
+
+**evidence:** My hold probe at /legal#terms-of-use logged Chromium clearing focus as it scrolled to the fragment: `focusout BUTTON[connect] -> null` once the stylesheet had loaded, then the start script's give-back.
+- The Gate paragraph of docs/accessibility.md, the Gate bullet of docs/architecture.md and the GATE_SCRIPT comment now name Chromium, which matches.
+- The E1 browser test at /legal#terms-of-use passes in chromium and chromium-mobile.
+
+#### item 5
+
+**id:** X3
+
+**resolved:** True
+
+**evidence:** WebKit probe in the container. The window's load event is held by an image started at DOMContentLoaded; the client entry is not held.
+- At / and at /legal#terms-of-use, in webkit and webkit-mobile: DOMContentLoaded at 23-39 ms and jaStart.started true, yet 1.6 s later no animation frame had run (raf null).
+- The first frame came right after load (load 1635 -> raf 1637).
+- Chromium and Firefox controls ran a frame at 53-82 ms, before load.
+- So 'until it has loaded' (docs, the intro.ts comment, the gate.spec comment) is correct, and the old 'until its module scripts have run' was not.
+- openBeforeLoad now waits in WebKit for the style sheets to load. All five 'focus moved before the page has loaded' tests pass in webkit and webkit-mobile at HEAD.
+
+### regressions
+
+#### item 1
+
+**file:** apps/web/e2e/gate.spec.ts
+
+**severity:** major
+
+**summary:** Taken one at a time, commits ddfcf5e, e177112 and c191d53 leave CI's container job (WebKit) red. ddfcf5e hides the page under the gate from the first parse, but openBeforeLoad there still waits for animation frames before load, and only 155436a fixes that. The spec says: 'from the commit that adds CI onwards, each one leaves master green'.
+
+**scenario:** I ran ddfcf5e's own gate.spec.ts in the Playwright 1.65.2 container against a stack whose GATE_STYLE is identical to ddfcf5e's.
+- 'focus moved before the page has loaded > stays on the control Tab reached' failed in webkit and webkit-mobile with 'page.evaluate: Test timeout of 60000ms exceeded'. It hangs in nextFrames, because WebKit runs no frame before load.
+- The same test passed in firefox and firefox-mobile, and HEAD's version passes in all four.
+- e177112 and c191d53 have the same unconditional `await nextFrames(page)` in openBeforeLoad, which all five tests of that describe block use.
+- ci.yml:350 runs test:e2e:container, so re-applying the commits unchanged puts three red commits on master.
+
+**fix:** When re-applying the branch, keep 155436a's openBeforeLoad change in the same commit as ddfcf5e. The lane's recipe does this: cherry-pick 9fd20a9, squash ddfcf5e e177112 c191d53 155436a dead37e 8dd5c7d 64a6e7b into one fix(web) commit with the two trailer lines, then cherry-pick b748e1b 0e040b4 58da519. Run the container suite on the squashed commit.
+
+#### item 2
+
+**file:** docs/measurements.md
+
+**severity:** minor
+
+**summary:** The inline-size section no longer matches the code: it says 'a `<style>` element holds the gate's style rule (`GATE_STYLE`)' (singular) and gives GATE_STYLE 41/58/42 and the <style> element 56/69/51 bytes (raw/gzip/Brotli). GATE_STYLE now has two rules. The lane was not allowed to edit this file and reported the new figures.
+
+**scenario:** A reader of docs/measurements.md lines 83-96 compares the inline cost with the served page. At 58da519 I measured, with gzip level 9 and Brotli quality 11: GATE_STYLE 85/93/64, the <style> element 100/103/63, START_SCRIPT 2290/946/808, GATE_SCRIPT 1501/749/600. The page serves `<style>html:not([data-gate]) .gate{display:none}html[data-gate] .terminal{visibility:hidden}</style>`.
+
+**fix:** In the integrator's measurement commit, change 'style rule' to 'style rules' (one hides the gate unless it shows, one hides the terminal while it does) and update the rows to the figures measured on the final build.
+
+**verdict:** All five items are resolved at the branch head (58da519), checked on my own stack ja-wh built from 58da519: E1 and E6 from the findings file, and the lane's extra items X1, X2 and X3.\n\nWhat I checked:\n- The reviewer's E1 probe now ends with focus on connect and no stray tabindex.\n- My own Firefox and WebKit probes in the Playwright image confirm the mechanisms the new docs and comments describe.\n- The lane's new unit tests fail on the 47b93cb sources and pass at HEAD.\n\nRuns at HEAD:\n- Checks and builds:\n  - biome ci: 472 files, clean.\n  - Root typecheck and web build: pass.\n  - Web unit tests: 476 passed.\n  - Bundles: 91.1 kB Brotli per page.\n- Browser suites:\n  - Host Chromium: chromium 264 passed and 3 skipped, chromium-mobile 266 passed and 1 skipped. I ran it without E2E_BROWSERS, so the Firefox and WebKit projects failed at once for lack of browsers on the host; their results come from the container run.\n  - The stack project: 8 passed.\n  - Container (Firefox and WebKit): 1045 passed, 24 skipped, 0 failed. The skips match the lane's report.\n- Lighthouse on the gate: 100 in all four categories in 3 runs, LCP 758-759 ms, CLS 0.\n\nRepository hygiene: the 11 commits are Conventional Commits with both trailer lines; no ids or hashes were added, the repository text is English, and the comments explain code.\n\nRegressions:\n- Major (history): ddfcf5e, e177112 and c191d53 are red in WebKit on their own, which I reproduced. The integrator must squash them with 155436a as the lane's recipe describes.\n- Minor: docs/measurements.md is stale. It is the integrator's file.\n\nNot a regression: in Chromium at a fragment address, a Tab before the gate's first frame leaves focus on the document until the load give-back, about 1.24 s in my probe. It is documented and already raised as the lane's open question 5.\n\nThe stack is down with -v, my worktree is removed, and the lane worktree is untouched (HEAD 58da519, clean).

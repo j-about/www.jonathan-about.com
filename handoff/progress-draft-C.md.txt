@@ -1,0 +1,38 @@
+### Review of `31d89cc`
+
+The independent review of `31d89cc`, the changes since `a4e951a` (four reviewers, one per area
+changed; three skeptics for each major finding and one for each minor finding; then a completeness
+critic and one skeptic for each of its findings; 24 agents) upheld 11 findings, 9 distinct defects,
+and refuted 1. Three fix lanes worked in separate worktrees; an independent verifier checked each
+lane against the specification, and a correction stage fixed what it raised. The lanes' commits are
+integrated one topic per commit; before the push, `biome ci`, `typecheck`, `types:check`,
+`pnpm test`, the website build and its bundle-size check passed on each of them.
+
+| ID  | Area         | Severity | Finding | Resolution |
+| --- | ------------ | -------- | ------- | ---------- |
+| C1  | sound        | major    | On touch screens the first tap after a full reload does not resume the hum in Chromium and Firefox: audio is unlocked on `pointerdown`, which a tap does not count as an activation | fixed in `78a489f` |
+| C2  | focus        | major    | At 320 × 568 the gate's connect row does not fit the longest label Directus accepts (`ui_gate_connect`, 32 characters), and docs/content-model.md says it fits | fixed in `fc2e482` |
+| C3  | focus        | minor    | In Firefox, a key or pointer press before the `load` event at an address with a fragment leaves focus on the document after load | fixed in `3cbbed3` and `fe54748` |
+| C4  | layout       | major    | The gate's connect label at its maximum is cut off at 320 px, and from 31 characters its end is black on black | fixed in `fc2e482` (same defect as C2) |
+| C5  | layout       | minor    | In Firefox, with text spacing on a 320 × 568 touch screen, the ASCII logo box is a Tab stop with nothing to scroll | fixed in `b6062b6` |
+| C6  | layout       | minor    | The 36-column statements do not hold where the page scrolls as a document beside a classic scroll bar, which leaves 34 columns | fixed in `6be00ac` |
+| C7  | layout       | minor    | At 320 × 568 the output area is an unnamed Tab stop on `/skills` (Chromium, Firefox) and `/contact` (Firefox): a screen overflows by half a pixel | fixed in `b6062b6` |
+| C8  | layout       | minor    | `/contact` scrolls sideways under WCAG text spacing beside a classic scroll bar at 320 px, without JavaScript and when the application cannot start | fixed in `3d2036f` |
+| C9  | cms-intro    | minor    | At its validation maximum the gate's connect label is clipped at 320 px, though docs/content-model.md says it fits | fixed in `fc2e482` (same defect as C2) |
+| C10 | cms-intro    | minor    | With the intro title on one line, a title of the 40 characters the Studio accepts sets its letters at 6 px at 320 px, and nothing validates or warns about it | fixed in `5f1fad7` |
+| C11 | completeness | major    | The still version of the intro (reduced motion) cuts the name off under WCAG text spacing below about 347 px wide | fixed in `119e64b` |
+
+Refuted:
+
+- "docs/architecture.md says the tests cover the end of the intro at a fragment of `/legal`; the
+  tests only press Escape during the intro": the repository calls Escape and `Skip intro` the end of
+  the intro (the engine's `skip()` ends it through the same path as its last frame), and the test
+  ends a played intro at the fragment and checks the section, the address and focus.
+
+The lanes found more defects; each is fixed in the commit named, with its tests:
+
+| ID  | Found while fixing | Resolution |
+| --- | ------------------ | ---------- |
+| X13 | At an address with a fragment, Firefox (at `load`) and WebKit (once the page is parsed) clear the focus a Tab put before then on pages without the gate too | fixed in `3cbbed3` and `fe54748` |
+| X14 | In Firefox, Tab reaches the output while it scrolls before the first layout, and the layout then drops focus to the document | fixed in `b33269e` |
+| X15 | Under WCAG text spacing at 320 × 568, one-line button labels at their maximum passed the window (the sound toggle) or their row (the gate's controls) | fixed in `fc2e482` |

@@ -1,0 +1,362 @@
+# Sixth review (of 47b93cb, changes since 119e64b): upheld findings
+
+## E1 [start-gate-focus, minor] A Tab pressed before the gate's first frame leaves focus on the document after load (Chromium, WebKit), and the load give-back leaves a stray tabindex="-1" on the fragment's section
+
+**Files:** apps/web/app/lib/gate.ts:64, apps/web/app/lib/gate.ts:201, apps/web/app/lib/start.ts:141, apps/web/app/app.css:748-750, docs/accessibility.md:69-76, docs/architecture.md:484-497, apps/web/e2e/gate.spec.ts:630-700
+
+**Specification:** docs/accessibility.md:75-76: "The page underneath is hidden (`visibility: hidden`) while the gate shows, so focus cannot reach it." docs/accessibility.md:70-72: "the website's script then gives it back, to connect or to the control that Tab or a click before then moved it to". docs/architecture.md:354: "Focus stays on something the visitor can see, and never falls back to the document". Spec, Accessibility: "visible focus that is never obscured ... Playwright keyboard tests run in CI." Task: "a Tab or a click before load keeps focus where the visitor put it".
+
+**Evidence:** Code: GATE_STYLE (gate.ts:64) only hides `.gate` when <html> has no data-gate. Only the stylesheet hides the page underneath (app.css:748 `html[data-gate] .terminal{visibility:hidden}`). So before the stylesheet applies, a Tab reaches the terminal's skip link, which is first in the DOM. The stylesheet then hides that link and the browser moves focus to the body. The Tab has set jaStart.focusMoved, so GATE_SCRIPT's n() (gate.ts:201) never focuses connect. START_SCRIPT's load task (start.ts:141) then runs with c = the skip link: e.focus() does not land because the link is hidden, so g(:target) calls h(section). That focus() fails as well, since the section is under the hidden terminal, and h() leaves tabindex="-1" on it (focusUntilBlur in focus.ts:89-101 removes the attribute in this case; h() does not). Reproduced on jonathan-about-web:rev6 with real input only (page.keyboard.press('Tab') once the gate markup was parsed and before the first frame; nothing evaluated before the input; focus events logged by an init script). Chromium, stylesheet held, /legal#terms-of-use, 2/2 runs: `keydown Tab ready=interactive` -> `focusin A.skip-link` -> about 110 ms later `focusout A.skip-link -> null` -> load with activeElement BODY -> still BODY after the load tasks, and SECTION#terms-of-use left with tabindex="-1". At / the result is the same, 2/2: at the first frame activeElement is A.skip-link, then BODY. WebKit, stylesheet held, /legal#terms-of-use: 2/2 BODY. Chromium with natural timing (no request held, Tab as soon as the gate markup is attached): / ended on BODY in 4/6 runs, /legal#terms-of-use in 5/6 runs, with the stray tabindex in 5/6. Firefox is not affected: it drops key events sent before its first paint. gate.spec.ts has no case of Tab before the first frame: its 'stays on the control Tab reached' test presses Tab after connect is focused. Before the fix, at 119e64b, the gate's old `u` flag gave the same result for this Tab. The D2 rework (d23515b) kept the gap. The stray tabindex is new with dec816e's fall-through to g(:target) after a failed e.focus().
+
+**Fix:** Hide the page underneath from the first parse: add `html[data-gate] .terminal{visibility:hidden}` to GATE_STYLE. Then Tab before the stylesheet can only reach the gate's controls, as the docs say. Alternatively, have GATE_SCRIPT's n() focus connect whenever focus is not inside the gate, rather than skipping it on focusMoved alone. In START_SCRIPT's h(), remove the tabindex it added when focus did not land, as focusUntilBlur does. Add a gate.spec case: stylesheet held, Tab before the gate's first frame, then focus on a gate control (not the body) after load, at /legal#terms-of-use and at /.
+
+**Verifier:** I reproduced the finding on jonathan-about-web:rev6 in my own stack (ja-r6v10). It is torn down with down -v, and the review checkout is unchanged. The probe is /tmp/claude-0/s/735918908498/scratchpad/sk-r6v10/probe/tab-before.cjs. It runs Chromium with a regular Chrome UA, holds the stylesheet, waits until the gate markup is attached, then presses Tab once.
+
+**/legal#terms-of-use, 1/1.**
+- Log: `keydown Tab ready=interactive` -> `focusin A.skip-link` -> about 500 ms later, when the stylesheet is released, `focusout A.skip-link -> null` -> first rAF with active=BODY -> load with BODY.
+- 2.5 s after load, with the application hydrated, activeElement is still BODY and the gate is shown.
+- SECTION#terms-of-use carries tabindex="-1". In the no-key control run it carries none, and connect is focused.
+
+**/ (stylesheet held), 2/2.** The first rAF reports active=A.skip-link, then the link loses focus to nothing, and the page ends on BODY.
+
+**Natural timing, 4 runs.** I could not reproduce the reviewer's figures (4/6 and 5/6 BODY). In my 4 runs the stylesheet had already applied, so the Tab reached the gate's controls. That makes the defect timing-dependent. It is still real: on a slow network the stylesheet blocks rendering while the body is already parsed, and a Tab pressed then is handled.
+
+**Why it happens (code at 47b93cb).**
+- GATE_STYLE (apps/web/app/lib/gate.ts:64) only hides `.gate` when `<html>` has no data-gate. Only the stylesheet hides the terminal (apps/web/app/app.css:748 `html[data-gate] .terminal{visibility:hidden}`). So before the stylesheet loads, Tab reaches the terminal's skip link, which comes before the gate in the DOM. The gate is rendered after the terminal in experience.tsx.
+- That Tab sets jaStart.focusMoved, so GATE_SCRIPT's n() never focuses connect.
+- START_SCRIPT's load task calls e.focus() on the now-hidden skip link, which does not take focus. It then calls g(:target) -> h(section). That focus also fails under visibility:hidden, and h() keeps the tabindex="-1" it added. focusUntilBlur (apps/web/app/lib/focus.ts:89-101) removes it in the same case.
+
+**Statements this contradicts.**
+- docs/architecture.md:354: "Focus stays on something the visitor can see, and never falls back to the document". Focus ends on the document.
+- docs/accessibility.md:75-76: "The page underneath is hidden (`visibility: hidden`) while the gate shows, so focus cannot reach it". Focus reaches the skip link while data-gate is set.
+- The start.ts JSDoc says the block "takes focus until it loses it (`tabindex="-1"`)". Here the block never takes focus and keeps the attribute.
+
+**Tests.** The only gate.spec case that holds the stylesheet and presses a key before the first frame presses Shift. No test covers a Tab there.
+
+**Mitigation, which does not refute it.** One more Tab reaches connect, and Enter still connects from BODY. That fits the "minor" severity.
+
+**One inaccuracy in the finding.** It says the stray tabindex is new with dec816e. At 119e64b the load task already set tabindex=-1 on the target after a failed give-back: `e.focus();if(n(e))return` fell through to the :target branch. That history claim does not change the defect at 47b93cb.
+
+## E2 [history-fragments, minor] Regression: on a page that scrolls, typing a fragment that names no element leaves focus off the display
+
+**Files:** apps/web/app/lib/use-screens.ts:250-260, apps/web/app/lib/use-screens.ts:437-444, apps/web/app/lib/use-screens.ts:474-482, apps/web/app/lib/scroll.ts:153-161, docs/architecture.md:354, docs/architecture.md:374-378
+
+**Specification:** docs/architecture.md:354: "Focus stays on something the visitor can see, and never falls back to the document". Spec, Accessibility: "visible focus that is never obscured".
+
+**Evidence:** Playwright 1.65.2 probe with the intro-seen cookie, at 640x360 on /legal (data-screens=scroll). Steps: focus the first link of section#terms-of-use (scrollY 1072, link top 168), then page.goto('/legal#nothing-here'), which stays in the same document and adds one entry.
+
+At 47b93cb (jonathan-about-web:rev6), in Chromium, Firefox and WebKit alike:
+- scrollY becomes 0.
+- document.activeElement is still that link, with getBoundingClientRect().top 1240 in a 360 px window, so it is off the display.
+- The next Tab focuses "[ whoami ]" and the page jumps to scrollY 1437.
+
+On the 119e64b image (jonathan-about-web:rev5), the same steps give scrollY 0 with focus on H1 "legal" at top 64 in all three engines. So 5393c68/a0fffda introduced this.
+
+Cause:
+- createdByBrowser(location.key) is now true for this entry, so `restored` and popWithinPageRef are false (use-screens.ts:252-257). The pop effect with keepFocusOnDisplay (474-482) does not run.
+- layout() focuses only a fragment that names an element of the output (437-444).
+- useScrollRestoration then scrolls a later location that has no hash target to the top (scroll.ts:161), which takes the focused link off the display.
+
+At 1280x800 and 320x568 the page is split and the link stays on the screen shown, so only the scrolling layout is affected.
+
+**Fix:** Treat an entry the browser has just created whose fragment names no element of the output like the pop rule does. Once the scroll to the top has run, call keepFocusOnDisplay(output, null): either run the existing pop effect when createdByBrowser(location.key) is true and fragmentTarget(output, hash) is null, or compute a separate flag for that case. Add a 640x360 e2e case: a fragment that names nothing, typed with focus further down the page.
+
+**Verifier:** I could not refute this finding. I reproduced it on my own stack (project ja-r6v43, port 14043) with a Playwright Chromium probe: regular Chrome user agent, ja_intro=seen cookie, 640x360 viewport, /legal with data-screens=scroll.
+
+**At 47b93cb (jonathan-about-web:rev6), run twice:**
+- I focused the first link of section#terms-of-use. scrollY was 1072 and the link top was 168.
+- I then ran page.goto('/legal#nothing-here'). history.length went from 2 to 3 and the new entry's state was {key:"vqcg9gwx"}, a key given by keyHistoryEntries.
+- Result: scrollY 0, document.activeElement still that link, link top 1240 in a 360 px window, so focus is off the display.
+- The next Tab focused "[ whoami ]" and the page jumped to scrollY 1437.
+
+**With jonathan-about-web:rev5 (119e64b) in the same project, same steps:** scrollY 0, focus on H1 "legal" at top 64. The next Tab went to "Legal notice" at top 112.
+
+So this is a regression introduced by 119e64b..47b93cb.
+
+**Cause, confirmed in the code:**
+- In rev5 the browser-created entry had state null and router key 'default'. popWithinPageRef was true, so the pop effect called keepFocusOnDisplay.
+- Now createdByBrowser(location.key) is true, so `restored` and popWithinPageRef are false (use-screens.ts:250-257) and the pop effect returns early (use-screens.ts:474-482).
+- layout() focuses only a fragment that names an element: fragmentTarget is null, so focusUntilBlur does not run (use-screens.ts:437-444).
+- useScrollRestoration has no recorded position and no hash target for the new key, so it calls window.scrollTo(0, 0) (scroll.ts:161). The app's own scroll takes the focused link off the display.
+
+**Rules it contradicts:**
+- docs/architecture.md:354 and apps/web/app/lib/focus.ts:2: "Focus stays on something the visitor can see, and never falls back to the document".
+- The spec (prompt.txt:164) requires "visible focus that is never obscured".
+
+No doc describes a different behaviour for a fragment that names nothing, and no test covers this case. Minor severity is appropriate: it is an edge case (a fragment naming nothing, typed while focus is further down a page that scrolls), but it is real and reproducible.
+
+I removed my stack with `down -v` afterwards.
+
+## E3 [history-fragments, minor] Back/Forward within a page leaves focus on a menu link off the display (Chromium, WebKit), against the documented pop rule
+
+**Files:** apps/web/app/lib/focus.ts:187-200, apps/web/app/lib/use-screens.ts:474-482, docs/accessibility.md:45-48, docs/architecture.md:378-382
+
+**Specification:** docs/accessibility.md:45-48: "Back and Forward within a page show the screen of the entry or return to its place, and focus that is then on the document, on a hidden screen or off the display moves to the section of the address if it is on the display, otherwise to the first block on the display." docs/architecture.md:378-382: "Back and Forward within a page, also to the entry of a fragment typed before, show the screen of the entry or return to its place; focus the visitor cannot see then (on the document, where some browsers move it, on a hidden screen, off the display) moves to the fragment's target if it is on the display, and otherwise to the first block on the display (`keepFocusOnDisplay`)."
+
+**Evidence:** At 640x360 on /legal (scroll layout):
+1. Enter on contents link #legal-notice, then on #terms-of-use (scrollY 1072).
+2. Focus nav.menu a[href="/skills"]; focus() scrolls the page to 1437.
+3. Back, to /legal#legal-notice.
+
+Results:
+- Chromium: scrollY 0, focus stays on "[ skills ]" at top 1648.
+- WebKit: scrollY 208, the link at top 1440.
+- In both, the link is off the display. The next Tab goes to "[ projects ]" and the page jumps to 1437.
+- With typed-fragment entries the result is the same: after Back, the menu A.button is at top 1440, not on the display, in Chromium and WebKit.
+- Firefox is unaffected because it moves focus to the body, which the rule handles.
+
+Cause: keepFocusOnDisplay treats focus as lost only when `active === null || active === document.body || (output.contains(active) && !seen(active))` (focus.ts:195-196). Focus outside the output (menu, command line, status bar) that is off the display is never moved.
+
+The 119e64b image behaves the same, so this predates the fixes. However, the sentence "also to the entry of a fragment typed before" added in these commits restates the unconditional rule.
+
+**Fix:** In keepFocusOnDisplay, treat any focused element that is not seen (inside or outside the output) as lost on a pop within the page; keepFocusedElementOnDisplay already does this. Alternatively, narrow the two documentation sentences to focus on the output and the document.
+
+**Verifier:** I could not refute it: the finding holds on 47b93cb. I reproduced it on my own stack (project ja-r6v46, :rev6 images, since brought down with down -v) in Chromium at 640x360 on /legal, which is in scroll layout there.
+
+Steps and results:
+1. Enter on the contents link #legal-notice: scrollY 208, section#legal-notice focused.
+2. Enter on #terms-of-use: scrollY 1072, that section focused.
+3. Focus `nav.menu a[href="/skills"]`: the page scrolls to 1437 and the link sits at top 211.
+4. `history.back()` to /legal#legal-notice: scrollY is 0 and `document.activeElement` is still "[ skills ]", at top 1648, bottom 1672, in a 360-px window. So it is off the display.
+5. The next Tab focuses "[ projects ]" and the page jumps back to 1437.
+
+Why the code does this: `keepFocusOnDisplay` (apps/web/app/lib/focus.ts:193-200) treats focus as lost only when it is null, on the body, or on an element of the output that is not seen (`output.contains(active) && !seen(active)`). Focus on the menu, outside the output, is never moved. That is the only rule the pop effect applies (use-screens.ts:484-491); `present()` with the display rule calls the same function.
+
+Why the documentation does not match: these places state the rule with no limit to the output.
+- docs/accessibility.md:45-48: "Back and Forward within a page show the screen of the entry or return to its place, and focus that is then on the document, on a hidden screen or off the display moves to the section of the address if it is on the display, otherwise to the first block on the display."
+- docs/architecture.md:378-382: "focus the visitor cannot see then (on the document, where some browsers move it, on a hidden screen, off the display) moves to the fragment's target if it is on the display, and otherwise to the first block on the display (`keepFocusOnDisplay`)".
+- The overview comments in focus.ts:33-38 and use-screens.ts:46-51 say the same.
+
+Only the JSDoc of `keepFocusOnDisplay` limits the rule to elements of `output`. With section#legal-notice on the display at scrollY 0, the documented rule would have moved focus there.
+
+The e2e tests do not cover this case. The Back tests in focus.spec.ts focus a link inside the output, or `main`, before going Back, never a menu link. No document carves out the menu for pops: the "menu link, which stays focused" sentence is about page changes, not Back and Forward.
+
+So the documentation and the code disagree. "Minor" fits as the severity.
+
+A side observation, not part of this finding: Back to the #legal-notice entry returned Chromium to scrollY 0, not 208, its place when it was left.
+
+## E4 [history-fragments, minor] Firefox: Back to the entry of a fragment typed twice is handled as a new typed fragment and does not return to its place
+
+**Files:** apps/web/app/lib/scroll.ts:125-134, apps/web/app/lib/use-screens.ts:252, docs/architecture.md:376-381, docs/architecture.md:776-778
+
+**Specification:** scroll.ts:129-130 (JSDoc of createdByBrowser): "An entry reached again with Back or Forward has its key already when `popstate` reports it, also one that the browser created." docs/architecture.md:378-379: "Back and Forward within a page, also to the entry of a fragment typed before, show the screen of the entry or return to its place". docs/architecture.md:777-778: "where an entry reached again with Back or Forward has its key already".
+
+**Evidence:** Firefox, 640x360, /legal:
+1. page.goto /legal#legal-notice: a new entry, keyed {key:'tnjy6rpn'}.
+2. page.goto the same address again. Firefox replaces the entry with one whose state is null and fires no popstate: history.length stays 2, history.state is null, the router's key is unchanged.
+3. Focus a link in section#terms-of-use (scrollY 1072).
+4. page.goto /legal#privacy-policy.
+5. Back.
+
+At step 5, popstate reports the keyless entry. keyHistoryEntry gives it a fresh key ('7m96ixm1'), so createdByBrowser is true and the entry is shown as a new typed fragment: scrollY 208 with SECTION#legal-notice focused. The position recorded under 'tnjy6rpn' (1072) is lost.
+
+Chromium and WebKit, with the same steps, return to scrollY 1072 with H2 focused. On the 119e64b image Firefox did not return to that place either (scrollY 568, focus on the body), so the JSDoc and documentation claims added in 5393c68/a0fffda/1241d77 do not hold in Firefox.
+
+**Fix:** When the shown entry has lost its key (Firefox replaces it on a repeated fragment), re-key it with the key of the location shown. For example, in useScrollRestoration's record handler or before the next popstate/pagehide: if history.state has no string key, call replaceState({...state, key: shownKey}). Or document the Firefox exception in the createdByBrowser JSDoc and in architecture.md.
+
+**Verifier:** I reproduced the finding on the :rev6 image (47b93cb) with my own stack (ja-r6v49, ports 14049 and 19049), using Playwright Firefox 1.65.2 in the official image at 640x360 with the intro cookie set.
+
+Firefox steps:
+1. Load /legal. The entry gets key 'vbyunux5'.
+2. page.goto /legal#legal-notice. This adds an entry, which gets key 'wguw7v2n', and one popstate fires.
+3. page.goto the same address again. This stays in the same document, history.length stays 2, history.state becomes null and no popstate fires.
+4. Focus the first link of section#terms-of-use. scrollY is 1072.
+5. page.goto /legal#privacy-policy.
+6. Back. popstate reports state null. keyHistoryEntry gives the entry a new key ('6zvri6c0'), so createdByBrowser is true. The page ends at scrollY 208 with SECTION#legal-notice focused, so the recorded place (1072) is lost.
+
+Two controls rule out other causes:
+- Firefox without the repeated address (step 3 left out): Back returns to scrollY 1072 with H2#terms-of-use-title focused. The repeated address is the only cause.
+- Firefox with `location.assign(location.href)` instead of the second page.goto: same loss (state null, no popstate, Back to scrollY 208 and SECTION#legal-notice). So this is how Firefox itself handles a same-address fragment navigation, not a quirk of Playwright's navigation.
+
+Chromium (host, regular user agent) runs the same steps correctly: the repeated address fires popstate, gets its own key and Back returns to 1072 with the H2 focused. WebKit reloads the document on the repeated address and Back returns to 1072 with the H2 focused.
+
+The repository's own claims do not hold in Firefox here:
+- The createdByBrowser JSDoc (apps/web/app/lib/scroll.ts:129-130, added in 119e64b..47b93cb) says: "An entry reached again with Back or Forward has its key already when `popstate` reports it, also one that the browser created". Here the entry reached again has no key.
+- docs/architecture.md:378-379 says: "Back and Forward within a page, also to the entry of a fragment typed before, show the screen of the entry or return to its place". Back does not return to its place.
+- docs/architecture.md:777-778 says: "where an entry reached again with Back or Forward has its key already".
+
+The code in use-screens.ts:252 (`restored = Pop && !createdByBrowser(key)`) therefore treats the entry reached again as a new typed fragment. docs/architecture.md:764 already notes that Firefox reports no change for the address it already names, but only links are handled (fragment-links.ts), not a fragment address the browser loads again.
+
+This is a real mismatch between the documentation and the code, limited to Firefox and an edge case, so "minor" fits.
+
+## E5 [history-fragments, minor] The scroll position of a page that scrolls does not survive a reload, contrary to the scroll.ts header
+
+**Files:** apps/web/app/lib/scroll.ts:4-6, apps/web/app/lib/scroll.ts:13-14, apps/web/app/lib/scroll.ts:148-151
+
+**Specification:** scroll.ts:4-6: "The position of each history entry is recorded under its location key while it is shown, and kept in `sessionStorage` when the document is hidden, so that it survives a reload." scroll.ts:13: "The first location shown only returns to its recorded position, if any".
+
+**Evidence:** Chromium at 640x360, /legal (scroll layout): wheel to scrollY 900, then page.reload(). sessionStorage then holds {"elmf45zf":900}.
+
+A logging init script shows:
+- At 33 ms the layout effect calls scrollTo(0, 900), while the document is still 360 px high and data-screens is not set. The scroll is clamped to 0.
+- At 52 ms the page is laid out as scroll (1797 px high), and nothing scrolls again.
+- After the reload scrollY is 0.
+
+Firefox and WebKit at the same size also land at 0. On a reloaded typed-fragment entry, all three land at the fragment's target rather than the recorded place.
+
+This code is unchanged since 119e64b, so the problem predates these commits. It falls in the reload-on-entry check of this area.
+
+**Fix:** Apply the recorded position of the first location once the terminal's first layout has set data-screens, for example by having useScreens' first layout call back into the restoration, or by retrying once the document is tall enough. Otherwise, remove the reload claim from the scroll.ts header.
+
+**Verifier:** I could not refute this finding: I reproduced it on 47b93cb. I ran the :rev6 images under my own Compose project ja-r6v52, set the ja_intro=seen cookie, and in Chromium used a regular Chrome user agent. I loaded /legal at 640x360, where the page uses the scroll layout (data-screens="scroll", document 1797 px high), scrolled to 900 and reloaded.
+
+After the reload, sessionStorage['ja:scroll-positions'] held {"<key>":900}, and history.state kept the same key. Even so, scrollY was 0 at 100, 500, 1500 and 3000 ms. The result was the same in Chromium (4 of 4 runs), Firefox and WebKit (1 run each, Playwright 1.65.2 image).
+
+A logging init script shows why. useScrollRestoration's layout effect (apps/web/app/lib/scroll.ts:148-151) calls window.scrollTo(0, 900) at about 40-75 ms. At that moment the document is only 360 px high and data-screens is not set yet, so the browser clamps the scroll to 0. The terminal's first layout('address') then switches the page to the scroll layout. In apps/web/app/lib/use-screens.ts, that layout keeps no hold (wanted === 'address') and has no fragment or earlier mode, so it scrolls to nothing. Nothing applies the recorded position again.
+
+A page split into screens never scrolls the window, so the recorded position of the first location shown is never restored in any layout. This contradicts the module header at scroll.ts:4-6 ("kept in `sessionStorage` when the document is hidden, so that it survives a reload") and scroll.ts:13 ("The first location shown only returns to its recorded position, if any").
+
+The specification itself does not require keeping the position across a reload, so this is a mismatch between the code's documentation and what the code does. "Minor" is the right severity. The sentence dates from e879e7a, before 119e64b, so these commits did not introduce it. Before finishing I brought my stack down with down -v, and I wrote nothing to the review checkout.
+
+## E6 [tests-docs, minor] The gate test for a key pressed before the gate's first frame does not test that case in Firefox, but the docs describe it for every browser, and its comment misstates Firefox's behaviour
+
+**Files:** apps/web/e2e/gate.spec.ts:597-628, apps/web/e2e/gate.spec.ts:602-605, apps/web/e2e/gate.spec.ts:618, docs/architecture.md:938-942, docs/architecture.md:913-916, docs/accessibility.md:182-185
+
+**Specification:** <engineering_standards>: "Every statement matches the code down to the smallest detail" (and <definition_of_done> item 7, "documentation consistent with the code"). docs/architecture.md:941 and docs/accessibility.md:184 both say the browser tests check that connect has focus once the page has loaded "also after a key that moves no focus pressed before that frame". Neither names a browser. docs/architecture.md:913-916 adds that "Every functional test runs in all six projects". Elsewhere the same list does qualify checks that only some browsers run ("and, in Chromium, between its `keydown` and its `keypress`").
+
+**Evidence:** The test is 'connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate' (gate.spec.ts:597). It checks that the key came before the first frame only when `browserName !== 'firefox'` (line 618). I ran a probe copy of the test, the same code plus logging of window.keysBeforeFirstGateFrame, every keydown, and timestamps, on my own ja-r6v2 stack built from the :rev6 images. The Playwright 1.65.2 container ran it in firefox and firefox-mobile, 12 runs over two probe runs.
+- keysBeforeFirstGateFrame was [] in every run, while the page did receive the Shift keydown (allKeys=["Shift"]).
+- The first gate frame came at 123-215 ms and the Shift key at 184-306 ms.
+- first-contentful-paint came at 142-223 ms, all before the test released the held stylesheet (released after `now`=224-389 ms).
+- WebKit recorded ["Shift"] before the frame in 6/6 runs. Chromium checks this precondition itself, and the test passed on the host.
+So in Firefox the test only presses a key after the first frame, and the documented case (a key before that frame) is checked only in Chromium and WebKit.
+The comment at gate.spec.ts:602-605 says "The stylesheet, which blocks rendering, holds the first frame of the gate in Chromium and Firefox ... Firefox drops the key events sent before its first paint". The probe contradicts both parts for Firefox: it painted and ran the gate's first frame before the stylesheet arrived, and it delivered the key rather than dropping it. Logs: /tmp/claude-0/s/735918908498/scratchpad/r6v2/probe1.log and /tmp/claude-0/s/735918908498/scratchpad/r6v2/probe2.log; probe source: /tmp/claude-0/s/735918908498/scratchpad/r6v2/probe-gate.spec.ts.txt. The unmodified test passes in all six projects: host 207 passed; container 401 passed and 12 skipped, the skips being the Chromium-only keypress tests.
+
+**Fix:** In docs/architecture.md:941 and docs/accessibility.md:184, say that the key-before-the-first-frame case is checked in Chromium and WebKit, because Firefox shows the gate's first frame before its stylesheet has loaded. Rewrite the comment at gate.spec.ts:602-605 to give that real reason for the Firefox exception. Alternatively, find a way to hold Firefox's first gate frame so that the test can check the precondition there too.
+
+**Verifier:** I could not refute the finding. Its core holds, though one detail is overstated.
+
+1. **Code fact.** The precondition check sits behind `if (browserName !== 'firefox')` in apps/web/e2e/gate.spec.ts:618. In Firefox the test only checks focus after load, without checking when the key arrived.
+
+2. **My own run.** I used my own ja-r6v76 stack on the :rev6 images and a probe copy in my own worktree. The probe was the unmodified test plus a keydown logger and one log line. I ran it with the project's runner, `test:e2e:container`, using `--repeat-each 3`; 25 passed.
+   - Firefox, 6 of 6 runs: `keysBeforeFirstGateFrame` was `[]`.
+   - The page did receive Shift, at 184-215 ms.
+   - first-contentful-paint came at 147-174 ms and `firstGateFrame` was already recorded. The `<link rel=stylesheet>` still had no sheet (`linkSheet=false`), because the route was still holding it.
+   - So Firefox runs the gate's first frame before the stylesheet arrives, and the test presses its key after that frame.
+   - WebKit, 6 of 6: `keys` was `["Shift"]`, with no paint before release.
+   - In Firefox, therefore, this test checks a key pressed after the first frame, not before it. The documented case is checked only in Chromium and WebKit.
+
+3. **The comment at gate.spec.ts:602-605.** It says "The stylesheet, which blocks rendering, holds the first frame of the gate in Chromium and Firefox". That does not match what happens when the suite runs this test in Firefox.
+   - Nuance: a standalone Playwright 1.65.2 Firefox launch outside the test runner did hold the paint while the stylesheet was pending. It painted nothing for more than 500 ms, and a Shift pressed then was dropped (5 of 5 runs).
+   - So the comment's second sentence, "Firefox drops the key events sent before its first paint", is broadly right. The finding's claim that the probe contradicts it is overstated: in the runner the key is sent after the first paint.
+   - The first sentence is still wrong for the test as the project runs it.
+
+4. **Docs.** docs/architecture.md:941 and docs/accessibility.md:184 list "also after a key that moves no focus pressed before that frame" without naming a browser.
+   - docs/architecture.md:913-916 says every functional test runs in all six projects.
+   - The same list does qualify checks that only some browsers run: "and, in Chromium, between its `keydown` and its `keypress`" at architecture.md:939, and "where Firefox lets Tab focus it" in accessibility.md.
+   - Under "Every statement matches the code down to the smallest detail", leaving out the Firefox limit is a real, if small, mismatch. The lane's own report (r5-W9.md) says Firefox cannot exercise this case, but no doc says so.
+
+Severity: minor is right.
+
+## E7 [completeness, minor] architecture.md says the terminal shows and focuses the section of every entry the browser creates, but it does nothing for "a link it follows", the skip link included
+
+**Files:** docs/architecture.md:774-780, apps/web/app/lib/fragment-links.ts:15-17, apps/web/app/lib/fragment-links.ts:79-86, apps/web/app/lib/use-screens.ts:392, apps/web/app/lib/use-screens.ts:436-442, apps/web/app/components/Terminal.tsx:445
+
+**Specification:** Engineering standards: "Every statement matches the code down to the smallest detail." docs/architecture.md:774-780 (Rendering, added in 5393c68/a0fffda) says that each entry the browser creates afterwards "(a fragment typed in the address bar, a link it follows)" gets a key, and then: "No two documents share a position, and each such entry is a new location, whose section the terminal shows and focuses."
+
+**Evidence:** Code: a link to a fragment on the same page is followed by the browser only when `fragmentNavigation` returns null. The other cases (new window, download, other path or query) create no entry in this document. For a same-page link, that happens when `fragmentTarget(output, url.hash) === null` (fragment-links.ts:79-86), i.e. "a link whose fragment names nothing in its output, such as the skip link" (fragment-links.ts:15-17). For such an entry, use-screens.ts:392 computes `fragment = fragmentTarget(element, shown.hash)`, which is null. The focus branch at :436-442 runs only when `fragment !== null`, so the terminal shows no section and focuses nothing. Run: on my ja-r6v9 stack (:rev6 images), I followed the skip link (href="#content", Terminal.tsx:445) with Tab then Enter. I did this in Chromium, Firefox and WebKit, on /legal, /skills and /legal?page=2, at 1280x800, 640x360 and 320x568 (320x568 in Chromium only). The entry is a new location (URL /legal#content, history grows). The screen shown stays the `?page` one (for example 2/3 stays 2/3), and focus is on MAIN#content, put there by the browser. No section of the output is shown or focused. Only fragments that name a block of the output get the treatment the sentence describes (typed fragments: section or heading focused, in all 3 engines).
+
+**Fix:** Limit the last clause to entries whose fragment names an element of the output. For example: "...each such entry is a new location; when its fragment names an element of the output (a fragment typed in the address bar), the terminal shows and focuses it, while a link the browser follows itself, such as the skip link, names nothing in the output and leaves focus where the browser puts it."
+
+**Verifier:** The finding is real; I could not refute it.
+
+**What the docs say.** docs/architecture.md:773-780 (lines changed in 5393c68, a0fffda and 1241d77) speaks of "each entry the browser creates afterwards (a fragment typed in the address bar, a link it follows)". It then says: "No two documents share a position, and each such entry is a new location, whose section the terminal shows and focuses."
+
+**What the code does.**
+- Same-page links in the output whose fragment names an element of the output are followed on the client. fragment-links.ts:79-91 calls navigate; those entries are not created by the browser.
+- The browser keeps three kinds of link (fragment-links.ts:15-17): those opened elsewhere and downloads, which create no entry in this document, and links whose fragment names nothing in the output, which do. The skip link is one of these: `href="#content"`, aimed at `<main id="content" tabIndex={-1}>` (Terminal.tsx:445-448).
+- For such an entry, use-screens.ts:392 computes `fragment = fragmentTarget(element, shown.hash)`, which is null because main is not inside `[data-output]`. The anchor falls back to the `?page` screen (:397-403), and `focusUntilBlur` runs only when `fragment !== null` (:436-442).
+- The main-area focus in Terminal.tsx:300-312 runs only when `shownPath` changes, so it does not run for a same-path entry.
+- Result: the terminal shows no section and focuses nothing; the browser moves focus to `<main>`.
+
+**My run.** I started my own stack, ja-r6v90 (:rev6 images), and used Chromium with Tab then Enter on the skip link:
+- At 1280x800 on /legal, /legal?page=2 and /skills, the URL became …#content and `history.length` went from 2 to 3. The new entry got a fresh key in `history.state`, so it is a new location. The status bar stayed at 1/3, 2/3 and 1/1.
+- At 640x360 the same held for all three addresses: /legal stayed in scroll mode at 1/1, and /skills stayed at 1/5 in fit mode.
+- In every case `document.activeElement` was `MAIN#content`, which is not inside the output.
+
+So the docs' claim that the terminal shows and focuses the section of every such entry is false for "a link it follows". Only a typed fragment that names an element of the output gets that treatment. This contradicts the spec's rule (prompt.txt:383) that every statement must match the code "down to the smallest detail". The severity stays minor (documentation drift).
+
+# Coverage
+
+## start-gate-focus
+
+D1 is resolved. The load task at start.ts:141 returns only when `d.activeElement===e&&n(e)`, and otherwise calls g(:target). I checked it with my own probes using real Tabs, the client entry held, the load held, or the application laid out first, at /legal#terms-of-use (1280x800, 640x360, 320x568), /legal and /skills, with 1, 2 and 3 Tabs before load. Focus was on the display after load and the next Tab went on in reading order, never on the document: Chromium 162/162; Firefox 81/81 with the layout read when parsed; WebKit 81/81 and 81/81. In Firefox without a layout read, 41 runs were OK and the other 40 had no key reach the page before load, because Firefox drops them; none was wrong.
+
+D2 is resolved. Shift, ArrowDown, PageDown or 'a' pressed before the gate's first frame at /legal#terms-of-use leaves connect focused at the first frame and after load: Chromium (keyboard and touch, stylesheet held) and WebKit (with and without the stylesheet held). Firefox drops keys sent before its first paint. After the first frame, Tab keeps focus on Skip intro, and a click or tap on the sound toggle keeps focus on it (Chromium, Firefox, WebKit). A click on the gate background leaves focus on the page, as documented.
+
+D3 and X2 are resolved. I ran a start-failure matrix in Chromium, Firefox and WebKit: entry aborted, throwing or never starting, at /legal#terms-of-use, /legal and /skills, in 3 windows, with 0-3 Tabs and with skip link + Enter. All 99 runs per engine where focus had been moved left it on the display and never on the document: output -> first block, link pushed off the display -> section or first block, block or section kept. The next Tab went on from there. Pages without a fragment were never scrolled; at the fragment only the target was scrolled into view. The 27 runs per engine with no Tab left focus where the browser had put it. The gate with a failed entry (Escape before or after the failure, abort or idle, 3 engines, 640x360 and 1280x800) gives focus on MAIN#content with the target at the top.
+
+Normal load: the served inline scripts are exactly START_SCRIPT, plus GATE_SCRIPT on a first visit. CSP uses a per-response nonce with strict-dynamic, so there are no hashes to keep in sync. The script reads no layout, calls no scrollIntoView and makes no request of its own.
+
+Tests: web unit tests 473/473 and the typecheck pass. The e2e specs start, focus and gate pass: 207/207 in chromium and chromium-mobile; 401 passed in Firefox and WebKit (desktop and mobile), with 12 skips, all of them tests that are designed to run in Chromium only.
+
+Documentation: these match the code except for the finding: accessibility.md 41-58, 69-76, 93-103 and 164-190; architecture.md Start, Focus, Gate and intro, and the test lists; the PROGRESS.md start-failure decision (330-337); the JSDoc of start.ts, gate.ts, Gate.tsx and focus.ts. The comments added in 119e64b..47b93cb explain code only.
+
+Clean-up: I brought down my stack ja-r6v0 (down -v) and removed my worktree. The review checkout is still clean at 47b93cb.
+
+## history-fragments
+
+Read 119e64b..47b93cb in full: scroll.ts, entry.client.tsx, use-screens.ts, focus.ts, fragment-links.ts, scroll.test.tsx, focus.spec.ts, support/terminal.ts, and the Focus, Rendering and test-list sentences of docs/architecture.md and docs/accessibility.md. Read 1241d77 line by line: the popstate turnOff listener and its cleanup, the pageshow change, the unit test, and the docs. Checked every added comment against the comment policy: all of them explain code. The PROGRESS.md diff and its fragment and history decisions match the code.
+
+Tests, run in my own worktree at 47b93cb:
+- Web unit suite: 37 files, 473 tests, all pass.
+- Chromium and chromium-mobile Playwright run against my ja-r6v1 stack (:rev6 images), under the lock: all focus.spec.ts tests pass in both projects (61 tests, 0 failures). This covers the typed-fragment, Back/Forward, X4 'manual' and load-at-fragment tests. I stopped the full run after these tests.
+
+Browser probes (Chromium on the host; Firefox and WebKit in the v1.65.2 image), with the intro seen, at 1280x800, 640x360 and 320x568 (plus 320x568 with text spacing for D4):
+- Typed fragments one after another, the same fragment twice, another screen and the same screen, the skip link, links of the contents.
+- Back and Forward across these, Back from /skills after a command, client-side navigation away and back.
+- Reload on a browser-made entry, and Back to /legal scrolled down without a fragment.
+
+D4 resolved. In all three engines at 640x360, 320x568 and 1280x800, /legal#terms-of-use with the GitHub link focused, then #privacy-policy and #legal-notice typed, leaves the section focused at top 0 on the display, and Tab goes on from there.
+
+X1 resolved:
+- Each browser-made entry gets its own key; only the key given at the latest popstate counts as created.
+- Second and later typed fragments are shown and focused.
+- Router entries keep {usr,key,idx}; replacePageParameter keeps the state.
+- history.length grows only by the browser's own entries.
+
+X3 resolved: a same-screen typed fragment at 1280x800 in Chromium focuses its section.
+
+X4 (1241d77) resolved:
+- At popstate, WebKit reports 'auto' on entries it creates for fragments, while Chromium and Firefox report 'manual'. This matches the docs' claim.
+- After turnOff, every entry reads 'manual'.
+- Contents link, typed fragment, later link, then Back and Forward: Back returns to 208 and Forward to 1072, with focus on the display, in all three engines.
+
+Also conformant:
+- No announcement for fragment changes; "Legal | Jonathan About" is announced on Back from /skills.
+- Back to /legal scrolled to 1437 without a fragment returns to 1437 in all three engines.
+- The skip link focuses main.
+
+Finding 1 is a regression: the 119e64b image moved focus to H1 in that scenario. Findings 2 and 4 reproduce on 119e64b too. I stopped my stack with down -v and removed my worktree; the review checkout is untouched at 47b93cb.
+
+## tests-docs
+
+I ran everything on my own stack ja-r6v2 (ports 19002/14002, :rev6 images) and a worktree at 47b93cb. Both are now removed: the stack was brought down with down -v. The shared review checkout was not touched.
+
+- **Unit tests of apps/web:** 37 files, 473 passed. `tsc` for apps/web and `biome ci` on apps/web/e2e and docs are clean.
+- **labels.spec.ts, consent.spec.ts and reflow.spec.ts:** 25/25 passed in Chromium on the host (chromium, chromium-mobile). 49/49 passed in the container (firefox, firefox-mobile, webkit, webkit-mobile, plus setup).
+- **focus.spec.ts, gate.spec.ts and start.spec.ts**, because the changed test lists describe them: 207 passed on the host. In the container, 401 passed and 12 were skipped; the skips are the Chromium-only keydown/keypress tests, which the docs mark as Chromium-only.
+- **D5 is resolved.** LONGEST_SETTINGS sets ui_cookie_settings to labelOf(24), the string(24) maximum of the schema; I checked every status-bar maximum in site-settings_826f60b3eab310ff.json against it. The PATCH also sets FAKE_TRACKING. stubTracking runs before the first goto. waitForTexts waits for `.status-bar [data-action="cookie-settings"]`, and the label is in the checked list, measured with and without text spacing. The finally block restores the settings and waits for renderedCookiebotId(original). My own mutant, which made the cookie button wrap, failed with "lines of [ abcd abcd abcd abcd abcd ] without text spacing". Afterwards the stack rendered no Cookiebot script and no `abcd` label.
+- **support/tracking.ts and the consent.spec refactor lose nothing.** The Cookiebot and GTM stubs are byte-identical to those at 119e64b, and the IDs, TRACKING_HOSTS, the 15 s timeout and all five consent tests are unchanged. renderedCookiebotId matches trackingIds() in content.server.ts. The routed hosts are exactly COOKIEBOT_SCRIPT_URL and GTM_SCRIPT_URL in app/lib/tracking.ts.
+- **D6 is resolved.** The architecture.md and accessibility.md reflow entries now describe both ASCII-logo tests (reflow.spec.ts:236-275), and every clause maps to an assertion.
+- **The other test lists changed since 119e64b match their tests** in the browsers and viewports stated, apart from the finding above. I checked:
+  - the architecture.md unit-test list (start.test.tsx: 6 new tests; gate.test.ts: 2; scroll.test.tsx: keyHistoryEntries, createdByBrowser and useScrollRestoration);
+  - the gate, start (two Tabs, 2 failures × 2 paths × 1280x800/640x360), intro (still name at 320x568), replay, screens (SIZES, the 200 % zoom place, the logo tests, layout shift only in Chromium) and focus.spec entries (typed fragments, Back/Forward between entries with scroll restoration 'manual', three Tabs at the two 'fit' windows, the output before the split);
+  - the accessibility.md keyboard and layout lists.
+  Every test added to the changed spec files in 119e64b..47b93cb is described.
+- **Comments and commits:** the comments added in the range explain the code and say nothing about changes, decisions or future work (apart from the inaccurate gate.spec comment above). All seven commits are Conventional and change docs together with the code. The identifiers the docs name exist in the code. The PROGRESS.md decision on the start script matches start.ts.
+
+## engineering
+
+I found no defects in the engineering area at 47b93cb.
+
+- **Commits 119e64b..47b93cb.** All seven use Conventional Commits subjects: fix(web) ×5, test(web), docs. `git interpret-trailers --parse` finds exactly the two trailer lines in each: Co-Authored-By and Claude-Session. No model ID, French text, finding ID or commit hash appears in a message or in any added line. Each commit changes the docs together with the code they describe: START_SCRIPT/GATE_SCRIPT with PROGRESS.md, accessibility.md and architecture.md; scroll.ts/use-screens.ts with the focus.ts, fragment-links.ts and scroll.ts headers and architecture.md; labels.spec with both test lists. `createdByBrowser` and the scroll-restoration text first appear in the commits that add them.
+- **Each commit green.** In my own worktree, `biome ci`, `pnpm typecheck` and the web unit tests pass on all seven commits (467→473 tests). At HEAD these also pass: `pnpm test` (13 packages, all green), web build, bundle-size (90.9 kB Brotli on every page, within 100 kB) and `types:check`. Gitleaks v8.30.1 over 119e64b..47b93cb found no leaks.
+- **Comment policy, types, dependencies.** Comments added in every changed source and test file (start.ts, gate.ts, Gate.tsx, scroll.ts, use-screens.ts, focus.ts, fragment-links.ts, e2e specs and support files, unit tests) describe runtime behaviour only. No `any`, ts-ignore or biome-ignore was added. There is no new dependency or script. The one new file, apps/web/e2e/support/tracking.ts, holds the helpers moved out of consent.spec.ts and is included in typecheck and biome.
+- **Inline scripts.** The CSP uses nonces, not hashes, and no size limit is documented apart from the 100 kB budget. START_SCRIPT is now 2,155 B (768 B Brotli) and GATE_SCRIPT 1,501 B (600 B Brotli); together with the 90.9 kB bundle they stay under 100 kB.
+- **D5 resolved.** LONGEST_SETTINGS sets ui_cookie_settings to labelOf(24), matching Directus max_length 24. The test sets fake tracking IDs, stubs Cookiebot and GTM, checks the label like the others and restores the original values. The docs match. labels.spec passed in all six projects on my ja-r6v3 stack.
+- **D6 resolved.** architecture.md and accessibility.md now describe both reflow.spec ASCII-logo tests, and each clause matches an assertion at reflow.spec.ts:236-275. I also checked the intro, replay and screens entries added in 47b93cb against the spec titles.
+- **Browser runs (my stack).** Chromium and chromium-mobile ran labels, consent, focus, gate, start and reflow: 231 passed. The Firefox/WebKit container ran labels, consent and reflow: 49 passed.
+- **X4 (1241d77), first independent check.** My probe reads `history.scrollRestoration` at the start of popstate, before the website's listeners. For a typed-fragment entry WebKit gives 'auto' and Chromium and Firefox give 'manual'. After the website's popstate handlers it is 'manual' in all three. Back and Forward returned to the recorded places (208 and 1072) with focus on the display, 3/3 runs in WebKit and 2/2 each in Chromium and Firefox. This matches the scroll.ts comment and architecture.md.
+- **Other docs.** README.md and DEPLOYMENT.md say nothing the changed code affects. The PROGRESS.md decision on the start-failure layout and gate focus matches START_SCRIPT and GATE_SCRIPT.
+- **Cleanup.** The ja-r6v3 stack is down with -v, and my worktree and clone are removed. The shared checkout /tmp/claude-0/s/735918908498/scratchpad/wt-rev6 is still clean at 47b93cb.

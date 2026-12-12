@@ -1,0 +1,5 @@
+services:
+  jonathan-about-directus:
+    image: jonathan-about-directus:rev6
+  jonathan-about-web:
+    image: jonathan-about-web:rev6

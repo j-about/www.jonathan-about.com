@@ -1,0 +1,63 @@
+"""Resolve doc conflicts and rewrap list items.
+
+usage: fixdoc.py PATH SPEC.json
+SPEC: {"side": "ours"|"theirs"|null, "edits": [[old, new], ...]}
+Each conflict block is replaced by the chosen side; then every edit is applied
+(whitespace-insensitive match of old, which must occur exactly once), and the
+list item or paragraph holding each edit is rewrapped at 100 columns without
+breaking code spans.
+"""
+import json, re, sys, textwrap
+
+PROTECT = '⁣'
+
+def take_side(s, side):
+    out, i = [], 0
+    pat = re.compile(r'^<<<<<<< [^\n]*\n(.*?)^(?:\|\|\|\|\|\|\| [^\n]*\n.*?)?^=======\n(.*?)^>>>>>>> [^\n]*\n', re.S | re.M)
+    def rep(m):
+        return m.group(1) if side == 'ours' else m.group(2)
+    return pat.sub(rep, s)
+
+def find_block(lines, idx):
+    start = idx
+    while start > 0 and not re.match(r'^(\s*[-*] |\s*\d+\. |#)', lines[start]) and lines[start - 1].strip() != '':
+        start -= 1
+    end = idx
+    while end + 1 < len(lines) and lines[end + 1].strip() != '' and not re.match(r'^\s*([-*] |\d+\. |#|\|)', lines[end + 1]):
+        end += 1
+    return start, end
+
+def rewrap(lines, start, end):
+    first = lines[start]
+    m = re.match(r'^(\s*(?:[-*] |\d+\. )?)', first)
+    lead = m.group(1)
+    indent = ' ' * len(lead)
+    text = ' '.join(l.strip() for l in lines[start:end + 1])
+    text = text[len(lead.strip()):].strip() if lead.strip() else text
+    text = re.sub(r'`[^`]*`', lambda mm: mm.group(0).replace(' ', PROTECT), text)
+    wrapped = textwrap.fill(' '.join(text.split()), width=100, initial_indent=lead, subsequent_indent=indent,
+                            break_long_words=False, break_on_hyphens=False)
+    return wrapped.replace(PROTECT, ' ').split('\n')
+
+def main():
+    path, spec = sys.argv[1], json.load(open(sys.argv[2]))
+    s = open(path).read()
+    if spec.get('side'):
+        s = take_side(s, spec['side'])
+    for old, new in spec.get('edits', []):
+        rx = re.compile(r'\s+'.join(re.escape(w) for w in old.split()))
+        hits = list(rx.finditer(s))
+        if len(hits) != 1:
+            sys.exit(f'{path}: {len(hits)} matches for {old[:60]!r}')
+        h = hits[0]
+        s = s[:h.start()] + new + s[h.end():]
+        lines = s.split('\n')
+        line_idx = s[:h.start()].count('\n')
+        a, b = find_block(lines, line_idx)
+        lines[a:b + 1] = rewrap(lines, a, b)
+        s = '\n'.join(lines)
+    if '<<<<<<<' in s or '>>>>>>>' in s:
+        sys.exit(f'{path}: conflict markers left')
+    open(path, 'w').write(s)
+
+main()
