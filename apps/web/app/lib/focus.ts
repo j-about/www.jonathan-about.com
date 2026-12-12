@@ -25,11 +25,14 @@
  *   element named stays there, and focus that the visitor cannot see moves
  *   as after Back and Forward (`keepFocusOnDisplay`, below). A page loaded
  *   with a fragment shows its target and leaves focus where the browser puts
- *   it, the document included. When that page scrolls instead of being
- *   split, focus on an element that the scroll to the target takes off the
- *   display (where Tab had moved it, or where the inline script of `<head>`
- *   gave it back, in `app/lib/start.ts`) moves to the target, or to the
- *   first block on the display (`keepFocusedElementOnDisplay`).
+ *   it, the document included. When the page loaded scrolls instead of being
+ *   split, it returns to the place kept for its entry after a reload, or
+ *   after Back or Forward from another document, and otherwise scrolls to
+ *   the fragment's target; focus on an element that this scroll takes off
+ *   the display (where Tab had moved it, or where the inline script of
+ *   `<head>` gave it back, in `app/lib/start.ts`) moves to the target if it
+ *   is on the display, and otherwise to the first block on the display
+ *   (`keepFocusedElementOnDisplay`).
  * - Until the first split, the output scrolls on its own, and a browser can
  *   let Tab focus it, as Firefox does for an element that scrolls. Once the
  *   page is split or the window scrolls, it no longer scrolls, and the

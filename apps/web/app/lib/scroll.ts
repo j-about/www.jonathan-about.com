@@ -3,22 +3,32 @@
  *
  * The position of each history entry is recorded under its location key
  * while it is shown, and kept in `sessionStorage` when the document is
- * hidden, so that it survives a reload. When a location is shown:
+ * hidden, so that it survives a reload. An entry shown while its page is
+ * split into screens, as high as the window, has none, its address naming the
+ * screen shown (`?page`): the terminal forgets it each time it splits the page
+ * (`forgetPosition`), and only a later scroll where the page scrolls, or the
+ * document hidden then, records one again; shown again where the page scrolls
+ * without one, it starts at its fragment's target or at the top. When a
+ * location is shown:
  *
  * - an entry with a recorded position (back and forward buttons) returns to
  *   it;
  * - otherwise a location with a hash scrolls its target into view;
  * - otherwise the page starts at the top.
  *
- * The first location shown only returns to its recorded position, if any:
- * the browser has already placed a fresh document. The browser's own
- * restoration is turned off while the document is shown, and on again when
- * it is hidden, so that leaving the site restores as usual. The browser keeps
- * it for each entry: an entry that the router pushes takes it from the entry
- * shown, and each entry the browser reports with `popstate` gets it turned
- * off too, since WebKit gives an entry it creates for a fragment its own
- * restoration, which would otherwise take the page back to the fragment after
- * Back or Forward has returned it to its place.
+ * The first location shown is placed by the terminal's first layout
+ * (`app/lib/use-screens.ts`), not here: until the page is laid out, it is one
+ * window high, which no recorded position fits. A page that then scrolls
+ * returns to the position kept for its entry after a reload, or after Back or
+ * Forward from another document (`keptPosition`), and otherwise to its
+ * fragment's target; a page split into screens shows the screen of its
+ * address. The browser's own restoration is turned off while the document is
+ * shown, and on again when it is hidden, so that leaving the site restores as
+ * usual. The browser keeps it for each entry: an entry that the router pushes
+ * takes it from the entry shown, and each entry the browser reports with
+ * `popstate` gets it turned off too, since WebKit gives an entry it creates
+ * for a fragment its own restoration, which would otherwise take the page
+ * back to the fragment after Back or Forward has returned it to its place.
  *
  * React Router keys every history entry it creates, but reads an entry the
  * browser creates as `default` when its state has no key: the entry a
@@ -68,6 +78,61 @@ function writePositions(positions: ReadonlyMap<string, number>): void {
 	} catch {
 		// Storage may be full or disabled: positions are then kept for this document only.
 	}
+}
+
+/** The positions kept in `sessionStorage` when this document was loaded, read once first needed. */
+let keptPositions: ReadonlyMap<string, number> | null = null;
+/** The positions recorded so far: those kept, then those of this document. */
+let positionStore: Map<string, number> | null = null;
+
+function positionsKept(): ReadonlyMap<string, number> {
+	keptPositions ??= readPositions();
+	return keptPositions;
+}
+
+function recordedPositions(): Map<string, number> {
+	positionStore ??= new Map(positionsKept());
+	return positionStore;
+}
+
+/**
+ * Whether this document was loaded into a history entry it was shown in
+ * before: a reload, or Back or Forward to it from another document. An
+ * address typed or a link followed is a navigation, also the address shown
+ * typed again with its fragment where WebKit loads the document again into
+ * its entry.
+ */
+function loadedIntoShownEntry(): boolean {
+	const [entry] = performance.getEntriesByType('navigation');
+	const type: unknown = entry !== undefined && 'type' in entry ? entry.type : undefined;
+	return type === 'reload' || type === 'back_forward';
+}
+
+/**
+ * The position at which the history entry of `key` was last shown, kept when
+ * the site's previous document in the tab was hidden, when this document was
+ * loaded into that entry again (`loadedIntoShownEntry`); `undefined` when
+ * there is none or when the document was loaded otherwise. Scrolls of this
+ * document do not change it.
+ */
+export function keptPosition(key: string): number | undefined {
+	return loadedIntoShownEntry() ? positionsKept().get(key) : undefined;
+}
+
+/**
+ * Forgets the position recorded for the history entry of `key`: the terminal
+ * calls it each time it splits the page of the entry shown into screens, as
+ * high as the window, its address then naming the screen shown
+ * (`app/lib/use-screens.ts`).
+ */
+export function forgetPosition(key: string): void {
+	recordedPositions().delete(key);
+}
+
+/** Whether the window scrolls: a page split into screens is as high as the window. */
+function windowScrolls(): boolean {
+	const root = document.documentElement;
+	return root.scrollHeight > root.clientHeight;
 }
 
 function hashTarget(hash: string): HTMLElement | null {
@@ -179,22 +244,25 @@ export function createdByBrowser(key: string): boolean {
 
 export function useScrollRestoration(): void {
 	const location = useLocation();
-	const positions = useRef<Map<string, number> | null>(null);
 	const shownKey = useRef<string | null>(null);
+	/** Whether a scroll since the location shown was shown has recorded its position. */
+	const scrollRecorded = useRef(false);
 
 	useLayoutEffect(() => {
 		if (shownKey.current === location.key) {
 			return;
 		}
-		positions.current ??= readPositions();
 		const first = shownKey.current === null;
 		shownKey.current = location.key;
-		const recorded = positions.current.get(location.key);
-		if (recorded !== undefined) {
-			window.scrollTo(0, recorded);
+		scrollRecorded.current = false;
+		if (first) {
 			return;
 		}
-		if (first) {
+		// The terminal, rendered inside, has laid the location out by now, and forgotten its position
+		// if it has split the page into screens (`app/lib/use-screens.ts`).
+		const recorded = recordedPositions().get(location.key);
+		if (recorded !== undefined) {
+			window.scrollTo(0, recorded);
 			return;
 		}
 		const target = hashTarget(location.hash);
@@ -210,17 +278,36 @@ export function useScrollRestoration(): void {
 			window.history.scrollRestoration = 'manual';
 		};
 		turnOff();
-		const record = (): void => {
-			if (shownKey.current !== null) {
-				positions.current ??= readPositions();
-				positions.current.set(shownKey.current, window.scrollY);
+		/**
+		 * Records the position of the entry shown, or forgets it while the window does not scroll;
+		 * returns whether it recorded one.
+		 */
+		const recordShown = (): boolean => {
+			const key = shownKey.current;
+			if (key === null) {
+				return false;
 			}
+			if (!windowScrolls()) {
+				recordedPositions().delete(key);
+				return false;
+			}
+			recordedPositions().set(key, window.scrollY);
+			return true;
 		};
+		const record = (): void => {
+			scrollRecorded.current = recordShown();
+		};
+		// The page can be laid out again as the document is hidden, as Chromium does on a phone,
+		// which moves it: the position recorded at the last scroll since the location was shown
+		// stands while the window scrolls, unless the terminal has forgotten it since; otherwise the
+		// position of the moment is recorded, or none while the window does not scroll.
 		const hide = (): void => {
-			record();
-			if (positions.current !== null) {
-				writePositions(positions.current);
+			const key = shownKey.current;
+			const standing = scrollRecorded.current && key !== null && recordedPositions().has(key);
+			if (!standing || !windowScrolls()) {
+				recordShown();
 			}
+			writePositions(recordedPositions());
 			window.history.scrollRestoration = 'auto';
 		};
 		const show = (event: PageTransitionEvent): void => {

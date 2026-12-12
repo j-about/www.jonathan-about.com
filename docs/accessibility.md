@@ -49,7 +49,9 @@ tests check, and the manual checks with screen readers that the automated tests 
   its place, and focus that is then on the document, on a hidden screen or off the display, in the
   output or outside it (the command line or a link of the menu below the window), moves to the
   section of the address if it is on the display, otherwise to the first block on the display; focus
-  the visitor can see, such as the command line while it is on the display, stays where it is. At an
+  the visitor can see, such as the command line while it is on the display, stays where it is. A
+  reload, or Back to the page from another site, returns a page that scrolls to where it was, or,
+  when it was split into screens as it was left, to the section of its address or to its top. At an
   address with a fragment, browsers can clear focus as they scroll to its target, Chromium and
   WebKit once the page has been parsed and Firefox as late as the end of its loading: the website
   gives focus back, without scrolling, to the element that had it, where Tab or a click before then
@@ -196,21 +198,25 @@ tests check, and the manual checks with screen readers that the automated tests 
   the menu) left where it is by Forward to the entry of a typed fragment when the page is split,
   where the browser leaves it there; a fragment typed that names nothing in the output, focus kept
   on the display; the skip link focusing the main area on the display at 1280x800, at 320x568 and
-  when the page scrolls, the screen of the address kept, and focus on the display after Back; focus
-  kept on the display once the page has loaded, where Tab moved it before or on the section when the
-  page scrolls away from it, also when the page is laid out before it has loaded (after three Tabs
-  when it is split), and once the page is split or scrolls, the output itself included where Firefox
-  lets Tab focus it before then), the gate at a fragment of `/legal` (connect focused from its first
-  frame, also before the website's script has started, and once the page has loaded, also, in
-  Chromium and WebKit, after a key that moves no focus pressed before that frame, the page not
-  scrolled; focus kept, once the page has loaded, where Tab, a key that moves no focus or a click on
-  a control left it before, and on the page after a click on the gate away from its controls; a
-  click on connect before then playing the intro with focus on `Skip intro`; Escape, or Enter then
-  Escape, showing the section with focus on the main area), sound (the hum running after
-  `Skip intro` or Escape, before and after the website's script has started), and the intro and
-  `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any
-  moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
-  announced once at the end, also after a page change under the intro).
+  when the page scrolls, the screen of the address kept, and focus on the display after Back; a
+  reload, and Back from another document, returning a page that scrolls to its place, also at a
+  typed fragment, and to the section of a fragment's entry left while the page was split; Back after
+  a link of the menu to an entry split as the document was loaded into it, or by a resize at the top
+  of the page, starting at its section or at its top; focus kept on the display once the page has
+  loaded, where Tab moved it before or on the section when the page scrolls away from it, also when
+  the page is laid out before it has loaded (after three Tabs when it is split), and once the page
+  is split or scrolls, the output itself included where Firefox lets Tab focus it before then), the
+  gate at a fragment of `/legal` (connect focused from its first frame, also before the website's
+  script has started, and once the page has loaded, also, in Chromium and WebKit, after a key that
+  moves no focus pressed before that frame, the page not scrolled; focus kept, once the page has
+  loaded, where Tab, a key that moves no focus or a click on a control left it before, and on the
+  page after a click on the gate away from its controls; a click on connect before then playing the
+  intro with focus on `Skip intro`; Escape, or Enter then Escape, showing the section with focus on
+  the main area), sound (the hum running after `Skip intro` or Escape, before and after the
+  website's script has started), and the intro and `replay` (focus on `Skip intro`, at least 24 px,
+  44 px on touch screens, and on top; Escape at any moment; a held Enter that does not press
+  `Skip intro`; focus on the main area and the title announced once at the end, also after a page
+  change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
