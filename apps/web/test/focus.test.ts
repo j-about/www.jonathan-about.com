@@ -294,8 +294,19 @@ describe('keepFocusOnDisplay', () => {
 		expect(document.activeElement).toBe(blocks[2]);
 	});
 
-	it('leaves focus the visitor can see', () => {
+	it('moves focus outside the output off the display, as on a link of the menu below the window', () => {
+		const { output, section, field } = scrolledOutput();
+		vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(
+			new DOMRect(0, window.innerHeight + 100, 100, 20),
+		);
+		field.focus();
+		keepFocusOnDisplay(output, section);
+		expect(document.activeElement).toBe(section);
+	});
+
+	it('leaves focus the visitor can see, in the output or outside it', () => {
 		const { output, blocks, section, field } = scrolledOutput();
+		vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 300, 100, 20));
 		field.focus();
 		keepFocusOnDisplay(output, section);
 		expect(document.activeElement).toBe(field);
