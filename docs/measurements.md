@@ -80,7 +80,7 @@ one script of 90.6 kB transferred per page (the 89.6 kB file and its response he
 
 Every document carries the start script in a nonced `<script>` of `<head>` (`START_SCRIPT`,
 `app/lib/start.ts`); on a document rendered with the gate, the gate's script follows in the same
-element (`GATE_SCRIPT`, `app/lib/gate.ts`), and a `<style>` element holds the gate's style rule
+element (`GATE_SCRIPT`, `app/lib/gate.ts`), and a `<style>` element holds the gate's style rules
 (`GATE_STYLE`). Their sizes at commit 0a94754, each compressed on its own as above; the elements are
 those of `/skills` as served to a browser, with the intro seen and with the gate, over 20 responses
 each, their nonce included. The nonce differs from one response to the next, so the compressed

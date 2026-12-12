@@ -330,15 +330,40 @@ describe('GATE_SCRIPT giving focus to the connect button', () => {
 		expect(document.activeElement).toBe(connect);
 	});
 
-	it('leaves focus to the visitor once Tab or a pointer press has moved it', () => {
-		const presses: Record<string, () => Event> = {
-			Tab: () => new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }),
-			'a pointer press': () => new MouseEvent('mousedown', { bubbles: true }),
-		};
-		for (const [press, event] of Object.entries(presses)) {
+	it('focuses it after a Tab pressed before then that finds nothing to focus', () => {
+		vi.useFakeTimers({ toFake: ['setTimeout'] });
+		try {
 			nextFrame();
-			document.body.dispatchEvent(event());
+			// Before the gate's markup is parsed, nothing takes focus: the page under it is hidden.
+			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+			vi.advanceTimersByTime(0);
 			const { connect } = renderGate();
+			nextFrame();
+			expect(document.activeElement).toBe(connect);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves focus to the visitor once Tab or a pointer press has moved it', () => {
+		const presses: Record<string, () => HTMLElement> = {
+			// A Tab to `Skip intro`, cleared by the browser as it scrolls to the target of the fragment.
+			Tab: () => {
+				const { connect, skip } = renderGate();
+				document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+				skip.focus();
+				skip.blur();
+				return connect;
+			},
+			// A pointer press before the gate's markup is parsed.
+			'a pointer press': () => {
+				document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+				return renderGate().connect;
+			},
+		};
+		for (const [press, act] of Object.entries(presses)) {
+			nextFrame();
+			const connect = act();
 			nextFrame();
 			expect(document.activeElement, press).not.toBe(connect);
 			expect(frames, press).toHaveLength(0);
@@ -737,27 +762,35 @@ describe('GATE_STYLE', () => {
 		document.documentElement.removeAttribute(GATE_ATTRIBUTE);
 	});
 
-	/** How the markup of the gate is displayed with the rule alone, before the stylesheet. */
-	function gateDisplay(): string {
+	/**
+	 * How the markup of the gate and the terminal under it are displayed with
+	 * the rules alone, before the stylesheet.
+	 */
+	function shownWithRules(): { readonly gate: string; readonly pageHidden: boolean } {
 		document.head.insertAdjacentHTML('beforeend', `<style>${GATE_STYLE}</style>`);
 		document.body.insertAdjacentHTML(
 			'beforeend',
-			`<section class="${GATE_CLASS}"><button type="button" autofocus>Connect</button></section>`,
+			`<div class="${TERMINAL_CLASS}"><a href="#${CONTENT_ID}">Skip to content</a></div>
+			<section class="${GATE_CLASS}"><button type="button" autofocus>Connect</button></section>`,
 		);
 		const gate = document.querySelector(`.${GATE_CLASS}`);
-		if (gate === null) {
-			throw new Error('the gate is missing');
+		const terminal = document.querySelector(`.${TERMINAL_CLASS}`);
+		if (gate === null || terminal === null) {
+			throw new Error('the gate or the terminal is missing');
 		}
-		return getComputedStyle(gate).display;
+		return {
+			gate: getComputedStyle(gate).display,
+			pageHidden: getComputedStyle(terminal).visibility === 'hidden',
+		};
 	}
 
-	it('hides the gate that does not show', () => {
-		expect(gateDisplay()).toBe('none');
+	it('hides the gate that does not show, and leaves the page as it is', () => {
+		expect(shownWithRules()).toEqual({ gate: 'none', pageHidden: false });
 	});
 
-	it('leaves the gate that shows as it is', () => {
+	it('leaves the gate that shows as it is, and hides the page under it', () => {
 		document.documentElement.setAttribute(GATE_ATTRIBUTE, '');
-		expect(gateDisplay()).toBe('block');
+		expect(shownWithRules()).toEqual({ gate: 'block', pageHidden: true });
 	});
 });
 

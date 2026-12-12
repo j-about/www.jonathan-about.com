@@ -10,8 +10,9 @@
  *   are not crawlers;
  * - by that inline script, in `<head>` before first paint: it sets
  *   `data-gate` on `<html>`, which makes the stylesheet show the gate and
- *   hide the terminal, so the page never flashes before the gate. Without
- *   JavaScript the attribute is never set and the page shows as it is.
+ *   hide the terminal, as `GATE_STYLE` hides it before the stylesheet has
+ *   loaded, so the page never flashes before the gate. Without JavaScript
+ *   the attribute is never set and the page shows as it is.
  *
  * The session marker is a session cookie (no expiry), so the gate shows once
  * per browser session whatever the page and the tab.
@@ -37,6 +38,7 @@
  */
 
 import { CONTENT_ID } from './focus.ts';
+import { TERMINAL_CLASS } from './screens.ts';
 
 /** Name of the session cookie that marks the intro as seen. */
 export const INTRO_SEEN_COOKIE = 'ja_intro';
@@ -55,13 +57,23 @@ export const GATE_CLASS = 'gate';
 
 /**
  * Inline style of `<head>` on a document rendered with the gate, before the
- * stylesheet, which repeats its rule: the gate's markup is hidden from the
- * start unless `<html>` carries `data-gate`. Before the stylesheet has
- * loaded, a gate that does not show (the intro seen meanwhile) is not
- * rendered either, so no browser gives focus to its connect button
- * (`autofocus`) or scrolls the page to it.
+ * stylesheet, which repeats its rules: from the start, the gate's markup is
+ * hidden unless `<html>` carries `data-gate`, and the terminal under it is
+ * hidden (`visibility: hidden`) while it does. Before the stylesheet has
+ * loaded:
+ *
+ * - a gate that does not show (the intro seen meanwhile) is not rendered, so
+ *   no browser gives focus to its connect button (`autofocus`) or scrolls the
+ *   page to it;
+ * - the page under a gate that shows cannot take focus, so Tab reaches the
+ *   gate's controls only, and it is not shown where a browser renders the
+ *   page before its stylesheet has loaded (Firefox, once a script reads the
+ *   layout).
+ *
+ * The stylesheet shows the terminal again during the last phase of the
+ * intro (`REVEAL_ATTRIBUTE`), with a rule of higher specificity.
  */
-export const GATE_STYLE = `html:not([${GATE_ATTRIBUTE}]) .${GATE_CLASS}{display:none}`;
+export const GATE_STYLE = `html:not([${GATE_ATTRIBUTE}]) .${GATE_CLASS}{display:none}html[${GATE_ATTRIBUTE}] .${TERMINAL_CLASS}{visibility:hidden}`;
 
 /**
  * Attribute of `<html>` set during the last phase of the intro, with
@@ -178,15 +190,19 @@ declare global {
  * nothing has focus (`document.activeElement` is the body), the gate shows
  * and the visitor has not moved focus with Tab or a pointer press
  * (`focusMoved`, which the start script sets), the button takes focus without
- * scrolling. A key that moves no focus leaves it to do so; after a Tab or a
- * pointer press, focus is the visitor's, on the page after a press away from
- * any control. Once the application has taken over and the button is gone (a
+ * scrolling. A key that moves no focus leaves it to do so, Tab included when
+ * it finds nothing to focus, as before the gate's markup is parsed (the page
+ * under the gate is hidden); after a Tab that focuses an element or a pointer
+ * press, focus is the visitor's, on the page after a press away from any
+ * control. Once the application has taken over and the button is gone (a
  * connect applied), it stops. Browsers also clear focus when they scroll to
- * the target of the fragment, which Firefox can do as late as the load event,
- * and WebKit does once parsing has ended and the style sheets have loaded:
- * after the gate's first frame when the page loads slowly. The start script
- * then gives focus back, after the load event, to the element that had it:
- * the button, or the element the visitor moved focus to (`START_SCRIPT`).
+ * the target of the fragment: Chromium and WebKit once parsing has ended and
+ * the style sheets have loaded, which in WebKit comes before the gate's first
+ * frame, since it renders no frame of a page as sparse as the gate until the
+ * page has loaded, and Firefox as late as the load event, after the gate's
+ * first frame when the page loads slowly. The start script then gives focus
+ * back, after the load event, to the element that had it: the button, or the
+ * element the visitor moved focus to (`START_SCRIPT`).
  *
  * It replaces what the start script does when the application cannot start
  * (`onFail`) while the gate shows: the gate is kept, and the connect or skip

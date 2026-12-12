@@ -494,6 +494,14 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		expect(document.activeElement).toBe(link);
 	});
 
+	it('records that the visitor moved focus once a Tab focuses an element, not after a Tab that focuses nothing', () => {
+		const { link } = renderShownPage();
+		press('Tab');
+		expect(window.jaStart?.focusMoved, 'after a Tab that focuses nothing').toBe(false);
+		press('Tab', () => link.focus());
+		expect(window.jaStart?.focusMoved, 'after a Tab that focuses an element').toBe(true);
+	});
+
 	it('leaves focus where it is when something has it', () => {
 		const { link, main } = renderShownPage();
 		link.focus();

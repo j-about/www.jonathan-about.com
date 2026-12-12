@@ -63,9 +63,9 @@ the policy adds `'unsafe-eval'`, which React uses for its development warnings; 
 WebSocket shares the server's port, so `connect-src 'self'` covers it.
 
 **Styles.** `'unsafe-inline'` is needed by the inline `style` attributes React renders (the columns,
-rows, row height and tab size of an ASCII logo), by the style rule that hides the gate's markup
-until the stylesheet has loaded (`GATE_STYLE`, first visits only), by Cookiebot's banner and by the
-Directus Visual Editor overlay. Styles cannot run code.
+rows, row height and tab size of an ASCII logo), by the style rules that hide the gate's markup, and
+the page under a gate that shows, until the stylesheet has loaded (`GATE_STYLE`, first visits only),
+by Cookiebot's banner and by the Directus Visual Editor overlay. Styles cannot run code.
 
 **Images.** `img-src` has no `data:` source, except in preview mode (the request carries a valid
 preview cookie): the Directus Visual Editor's overlay draws the icons of its edit buttons as `data:`
@@ -153,8 +153,8 @@ carries the response's nonce (`e2e/http.spec.ts`).
 - **Order.** React writes the charset and viewport `<meta>` first, then the module preloads, then
   the other `<meta>`, `<title>` and `<link>` elements of `<head>`, then its remaining children in
   place: the JSON-LD, the Consent Mode defaults, Cookiebot, the Tag Manager snippet, the start
-  script (with the gate decision on first visits), the gate's style rule (first visits only) and the
-  stylesheet. Cookiebot has neither `async` nor `defer`, so the parser waits for it: the consent
+  script (with the gate decision on first visits), the gate's style rules (first visits only) and
+  the stylesheet. Cookiebot has neither `async` nor `defer`, so the parser waits for it: the consent
   defaults and Cookiebot run before every other script of the document, the bootstrap module at the
   end of `<body>` included (`e2e/consent.spec.ts` checks it with a slow Cookiebot).
 - **Data blocks.** JSON-LD and the route data are `<script>` elements whose type is not JavaScript

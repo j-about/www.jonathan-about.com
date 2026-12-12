@@ -32,9 +32,9 @@ export function gateSoundToggle(page: Page): Locator {
 
 /**
  * Clicks a button of the gate before the application runs. WebKit holds the
- * rendering of a page as sparse as the gate until its module scripts have
- * run, so the click cannot wait for animation frames to find the button
- * stable: it waits for the button to be visible, then clicks its centre.
+ * rendering of a page as sparse as the gate until it has loaded, so the click
+ * cannot wait for animation frames to find the button stable: it waits for
+ * the button to be visible, then clicks its centre.
  */
 export async function clickEarly(button: Locator): Promise<void> {
 	await expect(button).toBeVisible();
