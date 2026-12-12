@@ -30,7 +30,9 @@
  * entry is then a new location, with its own position. The router reports
  * both a new entry and one reached again with Back or Forward as a pop;
  * `createdByBrowser` tells them apart, the new entry being the one without a
- * key when `popstate` reports it.
+ * key when `popstate` reports it. Where the browser has the Navigation API
+ * (Firefox 147 and later), an entry that Firefox replaces without `popstate`
+ * gets the state of the entry it replaced back at once (`keyHistoryEntries`).
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -84,16 +86,26 @@ function createKey(): string {
 	return Math.random().toString(36).slice(2, 10);
 }
 
+/** The state of the current history entry when it has a key, `null` otherwise. */
+function keyedState(history: History): object | null {
+	const state: unknown = history.state;
+	return typeof state === 'object' &&
+		state !== null &&
+		typeof Reflect.get(state, 'key') === 'string'
+		? state
+		: null;
+}
+
 /**
  * Gives the current history entry a key in its state when it has none;
  * returns that key, or `null` when the entry has one already.
  */
 export function keyHistoryEntry(history: History = window.history): string | null {
-	const state: unknown = history.state;
-	const entry: object = typeof state === 'object' && state !== null ? state : {};
-	if (typeof Reflect.get(entry, 'key') === 'string') {
+	if (keyedState(history) !== null) {
 		return null;
 	}
+	const state: unknown = history.state;
+	const entry: object = typeof state === 'object' && state !== null ? state : {};
 	const key = createKey();
 	history.replaceState({ ...entry, key }, '');
 	return key;
@@ -105,20 +117,50 @@ export function keyHistoryEntry(history: History = window.history): string | nul
  */
 let createdKey: string | null = null;
 
+/** The Navigation API of the window, `null` in a browser without it. */
+function windowNavigation(): Navigation | null {
+	return 'navigation' in window ? window.navigation : null;
+}
+
 /**
  * Keys the current history entry (`keyHistoryEntry`), then every entry the
  * browser reports with `popstate`, in a listener added before the router's,
- * which therefore reads the key. Returns the removal of the listener.
+ * which therefore reads the key. Firefox replaces the entry shown, without
+ * `popstate`, when the address it shows is loaded again with its fragment
+ * (typed again in the address bar): the new entry has no state, and the
+ * router, which has not heard of it, still shows the key of the entry
+ * replaced. Where the browser has the Navigation API, a listener of
+ * `currententrychange` gives such an entry, replaced by one at the same
+ * address and without a key, the state of the entry it replaced, as soon as
+ * it is replaced, so that Back and Forward later find it by its key. Returns
+ * the removal of the listeners.
  */
 export function keyHistoryEntries(): () => void {
+	createdKey = null;
+	keyHistoryEntry();
+	const navigation = windowNavigation();
+	/** The state of the entry shown, as last seen with a key. */
+	let shownState = keyedState(window.history);
 	const onPop = (): void => {
 		createdKey = keyHistoryEntry();
 	};
-	createdKey = null;
-	keyHistoryEntry();
+	const onEntryChange = (event: NavigationCurrentEntryChangeEvent): void => {
+		const state = keyedState(window.history);
+		if (state !== null) {
+			shownState = state;
+		} else if (
+			event.navigationType === 'replace' &&
+			shownState !== null &&
+			event.from.url === navigation?.currentEntry?.url
+		) {
+			window.history.replaceState(shownState, '');
+		}
+	};
 	window.addEventListener('popstate', onPop);
+	navigation?.addEventListener('currententrychange', onEntryChange);
 	return () => {
 		window.removeEventListener('popstate', onPop);
+		navigation?.removeEventListener('currententrychange', onEntryChange);
 	};
 }
 
@@ -127,7 +169,9 @@ export function keyHistoryEntries(): () => void {
  * created, without state, for a fragment it navigated to itself (typed in the
  * address bar, or a link it followed): `keyHistoryEntries` gave it its key at
  * the latest `popstate`. An entry reached again with Back or Forward has its
- * key already when `popstate` reports it, also one that the browser created.
+ * key already when `popstate` reports it, also one that the browser created,
+ * and one that Firefox replaced where `keyHistoryEntries` could give it back
+ * its state (with the Navigation API).
  */
 export function createdByBrowser(key: string): boolean {
 	return key === createdKey;
