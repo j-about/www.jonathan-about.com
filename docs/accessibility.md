@@ -67,29 +67,31 @@ tests check, and the manual checks with screen readers that the automated tests 
   button (the menu, the status bar, the `[ help ]` button after the field, labelled `ui_help`, and
   the commands that `help` lists, suggestions), so typing is never required.
 - **Gate.** The gate is a region named after the site, its connect button has focus from the first
-  frame of the gate, at an address with a fragment too (where browsers skip `autofocus`, and Firefox
-  and WebKit may clear focus as the page finishes loading: the website's script then gives it back,
-  to connect or to the control that Tab or a click before then moved it to), without scrolling the
-  page, unless Tab or a click has moved focus before that frame (a key that moves no focus, such as
-  Shift, has not), and `Skip intro` and the sound toggle are reachable with Tab and visible from the
-  first frame to the last; Enter connects and Escape skips. The page underneath is hidden
-  (`visibility: hidden`) while the gate shows, so focus cannot reach it. Before the website's script
-  has started, the gate already answers: its buttons, Enter and Escape act as soon as it shows, the
-  last action taken meanwhile (and the last choice of the sound toggle) applying once the script
-  runs, and an Enter that connects never also presses `Skip intro`. When the website's script cannot
-  start (it fails to load or to run, or has not started 3 s after the page has loaded), the connect
-  button, `Skip intro`, Enter and Escape, and an action taken before, show the page as it is without
-  JavaScript (not split into screens, it scrolls as a document, from the target of the address's
-  fragment), with no intro and no sound, and move focus to the main area, as a skip does; the title
-  is not announced then, and the sound toggle does nothing. Connecting moves focus to `Skip intro`,
-  which stays focused, visible and above the intro until its end. The stage and what the intro draws
-  in it are `aria-hidden`, and its phases are not announced; the page is `inert` while the intro
-  plays, including the last phase, when it shows through the fading light. When the intro ends or is
-  skipped, focus moves to the main area and the page title is announced, once; a page opened
-  meanwhile (browser Back during a replay) is announced then, not before. A key held down acts once:
-  the repeats of a held Enter or Space activate nothing while the gate or the intro shows, so
-  holding Enter on connect or on `replay` plays the intro without pressing `Skip intro`, which has
-  focus by then.
+  frame of the gate, at an address with a fragment too (where browsers skip `autofocus`, and
+  Chromium, Firefox and WebKit may clear focus as the page loads: the website's script then gives it
+  back, to connect or to the control that Tab or a click before then moved it to), without scrolling
+  the page, unless Tab or a click has moved focus before that frame (a key that moves no focus, such
+  as Shift, has not, nor a Tab before the gate is parsed, which finds nothing to focus), and
+  `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
+  last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`) while
+  the gate shows, from the start, before the stylesheet has loaded too, so it never shows through
+  and focus cannot reach it: a Tab before the gate's first frame moves focus to the connect button.
+  Before the website's script has started, the gate already answers: its buttons, Enter and Escape
+  act as soon as it shows, the last action taken meanwhile (and the last choice of the sound toggle)
+  applying once the script runs, and an Enter that connects never also presses `Skip intro`. When
+  the website's script cannot start (it fails to load or to run, or has not started 3 s after the
+  page has loaded), the connect button, `Skip intro`, Enter and Escape, and an action taken before,
+  show the page as it is without JavaScript (not split into screens, it scrolls as a document, from
+  the target of the address's fragment), with no intro and no sound, and move focus to the main
+  area, as a skip does; the title is not announced then, and the sound toggle does nothing.
+  Connecting moves focus to `Skip intro`, which stays focused, visible and above the intro until its
+  end. The stage and what the intro draws in it are `aria-hidden`, and its phases are not announced;
+  the page is `inert` while the intro plays, including the last phase, when it shows through the
+  fading light. When the intro ends or is skipped, focus moves to the main area and the page title
+  is announced, once; a page opened meanwhile (browser Back during a replay) is announced then, not
+  before. A key held down acts once: the repeats of a held Enter or Space activate nothing while the
+  gate or the intro shows, so holding Enter on connect or on `replay` plays the intro without
+  pressing `Skip intro`, which has focus by then.
 - **Without the website's script.** When the website's script cannot start (it fails to load or to
   run, or has not started 3 s after the page has loaded), a page without the gate is laid out as
   without JavaScript: it is not split into screens and scrolls as a document, with Page Down and the
@@ -160,36 +162,42 @@ tests check, and the manual checks with screen readers that the automated tests 
   the focused link on the display when zooming up to 400 %, the command line (Tab completion and its
   candidates, history, the log present before the first command), the sound toggle, the gate (Tab,
   Enter, Escape, Space, and its buttons and keys before the website's script has started, Enter or
-  Space on connect never pressing `Skip intro`; its buttons, Enter and Escape showing the page,
-  focused on its main area, scrolling with Page Down and at the target of the address's fragment,
-  when the website's script cannot start), a page without the gate whose script cannot start (Page
-  Down from the main area scrolling the document, from its top or from the target of the address's
-  fragment, focus left where it was, and focus that Tab moved before then kept on the display, the
-  next Tab going on from there; Tab reaching the box of a project's ASCII logo that scrolls, the
-  arrow keys scrolling it, and never stopping on its art, also without JavaScript; no Tab stop on a
-  logo that does not scroll), the links of the contents of `/legal` (focus on their section at
-  1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
-  link after another, nothing announced; focus on the display after Back and Forward, also to the
-  entry of a fragment typed in the address bar, between it and the entry of a link before it, each
-  returned to its place, and Back from another page when the page scrolls, on the section of the
-  entry's fragment or the first block shown when the page is split; fragments typed in the address
-  bar one after another, their section shown and focused on the display, the next Tab going on from
-  there, and focus on the display after Back; focus the visitor can see left where it is by Forward
-  to the entry of a typed fragment when the page is split, where the browser leaves it there; focus
-  kept on the display once the page has loaded, where Tab moved it before or on the section when the
-  page scrolls away from it, also when the page is laid out before it has loaded (after three Tabs
-  when it is split), and once the page is split or scrolls, the output itself included where Firefox
-  lets Tab focus it before then), the gate at a fragment of `/legal` (connect focused from its first
-  frame, also before the website's script has started, and once the page has loaded, also after a
-  key that moves no focus pressed before that frame, the page not scrolled; focus kept, once the
-  page has loaded, where Tab, a key that moves no focus or a click on a control left it before, and
-  on the page after a click on the gate away from its controls; a click on connect before then
-  playing the intro with focus on `Skip intro`; Escape, or Enter then Escape, showing the section
-  with focus on the main area), sound (the hum running after `Skip intro` or Escape, before and
-  after the website's script has started), and the intro and `replay` (focus on `Skip intro`, at
-  least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held Enter that does not
-  press `Skip intro`; focus on the main area and the title announced once at the end, also after a
-  page change under the intro).
+  Space on connect never pressing `Skip intro`; the page under it hidden from its first frame, also
+  where Firefox shows that frame before the stylesheet has loaded; in Chromium and WebKit, a Tab
+  pressed before that frame, at `/` and at a fragment of `/legal`, moving focus to connect, which
+  has it once the page has loaded, no `tabindex` left behind (Firefox handles a key only once it has
+  laid the page out, and runs that frame right after); a Tab pressed before the gate is parsed,
+  which finds nothing to focus, at `/` and at a fragment of `/legal`, leaving connect focused once
+  the page has loaded; its buttons, Enter and Escape showing the page, focused on its main area,
+  scrolling with Page Down and at the target of the address's fragment, when the website's script
+  cannot start), a page without the gate whose script cannot start (Page Down from the main area
+  scrolling the document, from its top or from the target of the address's fragment, focus left
+  where it was, and focus that Tab moved before then kept on the display, the next Tab going on from
+  there; Tab reaching the box of a project's ASCII logo that scrolls, the arrow keys scrolling it,
+  and never stopping on its art, also without JavaScript; no Tab stop on a logo that does not
+  scroll), the links of the contents of `/legal` (focus on their section at 1280x800, at 320x568 and
+  when the page scrolls, also for the link the address names and for one link after another, nothing
+  announced; focus on the display after Back and Forward, also to the entry of a fragment typed in
+  the address bar, between it and the entry of a link before it, each returned to its place, and
+  Back from another page when the page scrolls, on the section of the entry's fragment or the first
+  block shown when the page is split; fragments typed in the address bar one after another, their
+  section shown and focused on the display, the next Tab going on from there, and focus on the
+  display after Back; focus the visitor can see left where it is by Forward to the entry of a typed
+  fragment when the page is split, where the browser leaves it there; focus kept on the display once
+  the page has loaded, where Tab moved it before or on the section when the page scrolls away from
+  it, also when the page is laid out before it has loaded (after three Tabs when it is split), and
+  once the page is split or scrolls, the output itself included where Firefox lets Tab focus it
+  before then), the gate at a fragment of `/legal` (connect focused from its first frame, also
+  before the website's script has started, and once the page has loaded, also, in Chromium and
+  WebKit, after a key that moves no focus pressed before that frame, the page not scrolled; focus
+  kept, once the page has loaded, where Tab, a key that moves no focus or a click on a control left
+  it before, and on the page after a click on the gate away from its controls; a click on connect
+  before then playing the intro with focus on `Skip intro`; Escape, or Enter then Escape, showing
+  the section with focus on the main area), sound (the hum running after `Skip intro` or Escape,
+  before and after the website's script has started), and the intro and `replay` (focus on
+  `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held
+  Enter that does not press `Skip intro`; focus on the main area and the title announced once at the
+  end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of

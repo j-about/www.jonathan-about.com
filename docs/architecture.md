@@ -477,11 +477,14 @@ is the server-rendered document underneath:
 - On those documents the inline script of `<head>` goes on with the gate's (`GATE_SCRIPT`,
   `app/lib/gate.ts`), which checks the cookie again before first paint and sets `data-gate` on
   `<html>`; only then does the stylesheet show the gate and hide the terminal
-  (`visibility: hidden`), so content never flashes before the gate. A style rule of `<head>`
-  (`GATE_STYLE`), which the stylesheet repeats, hides the gate's markup without `data-gate` until
-  the stylesheet has loaded, so that no browser gives focus to the connect button (`autofocus`) of a
-  gate that does not show, as Firefox does before the stylesheet has loaded, nor scrolls the page to
-  it. Without JavaScript the attribute is never set and the page shows as it is.
+  (`visibility: hidden`), so content never flashes before the gate. Style rules of `<head>`
+  (`GATE_STYLE`), which the stylesheet repeats, do the same until the stylesheet has loaded. They
+  hide the gate's markup without `data-gate`, so that no browser gives focus to the connect button
+  (`autofocus`) of a gate that does not show, as Firefox does before the stylesheet has loaded, nor
+  scrolls the page to it. They hide the terminal with `data-gate`, so that Tab before the gate's
+  first frame reaches the gate's controls only, and Firefox, which lays out and renders a page
+  before its stylesheet has loaded once a script reads the layout, never shows the page under the
+  gate. Without JavaScript the attribute is never set and the page shows as it is.
 - The connect button has focus from the first frame of the gate. `autofocus` gives it focus, except
   at an address whose fragment names an element: browsers skip `autofocus` when the document has a
   target element (Chromium, Firefox and WebKit alike). The gate's script gives it focus instead, in
@@ -489,13 +492,15 @@ is the server-rendered document underneath:
   animation frame callback, run again until the button is in the document), without scrolling, when
   nothing has focus and the visitor has not moved focus before then with Tab or a pointer press
   (`window.jaStart.focusMoved`, which the start script sets): a click on the gate away from its
-  controls leaves focus on the page, and a key that moves no focus (Shift, an arrow) leaves the step
-  to run. Browsers also clear focus when they scroll to the fragment's target, which Firefox can do
-  as late as the load event, and WebKit does once parsing has ended and the style sheets have
-  loaded: after the gate's first frame when the page loads slowly. The start script then gives focus
-  back after the load event to the element that had it: the button, or the control the visitor moved
-  focus to (Start, above). WebKit holds the rendering of a page as sparse as the gate until its
-  module scripts have run, so there the gate first shows, with focus on connect, once they have.
+  controls leaves focus on the page, and a key that moves no focus (Shift, an arrow, or Tab before
+  the gate is parsed, when the page under it is hidden and nothing takes focus) leaves the step to
+  run. Browsers also clear focus when they scroll to the fragment's target: Chromium and WebKit once
+  parsing has ended and the style sheets have loaded, which in WebKit comes before the gate's first
+  frame, and Firefox as late as the load event, after the gate's first frame when the page loads
+  slowly. The start script then gives focus back after the load event to the element that had it:
+  the button, or the control the visitor moved focus to (Start, above). WebKit holds the rendering
+  of a page as sparse as the gate, the page under it hidden, until it has loaded, so there the gate
+  first shows, with focus on connect, once it has.
 - Until the application handles the gate, the script stands in for it. It applies the gate's key
   rule (`gateKeyResponse`): Enter connects unless a control has focus, Escape skips, and the
   repeats of a held Enter or Space are cancelled; a focused button handles Enter and Space with its
@@ -749,7 +754,7 @@ by `PageRoutes` (`app/pages.tsx`) to render the page of that match, on the serve
    page (`app/lib/head.ts`, rendered by `app/components/Meta.tsx`; see "SEO" below), the font
    preload of the terminal face and the icon, then the remaining children in place: the JSON-LD, the
    nonced tracking scripts, the nonced start script (with the gate's on a first visit), the gate's
-   style rule on a first visit, and the stylesheet.
+   style rules on a first visit, and the stylesheet.
 5. The end of `<body>` holds the data the document was rendered with, in a JSON data block
    (`<script type="application/json" id="ja-route-data">`), with the state of the document request:
    whether the gate is shown, whether the request is in preview mode, and the origin of the Visual
@@ -901,21 +906,22 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   clears it as the page loads, unless the visitor moved it, or to the fragment's target or the first
   block on the display when that element is not on it or no longer takes focus, left without
   `tabindex` when it cannot take focus either, the start the application marks; the gate's key rule
-  and queue, connect focused at its first frame after a key that moves no focus but not once Tab or
-  a pointer press has moved focus, the page it shows when the application cannot start, and the
-  gate's style rule), route data and its JSON data block, the client data store, history entry keys
-  (also of the entries the browser creates, told apart from entries reached again with Back or
-  Forward, those it created included) and the browser's scroll restoration turned off on each entry,
-  route matching (paths that do not percent-decode), the site router with its data endpoint (told
-  from documents after dot segments resolve), documents (including pages that fail to render) and
-  resource endpoints (paths that do not decode, cookies, `HEAD`, bodies abandoned by the client or
-  failing), the document renderer (render errors before and after the response starts, crawlers, the
-  timeout, clients that go away), the error handler of the web application, the logged paths (no
-  secret wherever a path puts it, nothing after the preview prefix, nothing written on the console),
-  precompressed static files, the server-only import guard, the sound controller (audio unlocked at
-  the pointer event that activates the page, `pointerdown` for a mouse and `pointerup` for a touch
-  or a pen, and on every key press)) and the component tests of the page outputs and the terminal
-  (Vitest, happy-dom).
+  and queue, connect focused at its first frame after a key that moves no focus (a Tab that finds
+  nothing to focus included) but not once Tab or a pointer press has moved focus, the page it shows
+  when the application cannot start, and the gate's style rules, which hide the gate unless it shows
+  and the page under it while it does), route data and its JSON data block, the client data store,
+  history entry keys (also of the entries the browser creates, told apart from entries reached again
+  with Back or Forward, those it created included) and the browser's scroll restoration turned off
+  on each entry, route matching (paths that do not percent-decode), the site router with its data
+  endpoint (told from documents after dot segments resolve), documents (including pages that fail to
+  render) and resource endpoints (paths that do not decode, cookies, `HEAD`, bodies abandoned by the
+  client or failing), the document renderer (render errors before and after the response starts,
+  crawlers, the timeout, clients that go away), the error handler of the web application, the logged
+  paths (no secret wherever a path puts it, nothing after the preview prefix, nothing written on the
+  console), precompressed static files, the server-only import guard, the sound controller (audio
+  unlocked at the pointer event that activates the page, `pointerdown` for a mouse and `pointerup`
+  for a touch or a pen, and on every key press)) and the component tests of the page outputs and the
+  terminal (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -926,9 +932,9 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
 - Browser matrix (`apps/web/playwright.config.ts`): Chromium, Firefox and WebKit, each on a 1280x800
   desktop and on a phone (Pixel 7 for Chromium and Firefox, iPhone 15 for WebKit; Firefox has no
   mobile mode, so its phone project has the Pixel 7's viewport, scale and touch screen only). Every
-  functional test runs in all six projects unless `E2E_BROWSERS` limits the browser projects to
-  those installed (`chromium,chromium-mobile` in CI), and `CHROMIUM_EXECUTABLE_PATH` selects a
-  Chromium binary.
+  functional test runs in all six projects, except those the list below names for some browsers or
+  for the touch screens only, unless `E2E_BROWSERS` limits the browser projects to those installed
+  (`chromium,chromium-mobile` in CI), and `CHROMIUM_EXECUTABLE_PATH` selects a Chromium binary.
   `pnpm --filter @jonathan-about/web test:e2e:container` (`e2e/container.sh`) runs the four Firefox
   and WebKit projects in `mcr.microsoft.com/playwright:v1.65.2-noble` (pinned by digest), on the
   host's network against the same stack, with PulseAudio on a null sink so that Firefox can start
@@ -938,9 +944,19 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   of Google's guide in the policy of a document), preview and revalidation, the gate (once per
   session, Enter, Escape, clicks on each of its buttons and keys before the application runs, Enter
   and Space on connect with the client entry held and released before the key, while it is down or
-  after it, and, in Chromium, between its `keydown` and its `keypress`, connect focused from the
-  first frame at a fragment of `/legal`, also before the application runs, and once the page has
-  loaded, also after a key that moves no focus pressed before that frame, focus that Tab, a key that
+  after it, and, in Chromium, between its `keydown` and its `keypress`, the page under the gate
+  hidden from its first frame, also in Firefox when a script reads the layout before the stylesheet
+  has loaded, connect focused from the first frame at a fragment of `/legal`, also before the
+  application runs, and once the page has loaded, also after a key that moves no focus pressed
+  before that frame, and a Tab pressed before that frame, at `/` and at a fragment of `/legal`,
+  focusing connect, which has focus once the page has loaded, no `tabindex` left behind (both keys
+  in Chromium and WebKit, the stylesheet and the client entry held, which hold that frame there;
+  Firefox handles a key only once it has laid the page out, which before the stylesheet has loaded
+  it does only when a script reads the layout, as the DOM snapshots of a trace do before each
+  action, and then runs that frame at its next rendering update, which no test can hold until the
+  key comes; without such a script it drops the key), a Tab pressed before the gate is parsed, which
+  finds nothing to focus, at `/` and at a fragment of `/legal`, leaving connect focused once the
+  page has loaded (in Firefox too, the page laid out before the key), focus that Tab, a key that
   moves no focus or a click on a control left before the page had loaded kept where it was once it
   has, the intro played by a click on connect then, and focus left on the page by a click on the
   gate away from its controls, and Escape or the end of the intro there showing the section, focus

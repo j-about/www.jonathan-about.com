@@ -15,15 +15,15 @@
  * the consent and analytics scripts when both IDs are set
  * (`TrackingScripts`), the start script with, on first visits only, the gate
  * decision (one inline script, `app/lib/start.ts` and `app/lib/gate.ts`), on
- * first visits the style rule that hides the gate's markup unless it shows
- * (`GATE_STYLE`), and the stylesheet. So the first scripts that run are the
- * consent defaults and Cookiebot, which the parser waits for. The JSON data
- * block at the end of `<body>` holds the data the document was rendered
- * with, which the client hydrates from (`app/entry.client.tsx`). The content
- * of `<body>` is one Suspense boundary: it hydrates in one pass, so the
- * effects of the terminal frame see the page already hydrated, and the
- * application has started once its layout effects have run
- * (`ApplicationStart`).
+ * first visits the style rules that hide the gate's markup unless it shows
+ * and the terminal while it does (`GATE_STYLE`), and the stylesheet. So the
+ * first scripts that run are the consent defaults and Cookiebot, which the
+ * parser waits for. The JSON data block at the end of `<body>` holds the
+ * data the document was rendered with, which the client hydrates from
+ * (`app/entry.client.tsx`). The content of `<body>` is one Suspense
+ * boundary: it hydrates in one pass, so the effects of the terminal frame
+ * see the page already hydrated, and the application has started once its
+ * layout effects have run (`ApplicationStart`).
  */
 
 import terminalFontUrl from '@jonathan-about/fonts/files/terminal-courier-prime-400.woff2?url';

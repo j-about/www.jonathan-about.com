@@ -16,7 +16,7 @@
  * (`START_SCRIPT`). When the intro starts, the connect button goes and focus
  * moves to `Skip intro`, unless it is already on one of the gate's controls.
  *
- * The server renders the gate for a first visit; an inline style rule
+ * The server renders the gate for a first visit; inline style rules
  * (`GATE_STYLE`), then the stylesheet, show it only while `<html>` carries
  * `data-gate`, which the inline script of `<head>` sets before first paint.
  * When the application cannot start before it has taken the gate over, the
