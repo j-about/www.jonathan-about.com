@@ -3,6 +3,7 @@ import { expect, test } from './support/fixtures.ts';
 import { SEED } from './support/seed.ts';
 import {
 	announcer,
+	expectFocusOnDisplay,
 	output,
 	PROMPT,
 	pagePrompt,
@@ -127,6 +128,24 @@ test.describe('page change', () => {
 		await expect(announcer(page)).toHaveText(seoTitle('/skills'));
 		await expect(link).toBeFocused();
 		await expect(link).toHaveAttribute('aria-current', 'page');
+	});
+
+	test('a menu link that the new page leaves below the window hands focus to the main area, at 400 % zoom', async ({
+		page,
+	}) => {
+		// A 1280x800 window at 400 %: every page scrolls, the menu after the output.
+		await page.setViewportSize({ width: 320, height: 200 });
+		await page.goto('/');
+		await waitForTerminal(page);
+		const link = page.getByRole('navigation').getByRole('link', { name: 'contact', exact: true });
+		await link.focus();
+		await expect(link).toBeInViewport();
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL('/contact');
+		await expect(announcer(page)).toHaveText(seoTitle('/contact'));
+		await expect(link, 'the new page starts at its top').not.toBeInViewport();
+		await expect(page.getByRole('main')).toBeFocused();
+		await expectFocusOnDisplay(page, 'after the page change');
 	});
 
 	test('a link outside the output moves focus to the new page', async ({ page }) => {

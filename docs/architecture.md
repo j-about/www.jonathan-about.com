@@ -437,7 +437,8 @@ the focused block, or the block the visitor last moved to.
 (`app/lib/typing.ts`), with a typing tick of the sound engine per character. The new page is in the
 DOM from the start: the animation only reveals it with a clip path. A click, tap or key press
 completes it at once, and it does not run with reduced motion. Focus moves to the main area unless
-it is already there (a menu link) or in the command line.
+it is in the command line, or already there and still on the display once the new page is placed (a
+menu link, which a new page that starts at its top can leave below the window, as at 400 % zoom).
 
 **Command line.** The text field of the console (`app/components/CommandLine.tsx`) runs `help`,
 `ls`, `cd`, `cat`, `whoami`, `contact`, `legal`, `clear`, `replay` and `sound [on|off]`
@@ -1002,60 +1003,61 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   `replay` (status bar and command line, after client-side navigation, without a document request,
   played once by a held Enter, a page opened under the intro announced once when it ends, each
   play's WebGL context released), the page change (at most 400 ms, completed by a click or a key,
-  none with reduced motion), screens (every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
-  and 1280x800 at 200 % zoom, with no clipped block and no scrolling inside a screen; `?page`; keys;
-  focus moving to another screen; fragments, also when the page scrolls; resizing, a page that
-  scrolls keeping its place; text spacing applied after load at the same six sizes; the command
-  field as wide as its placeholder and the `[ help ]` button inside the window at the same six
-  sizes, with and without text spacing; the style sheet applied after the script; the output of
-  commands; every screen of every page at 320x568, with and without text spacing, ending within the
-  output area to the fraction of a pixel, Tab reaching neither the output nor a logo, each logo
-  drawn within its box; the ASCII logo at 320x568, without layout shift in Chromium, which reports
-  it, whole under text spacing, on its screen with a mouse and on a page that scrolls on the touch
-  screens, and of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text size there, one column more
-  smaller), the labels at the longest values Directus accepts (`e2e/labels.spec.ts`: the gate's
-  connect label and controls, the menu, the `[ help ]` button and the status bar, its cookie
-  settings button shown with fake tracking IDs and both services stubbed, at 320x568, with and
-  without text spacing, each whole inside its button and the window, on one line without text
-  spacing, the gate's connect label beside its cursor, nothing scrolling sideways), reflow
-  (`e2e/reflow.spec.ts`: every page at 320x568 under text spacing, laid out by the application,
-  without it when it cannot start and without JavaScript, with classic scroll bars in desktop
-  Chromium, nothing scrolling sideways or passing the edges of the main area and the console; an
-  ASCII logo of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text size on a page split into
-  screens, which shows no scroll bar, and drawn whole on a page that scrolls as a document because
-  the application cannot start, smaller beside a classic scroll bar), focus kept on the screen shown
-  (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing, Page Down; the main area
-  after the log's `clear`; the focused link on the display when zooming up to 400 %, and the place
-  of a page scrolled away from it; the target of a link of the contents of `/legal` at 1280x800, at
-  320x568 and when the page scrolls, also for the link the address names and for one link after
-  another, focus on the display after Back and Forward, to the entry of a link or of a fragment
-  typed in the address bar when the page scrolls, with no scroll restoration of the browser's own on
-  that entry, also Back from another page, and between the entries of a link and of a fragment typed
-  after it, each returned to its place, and on the section of the entry's fragment or on the first
-  block shown when the page is split, focus off the display outside the output, on a link of the
-  menu, moved by Back to the section of the entry when the page scrolls, Back to the entry of a
-  fragment typed again in the address bar returned to its place, fragments typed in the address bar
-  one after another at 1280x800, at 320x568 and when the page scrolls, their section shown and
-  focused on the display, the next Tab going on from there, and focus on the display after Back to
-  the first, focus the visitor can see (the command line, a link of the menu) left where it is by
-  Forward to a typed fragment's entry when the page is split, where the browser leaves it there, a
-  fragment typed that names nothing in the output, focus kept on the display at 1280x800, at 320x568
-  and when the page scrolls, the skip link focusing the main area on the display at the same sizes,
-  the screen of the address kept, and focus on the display after Back, and focus left to the browser
-  on a page loaded at a fragment, and kept on the display once that page has loaded where Tab moved
-  it before, or on its section when the page scrolls away from it, also when the page is laid out
-  before it has loaded (after three Tabs at 1280x800 and 320x568 when it is split), and kept on the
-  display once the page is split or scrolls where Tab moved it before, the output itself included
-  where Firefox lets Tab focus it), the command line (the log in the page before the first command,
-  focus back in the field after a completion candidate), sound (no audio context before an
-  interaction, one context across pages, suspended while hidden, the stored preference, the hum
-  resumed after a reload by the next click or key and, on the touch screens of the phone projects,
-  by the first tap on the page or on a menu link, with nothing run in the page before the tap, the
-  hum running after `Skip intro` or Escape before and after the application starts, the power-on
-  thump of a double click on connect, and no context when skipping with sound off), consent with
-  fake IDs set through the Directus API and both services stubbed with Playwright routing, keyboard
-  use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of every
-  page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px on touch
+  none with reduced motion; focus kept on the menu link followed, or moved to the main area when the
+  new page leaves that link below the window at 400 % zoom), screens (every page at 320x568,
+  390x844, 768x1024, 1280x800, 1920x1080 and 1280x800 at 200 % zoom, with no clipped block and no
+  scrolling inside a screen; `?page`; keys; focus moving to another screen; fragments, also when the
+  page scrolls; resizing, a page that scrolls keeping its place; text spacing applied after load at
+  the same six sizes; the command field as wide as its placeholder and the `[ help ]` button inside
+  the window at the same six sizes, with and without text spacing; the style sheet applied after the
+  script; the output of commands; every screen of every page at 320x568, with and without text
+  spacing, ending within the output area to the fraction of a pixel, Tab reaching neither the output
+  nor a logo, each logo drawn within its box; the ASCII logo at 320x568, without layout shift in
+  Chromium, which reports it, whole under text spacing, on its screen with a mouse and on a page
+  that scrolls on the touch screens, and of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text
+  size there, one column more smaller), the labels at the longest values Directus accepts
+  (`e2e/labels.spec.ts`: the gate's connect label and controls, the menu, the `[ help ]` button and
+  the status bar, its cookie settings button shown with fake tracking IDs and both services stubbed,
+  at 320x568, with and without text spacing, each whole inside its button and the window, on one
+  line without text spacing, the gate's connect label beside its cursor, nothing scrolling
+  sideways), reflow (`e2e/reflow.spec.ts`: every page at 320x568 under text spacing, laid out by the
+  application, without it when it cannot start and without JavaScript, with classic scroll bars in
+  desktop Chromium, nothing scrolling sideways or passing the edges of the main area and the
+  console; an ASCII logo of `SMALLEST_VIEWPORT_COLUMNS` columns drawn at the text size on a page
+  split into screens, which shows no scroll bar, and drawn whole on a page that scrolls as a
+  document because the application cannot start, smaller beside a classic scroll bar), focus kept on
+  the screen shown (`e2e/focus.spec.ts`: a button of the log, resize, zoom, text spacing, Page Down;
+  the main area after the log's `clear`; the focused link on the display when zooming up to 400 %,
+  and the place of a page scrolled away from it; the target of a link of the contents of `/legal` at
+  1280x800, at 320x568 and when the page scrolls, also for the link the address names and for one
+  link after another, focus on the display after Back and Forward, to the entry of a link or of a
+  fragment typed in the address bar when the page scrolls, with no scroll restoration of the
+  browser's own on that entry, also Back from another page, and between the entries of a link and of
+  a fragment typed after it, each returned to its place, and on the section of the entry's fragment
+  or on the first block shown when the page is split, focus off the display outside the output, on a
+  link of the menu, moved by Back to the section of the entry when the page scrolls, Back to the
+  entry of a fragment typed again in the address bar returned to its place, fragments typed in the
+  address bar one after another at 1280x800, at 320x568 and when the page scrolls, their section
+  shown and focused on the display, the next Tab going on from there, and focus on the display after
+  Back to the first, focus the visitor can see (the command line, a link of the menu) left where it
+  is by Forward to a typed fragment's entry when the page is split, where the browser leaves it
+  there, a fragment typed that names nothing in the output, focus kept on the display at 1280x800,
+  at 320x568 and when the page scrolls, the skip link focusing the main area on the display at the
+  same sizes, the screen of the address kept, and focus on the display after Back, and focus left to
+  the browser on a page loaded at a fragment, and kept on the display once that page has loaded
+  where Tab moved it before, or on its section when the page scrolls away from it, also when the
+  page is laid out before it has loaded (after three Tabs at 1280x800 and 320x568 when it is split),
+  and kept on the display once the page is split or scrolls where Tab moved it before, the output
+  itself included where Firefox lets Tab focus it), the command line (the log in the page before the
+  first command, focus back in the field after a completion candidate), sound (no audio context
+  before an interaction, one context across pages, suspended while hidden, the stored preference,
+  the hum resumed after a reload by the next click or key and, on the touch screens of the phone
+  projects, by the first tap on the page or on a menu link, with nothing run in the page before the
+  tap, the hum running after `Skip intro` or Escape before and after the application starts, the
+  power-on thump of a double click on connect, and no context when skipping with sound off), consent
+  with fake IDs set through the Directus API and both services stubbed with Playwright routing,
+  keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of
+  every page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px on touch
   screens, also under WCAG text spacing), the colours of focus and of disabled buttons, and axe-core
   (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page, the gate,
   the intro and the transcript. The accessibility design and the manual checks with screen readers
