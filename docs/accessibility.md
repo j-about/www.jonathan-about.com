@@ -62,8 +62,10 @@ tests check, and the manual checks with screen readers that the automated tests 
   address if it is on the display, and otherwise to the first block on the display, where the
   browser would leave it on the document.
 - **Page changes.** Page changes in the browser announce the new title in the same live region.
-  Focus moves to the main area, unless it is already in it (a menu link, which stays focused) or in
-  the command line. The new page is in the document at once; the typing animation only reveals it.
+  Focus moves to the main area, unless it is in the command line, or already in it and still on the
+  display once the new page is shown (a menu link, which stays focused, unless the new page,
+  starting at its top, leaves it below the window, as at 400 % zoom). The new page is in the
+  document at once; the typing animation only reveals it.
 - **Command line.** The field is labelled by `ui_command_placeholder`; completions are listed as
   buttons in a polite live region, and choosing one hands focus back to the field. The commands'
   output is a `log` that is in the page, empty, from the first render, so that each output is
@@ -161,53 +163,54 @@ tests check, and the manual checks with screen readers that the automated tests 
 - **Keyboard** (`e2e/terminal.spec.ts`, `e2e/gate.spec.ts`, `e2e/start.spec.ts`,
   `e2e/intro.spec.ts`, `e2e/screens.spec.ts`, `e2e/focus.spec.ts`, `e2e/command-line.spec.ts`,
   `e2e/sound.spec.ts`): Tab order (skip link, output, menu, command line, status bar), the skip
-  link, the menu, the status bar buttons with Enter and Space, screens with Page Up, Page Down and
-  the arrows, focus showing another screen, focus kept on the screen shown after a button of the
-  log, a resize, a zoom, text spacing and Page Down, focus on the main area after the log's `clear`,
-  the focused link on the display when zooming up to 400 %, the command line (Tab completion and its
-  candidates, history, the log present before the first command), the sound toggle, the gate (Tab,
-  Enter, Escape, Space, and its buttons and keys before the website's script has started, Enter or
-  Space on connect never pressing `Skip intro`; the page under it hidden from its first frame, also
-  where Firefox shows that frame before the stylesheet has loaded; in Chromium and WebKit, a Tab
-  pressed before that frame, at `/` and at a fragment of `/legal`, moving focus to connect, which
-  has it once the page has loaded, no `tabindex` left behind (Firefox handles a key only once it has
-  laid the page out, and runs that frame right after); a Tab pressed before the gate is parsed,
-  which finds nothing to focus, at `/` and at a fragment of `/legal`, leaving connect focused once
-  the page has loaded; its buttons, Enter and Escape showing the page, focused on its main area,
-  scrolling with Page Down and at the target of the address's fragment, when the website's script
-  cannot start), a page without the gate whose script cannot start (Page Down from the main area
-  scrolling the document, from its top or from the target of the address's fragment, focus left
-  where it was, and focus that Tab moved before then kept on the display, the next Tab going on from
-  there; Tab reaching the box of a project's ASCII logo that scrolls, the arrow keys scrolling it,
-  and never stopping on its art, also without JavaScript; no Tab stop on a logo that does not
-  scroll), the links of the contents of `/legal` (focus on their section at 1280x800, at 320x568 and
-  when the page scrolls, also for the link the address names and for one link after another, nothing
-  announced; focus on the display after Back and Forward, also to the entry of a fragment typed in
-  the address bar, between it and the entry of a link before it, each returned to its place, and
-  Back from another page when the page scrolls, on the section of the entry's fragment or the first
-  block shown when the page is split; focus off the display on a link of the menu moved by Back to
-  the section of the entry when the page scrolls, and Back to the entry of a fragment typed again in
-  the address bar returned to its place; fragments typed in the address bar one after another, their
-  section shown and focused on the display, the next Tab going on from there, and focus on the
-  display after Back; focus the visitor can see (the command line, a link of the menu) left where it
-  is by Forward to the entry of a typed fragment when the page is split, where the browser leaves it
-  there; a fragment typed that names nothing in the output, focus kept on the display; the skip link
-  focusing the main area on the display at 1280x800, at 320x568 and when the page scrolls, the
-  screen of the address kept, and focus on the display after Back; focus kept on the display once
-  the page has loaded, where Tab moved it before or on the section when the page scrolls away from
-  it, also when the page is laid out before it has loaded (after three Tabs when it is split), and
-  once the page is split or scrolls, the output itself included where Firefox lets Tab focus it
-  before then), the gate at a fragment of `/legal` (connect focused from its first frame, also
-  before the website's script has started, and once the page has loaded, also, in Chromium and
-  WebKit, after a key that moves no focus pressed before that frame, the page not scrolled; focus
-  kept, once the page has loaded, where Tab, a key that moves no focus or a click on a control left
-  it before, and on the page after a click on the gate away from its controls; a click on connect
-  before then playing the intro with focus on `Skip intro`; Escape, or Enter then Escape, showing
-  the section with focus on the main area), sound (the hum running after `Skip intro` or Escape,
-  before and after the website's script has started), and the intro and `replay` (focus on
-  `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held
-  Enter that does not press `Skip intro`; focus on the main area and the title announced once at the
-  end, also after a page change under the intro).
+  link, the menu (focus kept on the link followed, or moved to the main area when the new page
+  leaves it below the window), the status bar buttons with Enter and Space, screens with Page Up,
+  Page Down and the arrows, focus showing another screen, focus kept on the screen shown after a
+  button of the log, a resize, a zoom, text spacing and Page Down, focus on the main area after the
+  log's `clear`, the focused link on the display when zooming up to 400 %, the command line (Tab
+  completion and its candidates, history, the log present before the first command), the sound
+  toggle, the gate (Tab, Enter, Escape, Space, and its buttons and keys before the website's script
+  has started, Enter or Space on connect never pressing `Skip intro`; the page under it hidden from
+  its first frame, also where Firefox shows that frame before the stylesheet has loaded; in Chromium
+  and WebKit, a Tab pressed before that frame, at `/` and at a fragment of `/legal`, moving focus to
+  connect, which has it once the page has loaded, no `tabindex` left behind (Firefox handles a key
+  only once it has laid the page out, and runs that frame right after); a Tab pressed before the
+  gate is parsed, which finds nothing to focus, at `/` and at a fragment of `/legal`, leaving
+  connect focused once the page has loaded; its buttons, Enter and Escape showing the page, focused
+  on its main area, scrolling with Page Down and at the target of the address's fragment, when the
+  website's script cannot start), a page without the gate whose script cannot start (Page Down from
+  the main area scrolling the document, from its top or from the target of the address's fragment,
+  focus left where it was, and focus that Tab moved before then kept on the display, the next Tab
+  going on from there; Tab reaching the box of a project's ASCII logo that scrolls, the arrow keys
+  scrolling it, and never stopping on its art, also without JavaScript; no Tab stop on a logo that
+  does not scroll), the links of the contents of `/legal` (focus on their section at 1280x800, at
+  320x568 and when the page scrolls, also for the link the address names and for one link after
+  another, nothing announced; focus on the display after Back and Forward, also to the entry of a
+  fragment typed in the address bar, between it and the entry of a link before it, each returned to
+  its place, and Back from another page when the page scrolls, on the section of the entry's
+  fragment or the first block shown when the page is split; focus off the display on a link of the
+  menu moved by Back to the section of the entry when the page scrolls, and Back to the entry of a
+  fragment typed again in the address bar returned to its place; fragments typed in the address bar
+  one after another, their section shown and focused on the display, the next Tab going on from
+  there, and focus on the display after Back; focus the visitor can see (the command line, a link of
+  the menu) left where it is by Forward to the entry of a typed fragment when the page is split,
+  where the browser leaves it there; a fragment typed that names nothing in the output, focus kept
+  on the display; the skip link focusing the main area on the display at 1280x800, at 320x568 and
+  when the page scrolls, the screen of the address kept, and focus on the display after Back; focus
+  kept on the display once the page has loaded, where Tab moved it before or on the section when the
+  page scrolls away from it, also when the page is laid out before it has loaded (after three Tabs
+  when it is split), and once the page is split or scrolls, the output itself included where Firefox
+  lets Tab focus it before then), the gate at a fragment of `/legal` (connect focused from its first
+  frame, also before the website's script has started, and once the page has loaded, also, in
+  Chromium and WebKit, after a key that moves no focus pressed before that frame, the page not
+  scrolled; focus kept, once the page has loaded, where Tab, a key that moves no focus or a click on
+  a control left it before, and on the page after a click on the gate away from its controls; a
+  click on connect before then playing the intro with focus on `Skip intro`; Escape, or Enter then
+  Escape, showing the section with focus on the main area), sound (the hum running after
+  `Skip intro` or Escape, before and after the website's script has started), and the intro and
+  `replay` (focus on `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any
+  moment; a held Enter that does not press `Skip intro`; focus on the main area and the title
+  announced once at the end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of
@@ -334,7 +337,8 @@ date, versions and any failure in the pull request.
 ### Page changes
 
 - [ ] Activating a menu link announces the new page title; focus stays on the menu link, marked as
-      current page.
+      current page, or moves to the main area when the new page leaves the menu below the window
+      (400 % zoom).
 - [ ] Activating `legal` in the status bar announces the new title and moves the reading position
       to the main area.
 

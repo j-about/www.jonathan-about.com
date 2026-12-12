@@ -43,7 +43,7 @@ import {
 } from '../lib/commands.ts';
 import type { CommandHelpEntry, InterfaceLabels, PageEntry, TrackingIds } from '../lib/content.ts';
 import { useExperience } from '../lib/experience.tsx';
-import { CONTENT_ID, handFocusFrom } from '../lib/focus.ts';
+import { CONTENT_ID, handFocusFrom, onDisplay } from '../lib/focus.ts';
 import { useFragmentLinks } from '../lib/fragment-links.ts';
 import { screenAnnouncement, TERMINAL_CLASS } from '../lib/screens.ts';
 import { prefersReducedMotion } from '../lib/sound.ts';
@@ -294,9 +294,11 @@ export function TerminalFrame({
 		}
 	}, [location.key]);
 
-	// Focus and announcement of a new page, once the previous page is gone. While the
-	// gate or the intro covers the page, neither happens: when it ends, focus moves
-	// to the page and its title is announced then (`app/lib/experience.tsx`).
+	// Focus and announcement of a new page, once the previous page is gone and the new one
+	// placed (`app/lib/scroll.ts`). Focus in the main area stays there while the new page leaves
+	// it on the display, as on the menu link followed. While the gate or the intro covers the
+	// page, neither happens: when it ends, focus moves to the page and its title is announced
+	// then (`app/lib/experience.tsx`).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new page only.
 	useEffect(() => {
 		const previousPath = announcedPathRef.current;
@@ -305,8 +307,10 @@ export function TerminalFrame({
 			return;
 		}
 		const main = document.getElementById(CONTENT_ID);
-		const typing = document.activeElement?.closest('[data-command-input]') != null;
-		if (!typing && main !== null && !main.contains(document.activeElement)) {
+		const active = document.activeElement;
+		const typing = active?.closest('[data-command-input]') != null;
+		const kept = active !== null && main?.contains(active) === true && onDisplay(active);
+		if (!typing && main !== null && !kept) {
 			main.focus({ preventScroll: true });
 		}
 		announce?.(document.title);
