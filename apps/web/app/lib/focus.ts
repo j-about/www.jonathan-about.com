@@ -17,7 +17,13 @@
  *   browser focuses a fragment's target only when it takes focus, and
  *   otherwise moves focus to the document. The target takes focus until it
  *   loses it, as a block does. So does the target of a fragment that the
- *   browser navigates to itself, typed in the address bar. A page loaded
+ *   browser navigates to itself, typed in the address bar. A fragment that
+ *   the browser navigates to and that names nothing in the output (the skip
+ *   link's, which names the main area, or a fragment typed that names
+ *   nothing) shows the screen of the address, or leaves the page at the
+ *   element named or at the top: focus that the browser has moved to the
+ *   element named stays there, and focus that the visitor cannot see moves
+ *   as after Back and Forward (`keepFocusOnDisplay`, below). A page loaded
  *   with a fragment shows its target and leaves focus where the browser puts
  *   it, the document included. When that page scrolls instead of being
  *   split, focus on an element that the scroll to the target takes off the

@@ -14,7 +14,10 @@
  *
  * The browser keeps every other link: one opened elsewhere (a modifier key,
  * another button, a `target`), a download, and a link whose fragment names
- * nothing in its output, such as the skip link.
+ * nothing in its output, such as the skip link. For such a fragment, the
+ * terminal keeps the screen of the address and the focus that the browser
+ * gives the element named, the main area for the skip link, and moves only
+ * focus that the visitor cannot see (`app/lib/use-screens.ts`).
  */
 
 import { type RefObject, useEffect } from 'react';
