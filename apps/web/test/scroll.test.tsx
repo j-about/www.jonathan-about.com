@@ -3,7 +3,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { BrowserRouter, useLocation } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	createdByBrowser,
 	keyHistoryEntries,
@@ -13,6 +13,7 @@ import {
 
 afterEach(() => {
 	cleanup();
+	vi.restoreAllMocks();
 });
 
 function stateKey(): unknown {
@@ -142,6 +143,93 @@ describe('keyHistoryEntries', () => {
 		} finally {
 			stop();
 		}
+	});
+
+	/** A change of the entry shown, as the Navigation API reports it. */
+	class EntryChange extends Event {
+		readonly navigationType: NavigationType;
+		readonly from: { readonly url: string };
+
+		constructor(navigationType: NavigationType, from: string) {
+			super('currententrychange');
+			this.navigationType = navigationType;
+			this.from = { url: from };
+		}
+	}
+
+	/** The Navigation API of a browser, as far as `keyHistoryEntries` reads it. */
+	class Navigation extends EventTarget {
+		get currentEntry(): { readonly url: string } {
+			return { url: window.location.href };
+		}
+	}
+
+	/**
+	 * Runs `test` in a window with the Navigation API, which reports every change of the entry
+	 * shown, as `history.pushState` and `history.replaceState` make them.
+	 */
+	function withNavigation(test: () => void): void {
+		const navigation = new Navigation();
+		const history = window.history;
+		const pushState = history.pushState.bind(history);
+		const replaceState = history.replaceState.bind(history);
+		vi.spyOn(history, 'pushState').mockImplementation((state, unused, url) => {
+			const from = window.location.href;
+			pushState(state, unused, url);
+			navigation.dispatchEvent(new EntryChange('push', from));
+		});
+		vi.spyOn(history, 'replaceState').mockImplementation((state, unused, url) => {
+			const from = window.location.href;
+			replaceState(state, unused, url);
+			navigation.dispatchEvent(new EntryChange('replace', from));
+		});
+		Object.defineProperty(window, 'navigation', { value: navigation, configurable: true });
+		try {
+			test();
+		} finally {
+			Reflect.deleteProperty(window, 'navigation');
+		}
+	}
+
+	it('gives an entry that Firefox replaces without popstate, at the address shown, its key back', () => {
+		window.history.replaceState(null, '', '/legal');
+		withNavigation(() => {
+			const stop = keyHistoryEntries();
+			try {
+				const shownKey = renderLocationKey();
+				typeFragment('/legal#terms');
+				const typed = shownEntry(shownKey);
+				// The address shown, typed again: Firefox replaces the entry with one without state.
+				window.history.replaceState(null, '', '/legal#terms');
+				const replaced: unknown = window.history.state;
+				expect(replaced, 'the state of the entry replaced').toEqual(typed.state);
+				expect(shownKey(), 'the location shown').toBe(typed.key);
+				typeFragment('/legal#privacy');
+				pop(replaced, '/legal#terms');
+				expect(shownKey(), 'Back shows the entry by its key').toBe(typed.key);
+				expect(createdByBrowser(typed.key), 'the entry, after Back').toBe(false);
+			} finally {
+				stop();
+			}
+		});
+	});
+
+	it('leaves an entry without state at another address, or pushed, or with a key, as it is', () => {
+		window.history.replaceState(null, '', '/legal');
+		withNavigation(() => {
+			const stop = keyHistoryEntries();
+			try {
+				window.history.replaceState(null, '', '/legal#terms');
+				expect(window.history.state, 'replaced at another address').toBeNull();
+				keyHistoryEntry();
+				window.history.pushState(null, '', '/legal#privacy');
+				expect(window.history.state, 'a new entry, before popstate reports it').toBeNull();
+				window.history.replaceState({ key: 'abc12345', idx: 1 }, '');
+				expect(window.history.state, 'an entry with a key').toEqual({ key: 'abc12345', idx: 1 });
+			} finally {
+				stop();
+			}
+		});
 	});
 
 	it('keeps the key of an entry reached again', () => {

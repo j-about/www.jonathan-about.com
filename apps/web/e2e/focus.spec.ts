@@ -463,6 +463,39 @@ test.describe('focus after a link to a fragment of the page', () => {
 		});
 	}
 
+	test('Back to the entry of a fragment typed again in the address bar returns to its place, when /legal scrolls', async ({
+		page,
+	}) => {
+		await page.setViewportSize(scrollingWindow.viewport);
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+		const scrollY = (): Promise<number> => page.evaluate(() => Math.round(window.scrollY));
+		const target = output(page).locator(`section#${first.slug}`);
+		await typeFragment(page, first.slug);
+		await expect(target).toBeFocused();
+		// The address shown, typed again: Chromium creates another entry in the document, Firefox
+		// replaces the entry without telling the page with `popstate`, and WebKit loads the document
+		// again into the entry.
+		await page.goto(page.url());
+		await waitForTerminal(page);
+		await expect(target.locator('h2'), 'typed again, the section shown').toBeInViewport();
+		const later = output(page).locator(`section#${section.slug} a`).first();
+		await later.focus();
+		await expect(later).toBeInViewport();
+		const place = await scrollY();
+		expect(place, 'the link is further down than the section').toBeGreaterThan(0);
+		await typeFragment(page, before.slug);
+		await expect(output(page).locator(`section#${before.slug}`)).toBeFocused();
+
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`#${first.slug}$`));
+		await expect.poll(scrollY, { message: 'Back returns to the place left' }).toBe(place);
+		await nextFrames(page);
+		expect(await scrollY(), 'the page stays at the place left').toBe(place);
+		await expectFocusOnDisplay(page, 'after Back');
+	});
+
 	for (const { name, viewport, mode } of windows) {
 		test(`a fragment typed in the address bar that names nothing in the output keeps focus on the display at ${name}`, async ({
 			page,
