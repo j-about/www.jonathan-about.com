@@ -376,9 +376,13 @@ document (Start, above). A fragment typed in the address bar, which the browser 
 is a new history entry that the router reports as it reports Back and Forward, a pop;
 `createdByBrowser` (`app/lib/scroll.ts`) tells it apart, as the entry without a key when `popstate`
 reports it, and it is shown as a link to the fragment is, its target focused, where the browser
-would move focus to the document. Back and Forward within a page, also to the entry of a fragment
-typed before, show the screen of the entry or return to its place; focus the visitor cannot see then
-(on the document, where some browsers move it, on a hidden screen, off the display, in the output or
+would move focus to the document. A fragment that the browser navigates to and that names nothing in
+the output (the skip link's, which names the main area, or a fragment typed that names nothing)
+shows the screen of the address, or leaves the page at the element named or at the top: focus that
+the browser has moved to the element named stays there, and focus that the visitor cannot see moves
+as after Back and Forward. Back and Forward within a page, also to the entry of a fragment typed
+before, show the screen of the entry or return to its place; focus the visitor cannot see then (on
+the document, where some browsers move it, on a hidden screen, off the display, in the output or
 outside it, as the command line or a link of the menu below the window) moves to the fragment's
 target if it is on the display, and otherwise to the first block on the display
 (`keepFocusOnDisplay`); focus the visitor can see (the command line, a button of the status bar or a
@@ -784,8 +788,11 @@ its state has none, and so does each entry the browser creates afterwards (a fra
 address bar, a link it follows) as `popstate` reports it, in a listener added before the router's,
 which notes the key it gives until the next `popstate`: the entry the browser has just created
 (`createdByBrowser`), where an entry reached again with Back or Forward has its key already. No two
-documents share a position, and each such entry is a new location, whose section the terminal shows
-and focuses.
+documents share a position, and each such entry is a new location. When its fragment names an
+element of the output, the terminal shows and focuses that element; when it names nothing in the
+output, as the skip link's, which names the main area, the page shows the screen of its address, or
+starts at the element named or at the top, and focus stays where the browser leaves it, on the main
+area for the skip link, unless the visitor cannot see it (Focus, above).
 
 ### Data
 
@@ -1024,24 +1031,27 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   shown and focused on the display, the next Tab going on from there, and focus on the display after
   Back to the first, focus the visitor can see (the command line, a link of the menu) left where it
   is by Forward to a typed fragment's entry when the page is split, where the browser leaves it
-  there, and focus left to the browser on a page loaded at a fragment, and kept on the display once
-  that page has loaded where Tab moved it before, or on its section when the page scrolls away from
-  it, also when the page is laid out before it has loaded (after three Tabs at 1280x800 and 320x568
-  when it is split), and kept on the display once the page is split or scrolls where Tab moved it
-  before, the output itself included where Firefox lets Tab focus it), the command line (the log in
-  the page before the first command, focus back in the field after a completion candidate), sound
-  (no audio context before an interaction, one context across pages, suspended while hidden, the
-  stored preference, the hum resumed after a reload by the next click or key and, on the touch
-  screens of the phone projects, by the first tap on the page or on a menu link, with nothing run in
-  the page before the tap, the hum running after `Skip intro` or Escape before and after the
-  application starts, the power-on thump of a double click on connect, and no context when skipping
-  with sound off), consent with fake IDs set through the Directus API and both services stubbed with
-  Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and
-  field of every screen of every page, the 404 page and the log, 24 px with a mouse at 320x568 and
-  1280x800, 44 px on touch screens, also under WCAG text spacing), the colours of focus and of
-  disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every
-  page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
-  manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
+  there, a fragment typed that names nothing in the output, focus kept on the display at 1280x800,
+  at 320x568 and when the page scrolls, the skip link focusing the main area on the display at the
+  same sizes, the screen of the address kept, and focus on the display after Back, and focus left to
+  the browser on a page loaded at a fragment, and kept on the display once that page has loaded
+  where Tab moved it before, or on its section when the page scrolls away from it, also when the
+  page is laid out before it has loaded (after three Tabs at 1280x800 and 320x568 when it is split),
+  and kept on the display once the page is split or scrolls where Tab moved it before, the output
+  itself included where Firefox lets Tab focus it), the command line (the log in the page before the
+  first command, focus back in the field after a completion candidate), sound (no audio context
+  before an interaction, one context across pages, suspended while hidden, the stored preference,
+  the hum resumed after a reload by the next click or key and, on the touch screens of the phone
+  projects, by the first tap on the page or on a menu link, with nothing run in the page before the
+  tap, the hum running after `Skip intro` or Escape before and after the application starts, the
+  power-on thump of a double click on connect, and no context when skipping with sound off), consent
+  with fake IDs set through the Directus API and both services stubbed with Playwright routing,
+  keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and field of every screen of
+  every page, the 404 page and the log, 24 px with a mouse at 320x568 and 1280x800, 44 px on touch
+  screens, also under WCAG text spacing), the colours of focus and of disabled buttons, and axe-core
+  (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every page, the 404 page, the gate,
+  the intro and the transcript. The accessibility design and the manual checks with screen readers
+  are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test

@@ -48,7 +48,13 @@
  * page has scrolled back to it), focus that the visitor cannot see, in the
  * output or not, moves to the fragment's target if it is on the display, and
  * otherwise to the first block on the display (`keepFocusOnDisplay`,
- * `app/lib/focus.ts`); focus the visitor can see stays where it is.
+ * `app/lib/focus.ts`); focus the visitor can see stays where it is. The same
+ * rule applies once a new entry that the browser has created for a fragment
+ * is placed. When the fragment names an element of the output, that element
+ * has focus by then; when it names nothing in the output (the skip link's,
+ * which names the main area), the page shows the screen of `?page`, or starts
+ * at the element named or at the top, and focus that the browser has moved to
+ * the element named stays there, while focus left off the display moves.
  *
  * The screen of a new page comes from the location React Router shows,
  * which a navigation changes once the next page's data has arrived; the
@@ -232,6 +238,11 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const lastShownRef = useRef<{ readonly key: string; readonly pathname: string } | null>(null);
 	/** Whether the location shown was reached with Back or Forward within the page shown before. */
 	const popWithinPageRef = useRef(false);
+	/**
+	 * Whether the location shown is an entry that the browser has just created within the page
+	 * shown before, for a fragment it navigated to itself (`createdByBrowser`).
+	 */
+	const createdWithinPageRef = useRef(false);
 	/** Whether the location shown is the one the document was loaded at. */
 	const documentLocationRef = useRef(true);
 	const [state, setState] = useState<ScreensState>(INITIAL_STATE);
@@ -249,12 +260,13 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 
 	useLayoutEffect(() => {
 		const previous = lastShownRef.current;
-		const restored = navigationType === NavigationType.Pop && !createdByBrowser(location.key);
-		popWithinPageRef.current =
-			restored &&
-			previous !== null &&
-			previous.key !== location.key &&
-			previous.pathname === location.pathname;
+		const pop = navigationType === NavigationType.Pop;
+		const created = pop && createdByBrowser(location.key);
+		const restored = pop && !created;
+		const withinPage =
+			previous !== null && previous.key !== location.key && previous.pathname === location.pathname;
+		popWithinPageRef.current = restored && withinPage;
+		createdWithinPageRef.current = created && withinPage;
 		documentLocationRef.current = previous === null;
 		lastShownRef.current = { key: location.key, pathname: location.pathname };
 		shownRef.current = location;
@@ -478,13 +490,16 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		};
 	}, [layout, noteFocus, terminalRef]);
 
-	// Back and Forward within the page: once every layout effect has run, the place of the entry
-	// included (`app/lib/scroll.ts`), focus that the visitor cannot see moves back onto the display.
-	// When the page is split, the screen shown has already applied the same rule.
+	// Back and Forward within the page, and an entry that the browser has just created for a
+	// fragment: once every layout effect has run, the place of the entry included
+	// (`app/lib/scroll.ts`), focus that the visitor cannot see moves back onto the display. After
+	// Back or Forward, the screen shown of a page split into screens has already applied the same
+	// rule; a new entry has its fragment's target focused, when the fragment names an element of the
+	// output.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new location only.
 	useEffect(() => {
 		const element = outputRef.current;
-		if (!popWithinPageRef.current || element === null) {
+		if ((!popWithinPageRef.current && !createdWithinPageRef.current) || element === null) {
 			return;
 		}
 		keepFocusOnDisplay(element, fragmentTarget(element, location.hash));

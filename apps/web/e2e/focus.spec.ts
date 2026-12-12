@@ -463,6 +463,64 @@ test.describe('focus after a link to a fragment of the page', () => {
 		});
 	}
 
+	for (const { name, viewport, mode } of windows) {
+		test(`a fragment typed in the address bar that names nothing in the output keeps focus on the display at ${name}`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(viewport);
+			await page.goto('/legal');
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+			const link = output(page).locator(`section#${section.slug} a`).first();
+			await link.focus();
+			await expect(link).toBeInViewport();
+			const screen = (await pagerPosition(page).textContent()) ?? '';
+			await typeFragment(page, 'nothing-here');
+			await expect(page).toHaveURL(/#nothing-here$/);
+			await nextFrames(page);
+			if (mode === 'fit') {
+				await expect(pagerPosition(page), 'the screen of the address').toHaveText(screen);
+			}
+			await expectFocusOnDisplay(page, '#nothing-here typed');
+			await expectTabGoesOn(page, '#nothing-here typed');
+		});
+	}
+
+	for (const { name, viewport, mode } of windows) {
+		test(`the skip link focuses the main area on the display at ${name}, and Back keeps focus on the display`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(viewport);
+			// A later screen when the page is split, which the skip link keeps.
+			await page.goto(mode === 'fit' ? '/legal?page=2' : '/legal');
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+			const screen = (await pagerPosition(page).textContent()) ?? '';
+			if (mode === 'fit') {
+				expect(screen, 'the second screen').toMatch(/^2\//);
+			} else {
+				const later = output(page).locator(`section#${section.slug} a`).first();
+				await later.focus();
+				await expect(later).toBeInViewport();
+			}
+			const skipLink = page.locator('.skip-link');
+			await skipLink.focus();
+			await expect(skipLink).toBeInViewport();
+			await page.keyboard.press('Enter');
+			await expect(page).toHaveURL(/#content$/);
+			await nextFrames(page);
+			await expect(page.locator('main'), 'the main area, which the browser focuses').toBeFocused();
+			await expectFocusOnDisplay(page, 'after the skip link');
+			await expect(pagerPosition(page), 'the screen of the address').toHaveText(screen);
+			await expectTabGoesOn(page, 'after the skip link');
+
+			await page.goBack();
+			await expect(page).not.toHaveURL(/#content$/);
+			await expect(pagerPosition(page), 'after Back, the screen of the address').toHaveText(screen);
+			await expectFocusOnDisplay(page, 'after Back');
+		});
+	}
+
 	test('Back and Forward keep focus on the screen shown when /legal is split', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto('/legal');
