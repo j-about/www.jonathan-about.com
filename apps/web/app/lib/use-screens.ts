@@ -45,10 +45,10 @@
  * page is split or scrolls, when the output no longer does
  * (`keepFocusOffOutput`). After Back or Forward within the page (a pop), once
  * the place of the entry is restored (as its screen is shown, or once the
- * page has scrolled back to it), focus that the visitor cannot see moves to
- * the fragment's target if it is on the display, and otherwise to the first
- * block on the display (`keepFocusOnDisplay`, `app/lib/focus.ts`); focus the
- * visitor can see stays where it is.
+ * page has scrolled back to it), focus that the visitor cannot see, in the
+ * output or not, moves to the fragment's target if it is on the display, and
+ * otherwise to the first block on the display (`keepFocusOnDisplay`,
+ * `app/lib/focus.ts`); focus the visitor can see stays where it is.
  *
  * The screen of a new page comes from the location React Router shows,
  * which a navigation changes once the next page's data has arrived; the

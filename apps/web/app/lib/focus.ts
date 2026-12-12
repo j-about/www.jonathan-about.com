@@ -35,8 +35,10 @@
  *   the document when it does not take focus. Once the place is restored (as
  *   the screen is shown, or once the page has scrolled back to it), focus
  *   that the visitor cannot see (on the document, on a hidden screen, off
- *   the display) moves to the fragment's target if it is on the display, and
- *   otherwise to the first block on the display (`keepFocusOnDisplay`).
+ *   the display, in the output or outside it, as a link of the menu below
+ *   the window) moves to the fragment's target if it is on the display, and
+ *   otherwise to the first block on the display (`keepFocusOnDisplay`);
+ *   focus the visitor can see stays where it is.
  * - A control that disappears when it is used first hands focus on
  *   (`handFocus`, `handFocusFrom`): a completion candidate to the command
  *   field; a button of the log whose command empties the output (`clear`) or
@@ -186,15 +188,14 @@ function focusOnDisplay(output: HTMLElement, preferred: HTMLElement | null): voi
 
 /**
  * Moves focus that the visitor cannot see, on the document or on an element
- * of `output` that is hidden or off the display, to `preferred` when it is
- * on the display, and otherwise to the first block of `output` on the
- * display.
+ * of the page that is on a hidden screen or off the display (in `output` or
+ * not: a link of the menu at the bottom of a page that scrolls), to
+ * `preferred` when it is on the display, and otherwise to the first block of
+ * `output` on the display.
  */
 export function keepFocusOnDisplay(output: HTMLElement, preferred: HTMLElement | null): void {
 	const active = document.activeElement;
-	const lost =
-		active === null || active === document.body || (output.contains(active) && !seen(active));
-	if (lost) {
+	if (active === null || active === document.body || !seen(active)) {
 		focusOnDisplay(output, preferred);
 	}
 }
