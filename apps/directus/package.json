@@ -27,7 +27,7 @@
 	"devDependencies": {
 		"@jonathan-about/shared": "workspace:*",
 		"@playwright/test": "1.65.2",
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"@types/pg": "8.23.1",
 		"typescript": "catalog:",
 		"vitest": "5.1.2"

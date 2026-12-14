@@ -24,13 +24,13 @@
 		"@jonathan-about/shared": "workspace:*"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"@typescript/typescript6": "6.0.2",
 		"happy-dom": "21.0.4",
 		"typescript": "catalog:",
 		"vitest": "5.1.2",
 		"vue": "catalog:",
-		"vue-i18n": "11.4.27",
+		"vue-i18n": "11.4.29",
 		"vue-tsc": "3.4.1"
 	}
 }
