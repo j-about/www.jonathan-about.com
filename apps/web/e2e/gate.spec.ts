@@ -1,8 +1,10 @@
 import type { CDPSession, Page, Request } from '@playwright/test';
 import { CONTENT_ID } from '../app/lib/focus.ts';
+import { gateSoundAction } from '../app/lib/gate.ts';
 import { TERMINAL_CLASS } from '../app/lib/screens.ts';
 import { START_TIMEOUT_MS } from '../app/lib/start.ts';
 import { expect, INTRO_SEEN_COOKIE, test } from './support/fixtures.ts';
+import { FOCUS_OUTLINE, focusOutline } from './support/focus-style.ts';
 import {
 	clickEarly,
 	clickGateBackground,
@@ -49,17 +51,22 @@ declare global {
 		gateClicks?: string[];
 		/** Focus and scroll in the first rendering update that lays the gate out. */
 		firstGateFrame?: GateFrame;
-		/** Keys whose `keydown` came before that rendering update, in order. */
-		keysBeforeFirstGateFrame?: string[];
+		/**
+		 * Input that came before that rendering update, in order: the key of each
+		 * `keydown`, and `mousedown` for each pointer press.
+		 */
+		inputBeforeFirstGateFrame?: string[];
 	}
 }
 
 /**
- * Where focus is, how far the page is scrolled and whether the page under the
- * gate is hidden in a rendering update.
+ * Where focus is, whether it is visible, how far the page is scrolled and
+ * whether the page under the gate is hidden in a rendering update.
  */
 interface GateFrame {
 	readonly connectFocused: boolean;
+	/** Whether the focused element matches `:focus-visible`, which draws the focus outline. */
+	readonly focusVisible: boolean;
 	readonly scrollY: number;
 	readonly pageHidden: boolean;
 }
@@ -84,6 +91,15 @@ function lastLegalSection(): (typeof SEED.legalSections)[number] {
 	}
 	return section;
 }
+
+/**
+ * Addresses of a first visit, by path and fragment: one without a fragment,
+ * and one whose fragment names the last section of `/legal`.
+ */
+const ADDRESSES: readonly { readonly path: string; readonly fragment: string }[] = [
+	{ path: '/', fragment: '' },
+	{ path: '/legal', fragment: `#${lastLegalSection().slug}` },
+];
 
 /** Faces of the font preloads of an HTML document, in order. */
 function fontPreloadsOf(html: string): string[] {
@@ -173,6 +189,7 @@ async function recordFirstGateFrame(page: Page): Promise<void> {
 				const terminal = document.querySelector(terminalSelector);
 				window.firstGateFrame = {
 					connectFocused: document.activeElement === button,
+					focusVisible: document.activeElement?.matches(':focus-visible') ?? false,
 					scrollY: window.scrollY,
 					pageHidden: terminal !== null && getComputedStyle(terminal).visibility === 'hidden',
 				};
@@ -191,23 +208,21 @@ async function recordFirstGateFrame(page: Page): Promise<void> {
 }
 
 /**
- * Records in `window.keysBeforeFirstGateFrame` the keys pressed before the
- * first rendering update that lays the connect button out
- * (`recordFirstGateFrame`).
+ * Records in `window.inputBeforeFirstGateFrame` the keys pressed and the
+ * pointer presses before the first rendering update that lays the connect
+ * button out (`recordFirstGateFrame`).
  */
-async function recordKeysBeforeFirstGateFrame(page: Page): Promise<void> {
+async function recordInputBeforeFirstGateFrame(page: Page): Promise<void> {
 	await page.addInitScript(() => {
-		const keys: string[] = [];
-		window.keysBeforeFirstGateFrame = keys;
-		document.addEventListener(
-			'keydown',
-			(event) => {
-				if (window.firstGateFrame === undefined) {
-					keys.push(event.key);
-				}
-			},
-			true,
-		);
+		const input: string[] = [];
+		window.inputBeforeFirstGateFrame = input;
+		const record = (event: Event): void => {
+			if (window.firstGateFrame === undefined) {
+				input.push(event instanceof KeyboardEvent ? event.key : event.type);
+			}
+		};
+		document.addEventListener('keydown', record, true);
+		document.addEventListener('mousedown', record, true);
 	});
 }
 
@@ -216,10 +231,15 @@ function firstGateFrame(page: Page): Promise<GateFrame | null> {
 }
 
 /**
- * The first frame of the gate as it must be: connect focused, the page not
- * scrolled, and the page under the gate hidden.
+ * The first frame of the gate as it must be: connect focused, with visible
+ * focus, the page not scrolled, and the page under the gate hidden.
  */
-const CONNECT_FOCUSED: GateFrame = { connectFocused: true, scrollY: 0, pageHidden: true };
+const CONNECT_FOCUSED: GateFrame = {
+	connectFocused: true,
+	focusVisible: true,
+	scrollY: 0,
+	pageHidden: true,
+};
 
 /** Holds the stylesheet, which blocks rendering; returns its release. */
 async function holdStylesheet(page: Page): Promise<() => void> {
@@ -249,44 +269,83 @@ async function readLayoutWhenGateParsed(page: Page): Promise<void> {
 }
 
 /**
- * Why no test presses a key in Firefox before the first frame of the gate.
- * Firefox handles key events only once it has laid the page out, and runs the
- * first frame of the gate at its next rendering update, which a test cannot
- * hold back until a key has come: a long paint suppression delays the paint,
- * not that update. Before the stylesheet has loaded, Firefox lays the page
- * out only when a script reads the layout, as the DOM snapshots of a trace do
- * before each action; without such a script it drops the key.
+ * Why no test presses a key or clicks in Firefox before the first frame of
+ * the gate. Firefox handles key and pointer events only once it has laid the
+ * page out, and runs the first frame of the gate at its next rendering update,
+ * which a test cannot hold back until the input has come: a long paint
+ * suppression delays the paint, not that update. Before the stylesheet has
+ * loaded, Firefox lays the page out only when a script reads the layout, as
+ * the DOM snapshots of a trace do before each action; without such a script
+ * it drops the input.
  */
-const FIREFOX_KEY_BEFORE_FIRST_FRAME =
-	'Firefox handles a key only once it has laid the page out, and runs the first frame of the gate right after';
+const FIREFOX_INPUT_BEFORE_FIRST_FRAME =
+	'Firefox handles a key or a click only once it has laid the page out, and runs the first frame of the gate right after';
+
+/** What the visitor does before the first frame of the gate. */
+interface EarlyInput {
+	/** How a test names it. */
+	readonly name: string;
+	/** What `window.inputBeforeFirstGateFrame` records of it. */
+	readonly recorded: readonly string[];
+	readonly send: (page: Page) => Promise<void>;
+}
+
+/** Presses `keys` one after the other, each as `page.keyboard.press` names it (`Shift+Tab`). */
+function pressing(...keys: readonly string[]): EarlyInput {
+	return {
+		name: keys.join(', '),
+		recorded: keys.flatMap((key) => key.split('+')),
+		send: async (page) => {
+			for (const key of keys) {
+				await page.keyboard.press(key);
+			}
+		},
+	};
+}
 
 /**
- * Opens `address` with the stylesheet and the client entry held, and presses
- * `key` before the first frame of the gate, which the stylesheet holds in
- * Chromium, and WebKit until the page's resources have loaded, after the
- * client entry; returns the release of both.
+ * A click at the top left corner of the window, away from the gate's
+ * controls: on the gate once it is laid out, and before then on the root of
+ * the document, the page under the gate being hidden.
  */
-async function pressBeforeFirstGateFrame(
+const CLICK_AWAY: EarlyInput = {
+	name: 'a click away from the controls',
+	recorded: ['mousedown'],
+	send: (page) => page.mouse.click(2, 2),
+};
+
+/**
+ * Opens `address` with the stylesheet held, and the client entry too when
+ * `entryHeld`, until the release this returns. The stylesheet holds the first
+ * frame of the gate in Chromium; WebKit renders it once the page's resources
+ * have loaded, after the client entry, and after the stylesheet when it is
+ * the last to load.
+ */
+async function holdFirstGateFrame(
 	page: Page,
 	address: string,
-	key: string,
+	entryHeld: boolean,
 ): Promise<() => void> {
 	await recordFirstGateFrame(page);
-	await recordKeysBeforeFirstGateFrame(page);
+	await recordInputBeforeFirstGateFrame(page);
 	const releaseStylesheet = await holdStylesheet(page);
-	const releaseEntry = await holdClientEntry(page);
+	const releaseEntry = entryHeld ? await holdClientEntry(page) : () => {};
 	await page.goto(address, { waitUntil: 'commit' });
 	// Found by its attribute: nothing of the page has been rendered yet.
 	await expect(page.locator('[data-gate-action="connect"]')).toBeAttached();
-	await page.keyboard.press(key);
-	expect(
-		await page.evaluate(() => window.keysBeforeFirstGateFrame ?? []),
-		'the key pressed before the first frame of the gate',
-	).toEqual([key]);
 	return () => {
 		releaseStylesheet();
 		releaseEntry();
 	};
+}
+
+/** Sends `input` and expects it to have come before the first frame of the gate. */
+async function sendBeforeFirstGateFrame(page: Page, input: EarlyInput): Promise<void> {
+	await input.send(page);
+	expect(
+		await page.evaluate(() => window.inputBeforeFirstGateFrame ?? []),
+		'the input sent before the first frame of the gate',
+	).toEqual(input.recorded);
 }
 
 /** The focused element: the action of a control of the gate, or else its tag name. */
@@ -350,9 +409,10 @@ function gateClicks(page: Page): Promise<readonly string[]> {
 }
 
 /**
- * Focuses the connect button before the application runs. Until then WebKit
- * holds the rendering that applies `autofocus`, so the test focuses it as
- * the attribute does in the other browsers.
+ * Focuses the connect button before the application runs. Until the page's
+ * resources have loaded WebKit renders no frame, in which the inline script
+ * would focus it, so the test focuses it as the script does in the other
+ * browsers.
  */
 async function focusConnectEarly(page: Page): Promise<void> {
 	await connectButton(page).focus();
@@ -707,34 +767,130 @@ test.describe('gate', () => {
 		await expect(page.locator('.terminal')).toBeHidden();
 	});
 
-	test.describe('Tab pressed before the first frame of the gate', () => {
-		test.skip(({ browserName }) => browserName === 'firefox', FIREFOX_KEY_BEFORE_FIRST_FRAME);
+	test.describe('connect focused, with visible focus, from the first frame of the gate', () => {
+		/** A resource of the document held until the document has come as far as it lets it. */
+		interface Hold {
+			readonly hold: (page: Page, path: string) => Promise<() => void>;
+			readonly until: (page: Page) => Promise<void>;
+		}
+		const gateParsed = async (page: Page): Promise<void> => {
+			await expect(page.locator('[data-gate-action="connect"]')).toBeAttached();
+		};
+		const holds: Record<string, Hold> = {
+			'nothing held': { hold: async () => () => {}, until: async () => {} },
+			'the stylesheet loading last': { hold: (page) => holdStylesheet(page), until: gateParsed },
+			'the body held': {
+				hold: (page, path) => holdParserAfterHead(page, path),
+				until: async (page) => {
+					await expect
+						.poll(
+							() => page.evaluate(() => window.jaStart !== undefined),
+							'the start script has run',
+						)
+						.toBe(true);
+				},
+			},
+		};
+		for (const { path, fragment } of ADDRESSES) {
+			for (const [held, { hold, until }] of Object.entries(holds)) {
+				test(`at ${path}${fragment}, ${held}, the page not scrolled`, async ({ page }) => {
+					await recordFirstGateFrame(page);
+					const release = await hold(page, path);
+					await page.goto(`${path}${fragment}`, { waitUntil: 'commit' });
+					await until(page);
+					release();
+					await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
+					await waitForApplicationGate(page);
+					await page.waitForLoadState('load');
+					await nextFrames(page);
+					await expect(connectButton(page)).toBeFocused();
+					expect(await focusOutline(connectButton(page)), 'once the page has loaded').toEqual(
+						FOCUS_OUTLINE,
+					);
+					expect(await page.evaluate(() => window.scrollY), 'the page not scrolled').toBe(0);
+				});
+			}
 
-		for (const address of ['/', `/legal#${lastLegalSection().slug}`]) {
-			test(`focuses the first control of the gate, which has focus once the page has loaded, at ${address}`, async ({
+			test(`at ${path}${fragment}, before the application runs`, async ({ page, browserName }) => {
+				await recordFirstGateFrame(page);
+				const release = await holdClientEntry(page);
+				await page.goto(`${path}${fragment}`, { waitUntil: 'commit' });
+				await expect(connectButton(page)).toBeAttached();
+				if (browserName === 'webkit') {
+					// WebKit renders no frame of a page as sparse as the gate until its resources have
+					// loaded: its first frame of the gate comes once the client entry has loaded.
+					release();
+				}
+				await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
+				release();
+				await waitForApplicationGate(page);
+				// The load event comes once the client entry has run: at an address with a fragment,
+				// browsers have scrolled to its target by then, and may have cleared focus doing so.
+				await page.waitForLoadState('load');
+				await nextFrames(page);
+				await expect(connectButton(page)).toBeFocused();
+			});
+		}
+	});
+
+	test.describe('focus moved before the first frame of the gate', () => {
+		test.skip(({ browserName }) => browserName === 'firefox', FIREFOX_INPUT_BEFORE_FIRST_FRAME);
+
+		const fragmentAddress = `/legal#${lastLegalSection().slug}`;
+		/**
+		 * Each case holds the stylesheet, which holds the first frame of the gate
+		 * in Chromium, and the client entry too unless the stylesheet is to load
+		 * last. WebKit renders that frame once the page's resources have loaded;
+		 * when the stylesheet loads last, it scrolls to the target of the
+		 * address's fragment only after the load event and that frame, and
+		 * clears focus doing so.
+		 */
+		const cases: readonly {
+			readonly address: string;
+			readonly entryHeld: boolean;
+			readonly input: EarlyInput;
+			/** The control of the gate focus is left on, by its action, or `body`. */
+			readonly focus: string;
+		}[] = [
+			{ address: '/', entryHeld: true, input: pressing('Tab'), focus: 'connect' },
+			{ address: fragmentAddress, entryHeld: true, input: pressing('Tab'), focus: 'connect' },
+			{ address: '/', entryHeld: true, input: pressing('Tab', 'Tab'), focus: 'skip' },
+			{ address: '/', entryHeld: true, input: pressing('Shift+Tab'), focus: gateSoundAction(true) },
+			{ address: '/', entryHeld: true, input: CLICK_AWAY, focus: 'body' },
+			{
+				address: fragmentAddress,
+				entryHeld: false,
+				input: pressing('Shift+Tab'),
+				focus: gateSoundAction(true),
+			},
+			{ address: fragmentAddress, entryHeld: false, input: CLICK_AWAY, focus: 'body' },
+		];
+		for (const { address, entryHeld, input, focus } of cases) {
+			const loadingLast = entryHeld ? '' : ', the stylesheet loading last';
+			const left = focus === 'body' ? 'the page' : focus;
+			test(`${input.name} at ${address}${loadingLast} leaves focus on ${left}, also once the page has loaded`, async ({
 				page,
 			}) => {
-				const release = await pressBeforeFirstGateFrame(page, address, 'Tab');
-				expect(await focusedElement(page), 'the element Tab reached').toBe('connect');
+				const release = await holdFirstGateFrame(page, address, entryHeld);
+				await sendBeforeFirstGateFrame(page, input);
+				expect(await focusedElement(page), 'after the input').toBe(focus);
 				release();
 				await waitForApplicationGate(page);
 				await page.waitForLoadState('load');
 				await nextFrames(page);
-				expect(await focusedElement(page), 'once the page has loaded').toBe('connect');
+				expect(await focusedElement(page), 'once the page has loaded').toBe(focus);
 				expect(await strayTabIndexes(page), 'elements left with tabindex="-1"').toEqual([]);
+				expect(await page.evaluate(() => window.scrollY), 'the page not scrolled').toBe(0);
 			});
 		}
 	});
 
 	test.describe('Tab pressed before the gate is parsed, which finds nothing to focus', () => {
-		for (const { path, fragment } of [
-			{ path: '/', fragment: '' },
-			{ path: '/legal', fragment: `#${lastLegalSection().slug}` },
-		]) {
+		for (const { path, fragment } of ADDRESSES) {
 			test(`focuses connect once it is parsed, which keeps focus once the page has loaded, at ${path}${fragment}`, async ({
 				page,
 			}) => {
-				await recordKeysBeforeFirstGateFrame(page);
+				await recordInputBeforeFirstGateFrame(page);
 				const release = await holdParserAfterHead(page, path);
 				await page.goto(`${path}${fragment}`, { waitUntil: 'commit' });
 				await expect
@@ -745,12 +901,12 @@ test.describe('gate', () => {
 				await page.keyboard.press('Tab');
 				expect(
 					await page.evaluate(() => ({
-						keys: window.keysBeforeFirstGateFrame ?? [],
+						input: window.inputBeforeFirstGateFrame ?? [],
 						gateParsed: document.querySelector('[data-gate-action="connect"]') !== null,
 						nothingFocused: document.activeElement === document.body,
 					})),
 					'the key pressed before the gate is parsed, focusing nothing',
-				).toEqual({ keys: ['Tab'], gateParsed: false, nothingFocused: true });
+				).toEqual({ input: ['Tab'], gateParsed: false, nothingFocused: true });
 				release();
 				await waitForApplicationGate(page);
 				await page.waitForLoadState('load');
@@ -771,50 +927,17 @@ test.describe('gate', () => {
 		expect(animation).toBe('none');
 	});
 
-	test.describe('at an address with a fragment, where browsers skip autofocus', () => {
+	test.describe('at an address with a fragment', () => {
 		const section = lastLegalSection();
 		const address = `/legal#${section.slug}`;
-
-		test('a first visit shows the gate with connect focused from its first frame, not scrolled', async ({
-			page,
-		}) => {
-			await recordFirstGateFrame(page);
-			await page.goto(address);
-			await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
-			await waitForTerminal(page);
-			await expect(page.locator('html')).toHaveAttribute('data-gate', '');
-			await expect(connectButton(page)).toBeFocused();
-			expect(await page.evaluate(() => window.scrollY)).toBe(0);
-		});
-
-		test('connect has focus from the first frame of the gate, before the application runs', async ({
-			page,
-			browserName,
-		}) => {
-			await recordFirstGateFrame(page);
-			const release = await holdClientEntry(page);
-			await page.goto(address, { waitUntil: 'commit' });
-			await expect(connectButton(page)).toBeAttached();
-			if (browserName === 'webkit') {
-				// WebKit renders no frame of a page as sparse as the gate until its resources have
-				// loaded: its first frame of the gate comes once the client entry has loaded.
-				release();
-			}
-			await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
-			release();
-			await waitForApplicationGate(page);
-			// The load event comes once the client entry has run: browsers scroll to the target of
-			// the fragment by then, and clear focus doing so.
-			await page.waitForLoadState('load');
-			await expect(connectButton(page)).toBeFocused();
-		});
 
 		test('connect has focus once the page has loaded after a key that moves no focus, pressed before the first frame of the gate', async ({
 			page,
 			browserName,
 		}) => {
-			test.skip(browserName === 'firefox', FIREFOX_KEY_BEFORE_FIRST_FRAME);
-			const release = await pressBeforeFirstGateFrame(page, address, 'Shift');
+			test.skip(browserName === 'firefox', FIREFOX_INPUT_BEFORE_FIRST_FRAME);
+			const release = await holdFirstGateFrame(page, address, true);
+			await sendBeforeFirstGateFrame(page, pressing('Shift'));
 			release();
 			await waitForApplicationGate(page);
 			await page.waitForLoadState('load');

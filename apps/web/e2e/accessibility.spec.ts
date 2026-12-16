@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expectNoAxeViolations } from './support/axe.ts';
 import { contrastRatio, hexColour, lightestPixel } from './support/contrast.ts';
 import { expect, test } from './support/fixtures.ts';
+import { FOCUS_OUTLINE, focusOutline } from './support/focus-style.ts';
 import { connectButton, expectIntroPlaying } from './support/intro.ts';
 import { decodePng } from './support/png.ts';
 import { SEED } from './support/seed.ts';
@@ -21,9 +22,6 @@ const TEXTURE_VIEWPORTS = [
 	{ width: 320, height: 568 },
 ] as const;
 
-/** The focus outline: 2 px, solid, in the cursor colour `#b2f7d9`. */
-const FOCUS_OUTLINE = ['solid', '2px', 'rgb(178, 247, 217)'];
-
 /** Presses Tab until `target` has focus. */
 async function tabTo(page: Page, target: Locator): Promise<void> {
 	for (let step = 0; step < 60; step += 1) {
@@ -39,17 +37,6 @@ async function colours(control: Locator): Promise<readonly string[]> {
 	return control.evaluate((element) => {
 		const style = getComputedStyle(element);
 		return [style.color, style.backgroundColor];
-	});
-}
-
-/** Style, width and colour of the outline of `control`, which has visible focus. */
-async function focusOutline(control: Locator): Promise<readonly string[]> {
-	return control.evaluate((element) => {
-		if (!element.matches(':focus-visible')) {
-			throw new Error('the control does not have visible focus');
-		}
-		const style = getComputedStyle(element);
-		return [style.outlineStyle, style.outlineWidth, style.outlineColor];
 	});
 }
 

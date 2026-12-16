@@ -488,22 +488,23 @@ is the server-rendered document underneath:
   `<html>`; only then does the stylesheet show the gate and hide the terminal
   (`visibility: hidden`), so content never flashes before the gate. Style rules of `<head>`
   (`GATE_STYLE`), which the stylesheet repeats, do the same until the stylesheet has loaded. They
-  hide the gate's markup without `data-gate`, so that no browser gives focus to the connect button
-  (`autofocus`) of a gate that does not show, as Firefox does before the stylesheet has loaded, nor
-  scrolls the page to it. They hide the terminal with `data-gate`, so that Tab before the gate's
-  first frame reaches the gate's controls only, and Firefox, which lays out and renders a page
-  before its stylesheet has loaded once a script reads the layout, never shows the page under the
-  gate. Without JavaScript the attribute is never set and the page shows as it is.
-- The connect button has focus from the first frame of the gate. `autofocus` gives it focus, except
-  at an address whose fragment names an element: browsers skip `autofocus` when the document has a
-  target element (Chromium, Firefox and WebKit alike). The gate's script gives it focus instead, in
-  the first rendering update that has the button, the one in which `autofocus` would apply (an
-  animation frame callback, run again until the button is in the document), without scrolling, when
-  nothing has focus and the visitor has not moved focus before then with Tab or a pointer press
-  (`window.jaStart.focusMoved`, which the start script sets): a click on the gate away from its
-  controls leaves focus on the page, and a key that moves no focus (Shift, an arrow, or Tab before
-  the gate is parsed, when the page under it is hidden and nothing takes focus) leaves the step to
-  run. Browsers also clear focus when they scroll to the fragment's target, which
+  hide the gate's markup without `data-gate`, so that a gate that does not show is never rendered
+  and Tab never reaches its controls. They hide the terminal with `data-gate`, so that Tab before
+  the gate's first frame reaches the gate's controls only, and Firefox, which lays out and renders a
+  page before its stylesheet has loaded once a script reads the layout, never shows the page under
+  the gate. Without JavaScript the attribute is never set and the page shows as it is.
+- The connect button has focus from the first frame of the gate, at every address, with or without a
+  fragment. The gate's script gives it focus in the first rendering update that has the button (an
+  animation frame callback, run again until the button is in the document), before that frame is
+  painted, without scrolling and with visible focus (`:focus-visible`), when nothing has focus and
+  the visitor has not moved focus before then with Tab or a pointer press
+  (`window.jaStart.focusMoved`, which the start script sets): a Tab that focuses a control leaves
+  focus there, a click on the gate away from its controls leaves focus on the page, and a key that
+  moves no focus (Shift, an arrow, or Tab before the gate is parsed, when the page under it is
+  hidden and nothing takes focus) leaves the step to run. The button has no `autofocus`, which the
+  browsers apply differently, at an address with a fragment in particular, and which WebKit applies
+  at its first frame even over a control the visitor focused before then; React's hydration of the
+  gate moves no focus. Browsers also clear focus when they scroll to the fragment's target, which
   takes it from the element that has it then: the button, when that comes after the gate's first
   frame, or the control the visitor moved focus to. Chromium scrolls once parsing has ended and the
   style sheets have loaded, by the start of its next frame at the latest, before that frame's
@@ -971,7 +972,7 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   prefix, nothing written on the console), precompressed static files, the server-only import guard,
   the sound controller (audio unlocked at the pointer event that activates the page, `pointerdown`
   for a mouse and `pointerup` for a touch or a pen, and on every key press)) and the component tests
-  of the page outputs and the terminal (Vitest, happy-dom).
+  of the page outputs, the terminal and the gate, hydrated without moving focus (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -996,15 +997,20 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   and Space on connect with the client entry held and released before the key, while it is down or
   after it, and, in Chromium, between its `keydown` and its `keypress`, the page under the gate
   hidden from its first frame, also in Firefox when a script reads the layout before the stylesheet
-  has loaded, connect focused from the first frame at a fragment of `/legal`, also before the
-  application runs, and once the page has loaded, also after a key that moves no focus pressed
-  before that frame, and a Tab pressed before that frame, at `/` and at a fragment of `/legal`,
-  focusing connect, which has focus once the page has loaded, no `tabindex` left behind (both keys
-  in Chromium and WebKit, the stylesheet and the client entry held, which hold that frame there;
-  Firefox handles a key only once it has laid the page out, which before the stylesheet has loaded
-  it does only when a script reads the layout, as the DOM snapshots of a trace do before each
-  action, and then runs that frame at its next rendering update, which no test can hold until the
-  key comes; without such a script it drops the key), a Tab pressed before the gate is parsed, which
+  has loaded, connect focused with visible focus (its outline) from the first frame at `/` and at
+  a fragment of `/legal`, with nothing held, with the stylesheet loading last and with the body
+  held, the page not scrolled, and before the application runs, and once the page has loaded,
+  also at the fragment after a key that moves no focus pressed before that frame; before that
+  frame, a Tab focusing connect at `/` and at the fragment, Tab, Tab focusing `Skip intro`,
+  Shift+Tab the sound toggle and a click away from the controls leaving focus on the page at `/`,
+  and Shift+Tab and that click at the fragment with the stylesheet loading last, which WebKit
+  scrolls to only after the load event and that frame, focus kept there once the page has loaded,
+  no `tabindex` left behind (these in Chromium and WebKit, the stylesheet held, and the client
+  entry unless the stylesheet loads last, which hold that frame there; Firefox handles a key
+  or a click only once it has laid the page out, which before the stylesheet has loaded it does
+  only when a script reads the layout, as the DOM snapshots of a trace do before each action,
+  and then runs that frame at its next rendering update, which no test can hold until the input
+  comes; without such a script it drops the input), a Tab pressed before the gate is parsed, which
   finds nothing to focus, at `/` and at a fragment of `/legal`, leaving connect focused once the
   page has loaded (in Firefox too, the page laid out before the key), focus that Tab, a key that
   moves no focus or a click on a control left before the page had loaded kept where it was once it

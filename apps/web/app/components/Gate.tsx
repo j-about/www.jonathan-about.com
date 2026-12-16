@@ -6,13 +6,13 @@
  * the last frame of the intro, `Skip intro` (also Escape) and the sound toggle.
  * The intro engine renders into the stage, an empty element behind these
  * controls, hidden from assistive technologies: what it draws is decorative.
- * The connect button has focus from the first frame of the gate: `autofocus`
- * gives it focus, and the inline script of `<head>` does where browsers skip
- * `autofocus`, at an address whose fragment names an element, unless the
- * visitor has moved focus before then with Tab or a pointer press
- * (`GATE_SCRIPT`). Where the browser clears focus as it scrolls to that
- * element, the start script gives it back after the load event to the element
- * that had it, the button or the one the visitor moved focus to
+ * The connect button has focus from the first frame of the gate, at every
+ * address: the inline script of `<head>` gives it focus in that frame, unless
+ * the visitor has moved focus before then with Tab or a pointer press
+ * (`GATE_SCRIPT`); the button has no `autofocus`, and hydration moves no
+ * focus. Where the browser clears focus as it scrolls to the target of the
+ * address's fragment, the start script gives it back after the load event to
+ * the element that had it, the button or the one the visitor moved focus to
  * (`START_SCRIPT`). When the intro starts, the connect button goes and focus
  * moves to `Skip intro`, unless it is already on one of the gate's controls.
  *
@@ -70,8 +70,6 @@ export function Gate({
 					<button
 						type="button"
 						className="button gate-connect-button"
-						// biome-ignore lint/a11y/noAutofocus: the gate is the only content on screen; focusing its first control lets Enter connect.
-						autoFocus
 						data-gate-action="connect"
 						onClick={onConnect}
 					>

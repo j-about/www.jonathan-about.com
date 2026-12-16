@@ -63,8 +63,7 @@ export const GATE_CLASS = 'gate';
  * loaded:
  *
  * - a gate that does not show (the intro seen meanwhile) is not rendered, so
- *   no browser gives focus to its connect button (`autofocus`) or scrolls the
- *   page to it;
+ *   no browser shows it and Tab does not reach its controls;
  * - the page under a gate that shows cannot take focus, so Tab reaches the
  *   gate's controls only, and it is not shown where a browser renders the
  *   page before its stylesheet has loaded (Firefox, once a script reads the
@@ -181,17 +180,15 @@ declare global {
  * application's listeners; `stopImmediatePropagation` keeps what they record
  * or cancel from reaching the application.
  *
- * It also gives focus to the connect button where browsers skip its
- * `autofocus`: they do whenever the document has a target element, that is at
- * an address whose fragment names an element (the HTML standard's autofocus
- * candidates are flushed without focusing then, in Chromium, Firefox and
- * WebKit alike). At each frame until the button is in the document, then
- * once, in the rendering update in which `autofocus` would apply: when
- * nothing has focus (`document.activeElement` is the body), the gate shows
- * and the visitor has not moved focus with Tab or a pointer press
+ * It also gives focus to the connect button, at every address, with or
+ * without a fragment: at each frame until the button is in the document, then
+ * once, in the first rendering update that has it, the gate's first frame:
+ * when nothing has focus (`document.activeElement` is the body), the gate
+ * shows and the visitor has not moved focus with Tab or a pointer press
  * (`focusMoved`, which the start script sets), the button takes focus without
- * scrolling. A key that moves no focus leaves it to do so, Tab included when
- * it finds nothing to focus, as before the gate's markup is parsed (the page
+ * scrolling, with visible focus (`:focus-visible`), before the frame is
+ * painted. A key that moves no focus leaves it to do so, Tab included when it
+ * finds nothing to focus, as before the gate's markup is parsed (the page
  * under the gate is hidden); after a Tab that focuses an element or a pointer
  * press, focus is the visitor's, on the page after a press away from any
  * control. Once the application has taken over and the button is gone (a

@@ -75,11 +75,12 @@ tests check, and the manual checks with screen readers that the automated tests 
   log (the page shown, opened again) hands focus to the main area. Every command is also a link or
   button (the menu, the status bar, the `[ help ]` button after the field, labelled `ui_help`, and
   the commands that `help` lists, suggestions), so typing is never required.
-- **Gate.** The gate is a region named after the site, its connect button has focus from the first
-  frame of the gate, at an address with a fragment too (where browsers skip `autofocus`, and
-  Chromium, Firefox and WebKit may clear focus as the page loads: the website's script then gives it
-  back, to connect or to the control that Tab or a click before then moved it to), without scrolling
-  the page, unless Tab or a click has moved focus before that frame (a key that moves no focus, such
+- **Gate.** The gate is a region named after the site, its connect button has focus from the
+  first frame of the gate, at every address, with or without a fragment (the website's script
+  gives it focus in that frame; at an address with a fragment, Chromium, Firefox and WebKit may
+  clear focus as the page loads: the script then gives it back, to connect or to the control
+  that Tab or a click before then moved it to), with visible focus and without scrolling the
+  page, unless Tab or a click has moved focus before that frame (a key that moves no focus, such
   as Shift, has not, nor a Tab before the gate is parsed, which finds nothing to focus), and
   `Skip intro` and the sound toggle are reachable with Tab and visible from the first frame to the
   last; Enter connects and Escape skips. The page underneath is hidden (`visibility: hidden`) while
@@ -173,9 +174,14 @@ tests check, and the manual checks with screen readers that the automated tests 
   completion and its candidates, history, the log present before the first command), the sound
   toggle, the gate (Tab, Enter, Escape, Space, and its buttons and keys before the website's script
   has started, Enter or Space on connect never pressing `Skip intro`; the page under it hidden from
-  its first frame, also where Firefox shows that frame before the stylesheet has loaded; in Chromium
-  and WebKit, a Tab pressed before that frame, at `/` and at a fragment of `/legal`, moving focus to
-  connect, which has it once the page has loaded, no `tabindex` left behind (Firefox handles a key
+  its first frame, also where Firefox shows that frame before the stylesheet has loaded; connect
+  focused with visible focus from that frame, at `/` and at a fragment of `/legal`, with nothing
+  held, with the stylesheet loading last and with the body held, and before the website's script
+  has started, the page not scrolled; in Chromium and WebKit, before that frame, a Tab moving
+  focus to connect, at `/` and at a fragment of `/legal`, and at `/` Tab, Tab to `Skip intro`,
+  Shift+Tab to the sound toggle and a click away from the controls leaving focus on the page, as
+  Shift+Tab and that click do at the fragment with the stylesheet loading last, focus staying
+  there once the page has loaded, no `tabindex` left behind (Firefox handles a key or a click
   only once it has laid the page out, and runs that frame right after); a Tab pressed before the
   gate is parsed, which finds nothing to focus, at `/` and at a fragment of `/legal`, leaving
   connect focused once the page has loaded; its buttons, Enter and Escape showing the page, focused
@@ -206,17 +212,16 @@ tests check, and the manual checks with screen readers that the automated tests 
   loaded, where Tab moved it before or on the section when the page scrolls away from it, also when
   the page is laid out before it has loaded (after three Tabs when it is split), and once the page
   is split or scrolls, the output itself included where Firefox lets Tab focus it before then), the
-  gate at a fragment of `/legal` (connect focused from its first frame, also before the website's
-  script has started, and once the page has loaded, also, in Chromium and WebKit, after a key that
-  moves no focus pressed before that frame, the page not scrolled; focus kept, once the page has
-  loaded, where Tab, a key that moves no focus or a click on a control left it before, and on the
-  page after a click on the gate away from its controls; a click on connect before then playing the
-  intro with focus on `Skip intro`; Escape, or Enter then Escape, showing the section with focus on
-  the main area), sound (the hum running after `Skip intro` or Escape, before and after the
-  website's script has started), and the intro and `replay` (focus on `Skip intro`, at least 24 px,
-  44 px on touch screens, and on top; Escape at any moment; a held Enter that does not press
-  `Skip intro`; focus on the main area and the title announced once at the end, also after a page
-  change under the intro).
+  gate at a fragment of `/legal` (connect focused once the page has loaded after a key that moves no
+  focus pressed before its first frame, in Chromium and WebKit, the page not scrolled; focus kept,
+  once the page has loaded, where Tab, a key that moves no focus or a click on a control left it
+  before, and on the page after a click on the gate away from its controls; a click on connect
+  before then playing the intro with focus on `Skip intro`; Escape, or Enter then Escape, showing
+  the section with focus on the main area), sound (the hum running after `Skip intro` or Escape,
+  before and after the website's script has started), and the intro and `replay` (focus on
+  `Skip intro`, at least 24 px, 44 px on touch screens, and on top; Escape at any moment; a held
+  Enter that does not press `Skip intro`; focus on the main area and the title announced once at the
+  end, also after a page change under the intro).
 - **Layout** (`e2e/screens.spec.ts`): every page at 320x568, 390x844, 768x1024, 1280x800, 1920x1080
   and 1280x800 at 200 % zoom without clipped blocks; every page with WCAG text spacing applied after
   load at the same six sizes, split again or scrolling, without clipped blocks; the output of

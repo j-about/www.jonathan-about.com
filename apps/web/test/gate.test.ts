@@ -771,7 +771,7 @@ describe('GATE_STYLE', () => {
 		document.body.insertAdjacentHTML(
 			'beforeend',
 			`<div class="${TERMINAL_CLASS}"><a href="#${CONTENT_ID}">Skip to content</a></div>
-			<section class="${GATE_CLASS}"><button type="button" autofocus>Connect</button></section>`,
+			<section class="${GATE_CLASS}"><button type="button" ${GATE_ACTION_ATTRIBUTE}="connect">Connect</button></section>`,
 		);
 		const gate = document.querySelector(`.${GATE_CLASS}`);
 		const terminal = document.querySelector(`.${TERMINAL_CLASS}`);

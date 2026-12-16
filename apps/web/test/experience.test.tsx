@@ -3,6 +3,8 @@
 import type { IntroContent, IntroController, IntroOptions } from '@jonathan-about/intro';
 import { SEED_CONTENT } from '@jonathan-about/intro/fixtures/seed-content';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { UnavailableOutput } from '../app/components/Outputs.tsx';
@@ -80,8 +82,8 @@ afterEach(() => {
 	Reflect.deleteProperty(document, 'fonts');
 });
 
-function renderSite(intro: IntroContent | null): void {
-	render(
+function site(intro: IntroContent | null): ReactElement {
+	return (
 		<MemoryRouter initialEntries={['/skills']}>
 			<ExperienceProvider
 				showGate
@@ -96,8 +98,25 @@ function renderSite(intro: IntroContent | null): void {
 					</TerminalPage>
 				</TerminalFrame>
 			</ExperienceProvider>
-		</MemoryRouter>,
+		</MemoryRouter>
 	);
+}
+
+function renderSite(intro: IntroContent | null): void {
+	render(site(intro));
+}
+
+/**
+ * Renders the site on the server, then hydrates it as the browser does, once
+ * `beforeHydration` has run on the server's markup, as the inline script and
+ * the visitor do before the application runs.
+ */
+function hydrateSite(intro: IntroContent | null, beforeHydration: () => void): void {
+	const container = document.createElement('div');
+	container.innerHTML = renderToString(site(intro));
+	document.body.append(container);
+	beforeHydration();
+	render(site(intro), { container, hydrate: true });
 }
 
 function gate(): HTMLElement | null {
@@ -266,14 +285,50 @@ describe('ExperienceProvider taking the gate over from the inline script', () =>
 	it('takes the gate over when it comes after the time the inline script gave it', () => {
 		soundController().setEnabled(true);
 		window.jaGate = { actions: [gateSoundAction(true)], ready: false, failed: true };
-		renderSite(SEED_CONTENT);
+		hydrateSite(SEED_CONTENT, () => {});
 		expect(window.jaGate).toEqual({ actions: [], ready: true, failed: true });
 		expect(soundController().isEnabled()).toBe(false);
 		expect(document.documentElement.hasAttribute(GATE_ATTRIBUTE)).toBe(true);
-		const connect = within(gate() ?? document.body).getByRole('button', {
-			name: LABELS.gateConnect,
-		});
-		expect(document.activeElement).toBe(connect);
+		expect(
+			within(gate() ?? document.body).getByRole('button', { name: LABELS.gateConnect }),
+		).toBeDefined();
+	});
+});
+
+describe('ExperienceProvider hydrating the gate', () => {
+	afterEach(() => {
+		Reflect.deleteProperty(window, 'jaGate');
+	});
+
+	/** The control of the gate named `name` in the server's markup, before hydration. */
+	function serverControl(name: string): HTMLElement {
+		const control = Array.from(document.querySelectorAll<HTMLElement>('[data-gate-action]')).find(
+			(element) => element.textContent?.includes(name),
+		);
+		if (control === undefined) {
+			throw new Error(`the gate has no control named ${name}`);
+		}
+		return control;
+	}
+
+	it('leaves focus on the control the inline script or the visitor focused before', () => {
+		for (const name of [LABELS.gateConnect, LABELS.skipIntro, LABELS.sound]) {
+			window.jaGate = { actions: [], ready: false, failed: false };
+			hydrateSite(SEED_CONTENT, () => serverControl(name).focus());
+			expect(window.jaGate.ready, name).toBe(true);
+			// The control focused in the server's markup, kept by hydration.
+			expect(document.activeElement, name).toBe(
+				within(gate() ?? document.body).getByRole('button', { name }),
+			);
+			cleanup();
+		}
+	});
+
+	it('focuses nothing when nothing has focus', () => {
+		window.jaGate = { actions: [], ready: false, failed: false };
+		hydrateSite(SEED_CONTENT, () => {});
+		expect(window.jaGate.ready).toBe(true);
+		expect(document.activeElement).toBe(document.body);
 	});
 });
 
