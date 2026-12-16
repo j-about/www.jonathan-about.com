@@ -835,21 +835,17 @@ test.describe('gate', () => {
 			 * focus doing so, once the page has been parsed and its style sheets
 			 * have loaded: in Chromium by the next frames, before connect is
 			 * focused. WebKit renders no frame of a page as sparse as the gate, the
-			 * page under it hidden, before the page has loaded: there connect is
-			 * focused once the style sheets have loaded.
+			 * page under it hidden, before the page's resources have loaded. It
+			 * scrolls at the end of parsing, or in a task it queues once the last
+			 * style sheet has loaded, and sets the target (`:target`) in the same
+			 * step: there connect is focused once the target matches `:target`.
 			 */
 			async function openBeforeLoad(page: Page, browserName: string): Promise<() => void> {
 				const release = await holdClientEntry(page);
 				await page.goto(address, { waitUntil: 'domcontentloaded' });
 				if (browserName === 'webkit') {
 					await expect
-						.poll(() =>
-							page.evaluate(() =>
-								Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(
-									(link) => link instanceof HTMLLinkElement && link.sheet !== null,
-								),
-							),
-						)
+						.poll(() => page.evaluate(() => document.querySelector(':target') !== null))
 						.toBe(true);
 				} else {
 					await nextFrames(page);
