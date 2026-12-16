@@ -195,14 +195,37 @@ declare global {
  * under the gate is hidden); after a Tab that focuses an element or a pointer
  * press, focus is the visitor's, on the page after a press away from any
  * control. Once the application has taken over and the button is gone (a
- * connect applied), it stops. Browsers also clear focus when they scroll to
- * the target of the fragment: Chromium and WebKit once parsing has ended and
- * the style sheets have loaded, which in WebKit comes before the gate's first
- * frame, since it renders no frame of a page as sparse as the gate until the
- * page has loaded, and Firefox as late as the load event, after the gate's
- * first frame when the page loads slowly. The start script then gives focus
- * back, after the load event, to the element that had it: the button, or the
- * element the visitor moved focus to (`START_SCRIPT`).
+ * connect applied), it stops.
+ *
+ * Browsers also clear focus when they scroll to the target of the fragment,
+ * which takes it from the element that has it then: the button, when that
+ * comes after the gate's first frame, or the element the visitor moved focus
+ * to.
+ *
+ * - Chromium scrolls once parsing has ended and the style sheets have loaded,
+ *   by the start of its next frame at the latest, before that frame's
+ *   animation frame callbacks: at the gate's first frame, before the button
+ *   takes focus, unless the end of the document arrives after that frame
+ *   (Chromium renders the gate as soon as it is parsed). The load event can
+ *   come before or after that scroll.
+ * - WebKit scrolls at the end of parsing if the style sheets have loaded by
+ *   then, and otherwise in a task it queues once the last of them has loaded.
+ *   It renders no frame of a page as sparse as the gate until the page's
+ *   resources have loaded, shortly before or after the load event. It
+ *   therefore scrolls before that frame and the load event when another
+ *   resource loads well after the style sheets; just before or just after
+ *   that frame, before the load event, when they load together; and after
+ *   that frame and the load event when a style sheet loads well after the
+ *   rest of the page.
+ * - Firefox scrolls as soon as it lays the page out with the target parsed,
+ *   before its first frame; where a script reads the layout before the style
+ *   sheet has loaded, Firefox renders that frame at once, and scrolls only at
+ *   the end of parsing or, when the script read the layout once parsing had
+ *   ended, at the load event.
+ *
+ * The start script then gives focus back, in a task queued from the load
+ * event, which each of them runs after that scroll, to the element that had
+ * it: the button, or the element the visitor moved focus to (`START_SCRIPT`).
  *
  * It replaces what the start script does when the application cannot start
  * (`onFail`) while the gate shows: the gate is kept, and the connect or skip

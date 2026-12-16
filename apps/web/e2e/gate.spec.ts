@@ -263,8 +263,8 @@ const FIREFOX_KEY_BEFORE_FIRST_FRAME =
 /**
  * Opens `address` with the stylesheet and the client entry held, and presses
  * `key` before the first frame of the gate, which the stylesheet holds in
- * Chromium, and WebKit until the page has loaded, after the client entry;
- * returns the release of both.
+ * Chromium, and WebKit until the page's resources have loaded, after the
+ * client entry; returns the release of both.
  */
 async function pressBeforeFirstGateFrame(
 	page: Page,
@@ -796,8 +796,8 @@ test.describe('gate', () => {
 			await page.goto(address, { waitUntil: 'commit' });
 			await expect(connectButton(page)).toBeAttached();
 			if (browserName === 'webkit') {
-				// WebKit holds the rendering of a page as sparse as the gate until it has loaded: its
-				// first frame of the gate comes once the client entry has run.
+				// WebKit renders no frame of a page as sparse as the gate until its resources have
+				// loaded: its first frame of the gate comes once the client entry has loaded.
 				release();
 			}
 			await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
