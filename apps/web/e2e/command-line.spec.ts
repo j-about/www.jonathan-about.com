@@ -11,6 +11,7 @@ import { expectIntroPlaying, expectPageRevealed } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import {
 	commandInput,
+	expectPageShown,
 	expectWholePlaceholder,
 	nextFrames,
 	output,
@@ -82,7 +83,7 @@ test.describe('command line', () => {
 		await expect(log).toHaveCount(1);
 		await expect(log).toBeEmpty();
 		await runCommand(page, 'cd skills');
-		await expect(page).toHaveURL('/skills');
+		await expectPageShown(page, '/skills', 'cd skills');
 		await expect(log).toHaveCount(1);
 		await expect(log).toBeEmpty();
 	});
@@ -238,20 +239,21 @@ test.describe('command line', () => {
 
 	test('cd, cat, whoami, contact and legal open pages', async ({ page }) => {
 		const project = firstProject();
+		// A command runs on the page shown: each waits until the page of the previous one is.
 		await runCommand(page, `cat ${project.slug}`);
-		await expect(page).toHaveURL(`/projects/${project.slug}`);
+		await expectPageShown(page, `/projects/${project.slug}`, `cat ${project.slug}`);
 		await runCommand(page, 'cd ..');
-		await expect(page).toHaveURL('/projects');
+		await expectPageShown(page, '/projects', 'cd projects');
 		await runCommand(page, 'contact');
-		await expect(page).toHaveURL('/contact');
+		await expectPageShown(page, '/contact', 'contact');
 		await runCommand(page, 'legal');
-		await expect(page).toHaveURL('/legal');
+		await expectPageShown(page, '/legal', 'legal');
 		await runCommand(page, 'cd ~');
-		await expect(page).toHaveURL('/');
+		await expectPageShown(page, '/', 'whoami');
 		await runCommand(page, 'cd education');
-		await expect(page).toHaveURL('/education');
+		await expectPageShown(page, '/education', 'cd education');
 		await runCommand(page, 'whoami');
-		await expect(page).toHaveURL('/');
+		await expectPageShown(page, '/', 'whoami');
 	});
 
 	test('cat without a project lists the projects', async ({ page }) => {

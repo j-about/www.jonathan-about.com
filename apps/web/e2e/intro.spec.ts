@@ -19,6 +19,7 @@ import { SEED } from './support/seed.ts';
 import {
 	announcer,
 	commandInput,
+	expectPageShown,
 	PROMPT,
 	pagePrompt,
 	runCommand,
@@ -487,7 +488,7 @@ test.describe('replay', () => {
 			}
 		});
 		await runCommand(page, 'cd skills');
-		await expect(page).toHaveURL('/skills');
+		await expectPageShown(page, '/skills', 'cd skills');
 		await runCommand(page, 'replay');
 		await expectIntroPlaying(page);
 		await page.keyboard.press('Escape');

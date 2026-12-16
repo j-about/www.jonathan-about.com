@@ -979,7 +979,10 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   the containers with `docker compose` (project `E2E_COMPOSE_PROJECT` when it is not the default,
   files `E2E_COMPOSE_FILE` when they are not `compose.yaml` alone). The tests start with the
   session cookie that marks the intro as seen, except those of the gate, and fail on any uncaught
-  error of a page that they do not expect (`pageErrors`, `e2e/support/fixtures.ts`).
+  error of a page that they do not expect (`pageErrors`, `e2e/support/fixtures.ts`). Before acting
+  on a page that a link or a command opens, they wait until its prompt line shows, not only its
+  address (`expectPageShown`, `e2e/support/terminal.ts`): the address changes at once, the page once
+  its data has arrived, and a command typed meanwhile runs on the page still shown.
 - Browser matrix (`apps/web/playwright.config.ts`): Chromium, Firefox and WebKit, each on a 1280x800
   desktop and on a phone (Pixel 7 for Chromium and Firefox, iPhone 15 for WebKit; Firefox has no
   mobile mode, so its phone project has the Pixel 7's viewport, scale and touch screen only). Every

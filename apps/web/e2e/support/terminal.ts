@@ -175,6 +175,18 @@ export async function runCommand(page: Page, command: string): Promise<void> {
 	await input.press('Enter');
 }
 
+/**
+ * Waits until the page at `path` is shown, its prompt line reading `command`.
+ * The address changes as soon as a link is followed or a command opens a
+ * page, the page itself once its data has arrived: until then the terminal
+ * shows the previous page, against which a command typed meanwhile runs, as
+ * the visitor sees it. What a test does next on the new page waits for this.
+ */
+export async function expectPageShown(page: Page, path: string, command: string): Promise<void> {
+	await expect(page).toHaveURL(path);
+	await expect(pagePrompt(page)).toHaveText(`${PROMPT} ${command}`);
+}
+
 /** WCAG text-spacing overrides (success criterion 1.4.12), as a user style sheet adds them. */
 export const TEXT_SPACING_CSS = `* { line-height: 1.5 !important; letter-spacing: 0.12em !important;
 	word-spacing: 0.16em !important; }

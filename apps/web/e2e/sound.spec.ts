@@ -19,7 +19,13 @@ import {
 } from './support/intro.ts';
 import { SEED } from './support/seed.ts';
 import { holdClientEntry } from './support/start.ts';
-import { centreOn, openUntouched, statusBar, waitForTerminal } from './support/terminal.ts';
+import {
+	centreOn,
+	expectPageShown,
+	openUntouched,
+	statusBar,
+	waitForTerminal,
+} from './support/terminal.ts';
 
 function soundToggle(page: Page): Locator {
 	return statusBar(page).getByRole('button', { name: SEED.labels.sound });
@@ -46,9 +52,9 @@ test.describe('sound', () => {
 		await expect.poll(() => audioStates(page)).toEqual(['running']);
 
 		await menuLink(page, 'skills').click();
-		await expect(page).toHaveURL('/skills');
+		await expectPageShown(page, '/skills', 'cd skills');
 		await menuLink(page, 'contact').click();
-		await expect(page).toHaveURL('/contact');
+		await expectPageShown(page, '/contact', 'contact');
 		expect(await audioStates(page), 'the same context after navigation').toEqual(['running']);
 	});
 
