@@ -201,6 +201,21 @@ export async function nextFrames(page: Page): Promise<void> {
 	});
 }
 
+/**
+ * Whether focus is on the document, where the browser leaves it as it loads a
+ * page, or on an element inside the window.
+ */
+export function focusOnDocumentOrDisplay(page: Page): Promise<boolean> {
+	return page.evaluate(() => {
+		const active = document.activeElement;
+		if (active === null || active === document.body) {
+			return true;
+		}
+		const box = active.getBoundingClientRect();
+		return box.bottom > 0 && box.top < window.innerHeight;
+	});
+}
+
 /** Checks that focus is on an element the visitor can see: not the document, not a hidden screen. */
 export async function expectFocusVisible(page: Page, label: string): Promise<void> {
 	const focus = await page.evaluate(() => {

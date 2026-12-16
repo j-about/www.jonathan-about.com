@@ -808,43 +808,51 @@ placed by the terminal's first layout, once the page is as tall as its content
 (`app/lib/use-screens.ts`): a page that scrolls returns to the position kept for its entry when the
 document is loaded into that entry again, by a reload or by Back or Forward from another document
 (Navigation Timing's `reload` and `back_forward` types), and otherwise starts at its hash target or
-at the top; a page split into screens shows the screen of its address. When the application cannot
-start, the start script lays the page out as a document and scrolls it to its hash target (Start,
-above), while the browser's own restoration, on again since the previous document was hidden, may
-return it to its place before or after: depending on the browser and on whether the client entry
-fails to load or the application has not started within `START_TIMEOUT_MS` of `load`, the page then
-starts at its place, at its hash target or at the top, and focus follows the start script's rule.
-The browser's own scroll restoration (`history.scrollRestoration`) is off while the document is
-shown, and on again when it is hidden, so that leaving the site restores as usual; it is turned off
-on each entry that `popstate` reports too, since WebKit gives an entry it creates for a fragment a
-restoration of its own, which would take the page back to the fragment after Back or Forward had
-returned it to its place. React Router reads an entry whose state has no key as `default`: before
-the router starts, the entry the document is loaded in gets a key of its own when its state has
-none, and so does each entry the browser creates afterwards (a fragment typed in the address bar, a
-link it follows) as `popstate` reports it, in a listener added before the router's, which notes the
-key it gives until the next `popstate`: the entry the browser has just created (`createdByBrowser`),
-where an entry reached again with Back or Forward has its key already. The address shown, loaded
-again with its fragment, is typed again in the address bar or is the address of a link that the
-browser follows (the skip link pressed again). For the address typed again, Chromium adds an entry,
-which `popstate` reports, and WebKit loads the document again into the entry (Navigation Timing's
-`navigate` type, which starts at the fragment's target); for the link, both replace the entry shown
-with one that keeps its state, which `popstate` reports as an entry reached again. Firefox replaces
-the entry shown with one without state for both, and does not report it. Where the browser has the
-Navigation API (Firefox 147 and later), a listener of `currententrychange` reports an entry put in
-place of the one shown, at the same address with a fragment and without a key, with `popstate`, as a
-new entry is reported: in a task queued as the entry changes, which runs once the browser is done
-with the navigation (it has scrolled to the fragment's target and moved focus), unless the entry has
-its key by then, `popstate` having reported it. The application's own replacements keep the key of
-the entry shown, and are never reported. In an earlier Firefox, nothing tells the page: the router
-keeps showing the location of the entry replaced, the terminal neither shows nor focuses the
-fragment's target (where the page scrolls, Firefox itself scrolls it to the top of the window),
-focus stays where Firefox moves it, on the document for an element of the output, and Back or
-Forward to the entry later is taken for a new fragment typed, which starts at its target rather than
-at its place. No two documents share a position, and each such entry is a new location. When its
-fragment names an element of the output, the terminal shows and focuses that element; when it names
-nothing in the output, as the skip link's, which names the main area, the page shows the screen of
-its address, or starts at the element named or at the top, and focus stays where the browser leaves
-it, on the main area for the skip link, unless the visitor cannot see it (Focus, above).
+at the top; a page split into screens shows the screen of its address. A document that the browser
+restores from its back/forward cache (`pageshow` with `persisted`) is not loaded again: it is the
+page as it was left, its location, screens and place included, and the listener of `pageshow` only
+turns the browser's own restoration off again. A size change of the window while it was hidden
+splits it again as any resize does, and a page that then leaves its screens scrolls to the element
+whose screen it showed, at the top of the window: the focused element of the output, or else the
+anchor of the screen shown (the fragment's target or the first block of the `?page` screen for a new
+page, the last block after a command's output, the first block of the screen moved to). When the
+application cannot start, the start script lays the page out as a document and scrolls it to its
+hash target (Start, above), while the browser's own restoration, on again since the previous
+document was hidden, may return it to its place before or after: depending on the browser and on
+whether the client entry fails to load or the application has not started within `START_TIMEOUT_MS`
+of `load`, the page then starts at its place, at its hash target or at the top, and focus follows
+the start script's rule. The browser's own scroll restoration (`history.scrollRestoration`) is off
+while the document is shown, and on again when it is hidden, so that leaving the site restores as
+usual; it is turned off on each entry that `popstate` reports too, since WebKit gives an entry it
+creates for a fragment a restoration of its own, which would take the page back to the fragment
+after Back or Forward had returned it to its place. React Router reads an entry whose state has no
+key as `default`: before the router starts, the entry the document is loaded in gets a key of its
+own when its state has none, and so does each entry the browser creates afterwards (a fragment typed
+in the address bar, a link it follows) as `popstate` reports it, in a listener added before the
+router's, which notes the key it gives until the next `popstate`: the entry the browser has just
+created (`createdByBrowser`), where an entry reached again with Back or Forward has its key already.
+The address shown, loaded again with its fragment, is typed again in the address bar or is the
+address of a link that the browser follows (the skip link pressed again). For the address typed
+again, Chromium adds an entry, which `popstate` reports, and WebKit loads the document again into
+the entry (Navigation Timing's `navigate` type, which starts at the fragment's target); for the
+link, both replace the entry shown with one that keeps its state, which `popstate` reports as an
+entry reached again. Firefox replaces the entry shown with one without state for both, and does not
+report it. Where the browser has the Navigation API (Firefox 147 and later), a listener of
+`currententrychange` reports an entry put in place of the one shown, at the same address with a
+fragment and without a key, with `popstate`, as a new entry is reported: in a task queued as the
+entry changes, which runs once the browser is done with the navigation (it has scrolled to the
+fragment's target and moved focus), unless the entry has its key by then, `popstate` having reported
+it. The application's own replacements keep the key of the entry shown, and are never reported. In
+an earlier Firefox, nothing tells the page: the router keeps showing the location of the entry
+replaced, the terminal neither shows nor focuses the fragment's target (where the page scrolls,
+Firefox itself scrolls it to the top of the window), focus stays where Firefox moves it, on the
+document for an element of the output, and Back or Forward to the entry later is taken for a new
+fragment typed, which starts at its target rather than at its place. No two documents share a
+position, and each such entry is a new location. When its fragment names an element of the output,
+the terminal shows and focuses that element; when it names nothing in the output, as the skip
+link's, which names the main area, the page shows the screen of its address, or starts at the
+element named or at the top, and focus stays where the browser leaves it, on the main area for the
+skip link, unless the visitor cannot see it (Focus, above).
 
 ### Data
 
@@ -1116,19 +1124,26 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   once that page has loaded where Tab moved it before, or on its section when the page scrolls away
   from it, also when the page is laid out before it has loaded (after three Tabs at 1280x800 and
   320x568 when it is split), and kept on the display once the page is split or scrolls where Tab
-  moved it before, the output itself included where Firefox lets Tab focus it), the command line
-  (the log in the page before the first command, focus back in the field after a completion
-  candidate), sound (no audio context before an interaction, one context across pages, suspended
-  while hidden, the stored preference, the hum resumed after a reload by the next click or key and,
-  on the touch screens of the phone projects, by the first tap on the page or on a menu link, with
-  nothing run in the page before the tap, the hum running after `Skip intro` or Escape before and
-  after the application starts, the power-on thump of a double click on connect, and no context when
-  skipping with sound off), consent with fake IDs set through the Directus API and both services
-  stubbed with Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link,
-  button and field of every screen of every page, the 404 page and the log, 24 px with a mouse at
-  320x568 and 1280x800, 44 px on touch screens, also under WCAG text spacing), the colours of focus
-  and of disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on
-  every page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
+  moved it before, the output itself included where Firefox lets Tab focus it), the back/forward
+  cache (`e2e/back-forward-cache.spec.ts`, in desktop Chromium only, in its new headless mode (the
+  `chromium` channel) unless `CHROMIUM_EXECUTABLE_PATH` names a binary, since Playwright's Firefox
+  and WebKit, and the headless shell it launches by default for Chromium, keep no page in it, and
+  since, under Playwright's touch emulation, Chromium evicts the page from it at times and lays out
+  a page it restores for a fine pointer: Back from another document to `/legal` left split on a
+  later screen, at a fragment or not, shown as it was left, and, the window resized meanwhile to a
+  size where it scrolls, starting at the block of the screen it showed), the command line (the log
+  in the page before the first command, focus back in the field after a completion candidate), sound
+  (no audio context before an interaction, one context across pages, suspended while hidden, the
+  stored preference, the hum resumed after a reload by the next click or key and, on the touch
+  screens of the phone projects, by the first tap on the page or on a menu link, with nothing run in
+  the page before the tap, the hum running after `Skip intro` or Escape before and after the
+  application starts, the power-on thump of a double click on connect, and no context when skipping
+  with sound off), consent with fake IDs set through the Directus API and both services stubbed with
+  Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link, button and
+  field of every screen of every page, the 404 page and the log, 24 px with a mouse at 320x568 and
+  1280x800, 44 px on touch screens, also under WCAG text spacing), the colours of focus and of
+  disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on every
+  page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
   manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.

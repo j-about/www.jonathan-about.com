@@ -14,6 +14,7 @@ import {
 	expectFocusOnDisplay,
 	expectFocusVisible,
 	expectTabGoesOn,
+	focusOnDocumentOrDisplay,
 	nextFrames,
 	output,
 	pagePrompt,
@@ -57,21 +58,6 @@ async function recordFocusOfFirstKey(page: Page): Promise<void> {
 			},
 			{ capture: true, once: true },
 		);
-	});
-}
-
-/**
- * Whether focus is on the document, where the browser leaves it as it loads a
- * page, or on an element inside the window.
- */
-function focusOnDocumentOrDisplay(page: Page): Promise<boolean> {
-	return page.evaluate(() => {
-		const active = document.activeElement;
-		if (active === null || active === document.body) {
-			return true;
-		}
-		const box = active.getBoundingClientRect();
-		return box.bottom > 0 && box.top < window.innerHeight;
 	});
 }
 
