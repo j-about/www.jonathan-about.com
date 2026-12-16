@@ -3,7 +3,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { BrowserRouter, type NavigateFunction, useLocation, useNavigate } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
 	createdByBrowser,
 	keyHistoryEntries,
@@ -192,43 +192,142 @@ describe('keyHistoryEntries', () => {
 		}
 	}
 
-	it('gives an entry that Firefox replaces without popstate, at the address shown, its key back', () => {
+	/**
+	 * Counts the `popstate` events that the window receives from now on, until the test ends;
+	 * returns how to read the count.
+	 */
+	function countPops(): () => number {
+		let pops = 0;
+		const onPop = (): void => {
+			pops += 1;
+		};
+		window.addEventListener('popstate', onPop);
+		onTestFinished(() => {
+			window.removeEventListener('popstate', onPop);
+		});
+		return () => pops;
+	}
+
+	/** Runs the tasks due now, as the browser does once it is done with a navigation. */
+	function runDueTasks(): void {
+		act(() => {
+			vi.advanceTimersByTime(0);
+		});
+	}
+
+	it('reports an entry that Firefox replaces without popstate, at the address shown with a fragment, as a new entry the browser created', () => {
 		window.history.replaceState(null, '', '/legal');
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		withNavigation(() => {
 			const stop = keyHistoryEntries();
 			try {
 				const shownKey = renderLocationKey();
 				typeFragment('/legal#terms');
 				const typed = shownEntry(shownKey);
+				const entries = window.history.length;
+				const pops = countPops();
 				// The address shown, typed again: Firefox replaces the entry with one without state.
 				window.history.replaceState(null, '', '/legal#terms');
-				const replaced: unknown = window.history.state;
-				expect(replaced, 'the state of the entry replaced').toEqual(typed.state);
-				expect(shownKey(), 'the location shown').toBe(typed.key);
+				expect(shownKey(), 'until the browser is done with the navigation').toBe(typed.key);
+				expect(pops(), 'until the browser is done with the navigation').toBe(0);
+				runDueTasks();
+				const replaced = shownEntry(shownKey);
+				expect(pops(), 'reported once').toBe(1);
+				expect(replaced.key, 'a new location').not.toBe(typed.key);
+				expect(replaced.key, 'the key the entry has').toBe(stateKey());
+				expect(createdByBrowser(replaced.key), 'the entry, just created').toBe(true);
+				expect(`${window.location.pathname}${window.location.hash}`).toBe('/legal#terms');
+				expect(window.history.length, 'no entry added').toBe(entries);
+				runDueTasks();
+				expect(pops(), 'reported once only').toBe(1);
+
 				typeFragment('/legal#privacy');
-				pop(replaced, '/legal#terms');
-				expect(shownKey(), 'Back shows the entry by its key').toBe(typed.key);
-				expect(createdByBrowser(typed.key), 'the entry, after Back').toBe(false);
+				pop(replaced.state, '/legal#terms');
+				expect(shownKey(), 'Back shows the entry by its key').toBe(replaced.key);
+				expect(createdByBrowser(replaced.key), 'the entry, after Back').toBe(false);
 			} finally {
 				stop();
+				vi.useRealTimers();
 			}
 		});
 	});
 
-	it('leaves an entry without state at another address, or pushed, or with a key, as it is', () => {
+	it('leaves an entry that the browser replaces and reports with popstate itself to that report', () => {
 		window.history.replaceState(null, '', '/legal');
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		withNavigation(() => {
 			const stop = keyHistoryEntries();
 			try {
+				const shownKey = renderLocationKey();
+				typeFragment('/legal#terms');
+				const typed = shownEntry(shownKey);
+				const pops = countPops();
+				// A browser that puts a new entry without state in place of the one shown and reports
+				// it with popstate itself, before the queued report runs.
 				window.history.replaceState(null, '', '/legal#terms');
-				expect(window.history.state, 'replaced at another address').toBeNull();
-				keyHistoryEntry();
-				window.history.pushState(null, '', '/legal#privacy');
-				expect(window.history.state, 'a new entry, before popstate reports it').toBeNull();
-				window.history.replaceState({ key: 'abc12345', idx: 1 }, '');
-				expect(window.history.state, 'an entry with a key').toEqual({ key: 'abc12345', idx: 1 });
+				act(() => {
+					window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+				});
+				const replaced = shownEntry(shownKey);
+				expect(replaced.key, 'a new location').not.toBe(typed.key);
+				expect(createdByBrowser(replaced.key), 'the entry, just created').toBe(true);
+				runDueTasks();
+				expect(pops(), 'the browser reports it, once').toBe(1);
+				expect(shownKey(), 'the location shown').toBe(replaced.key);
 			} finally {
 				stop();
+				vi.useRealTimers();
+			}
+		});
+	});
+
+	it("leaves the application's own replacements, an entry at another address or without a fragment, and a new entry to popstate", () => {
+		window.history.replaceState(null, '', '/legal#terms');
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		withNavigation(() => {
+			const stop = keyHistoryEntries();
+			const pops = countPops();
+			try {
+				const state: unknown = window.history.state;
+				window.history.replaceState(state, '', '/legal?page=2#terms');
+				window.history.replaceState(state, '', '/legal?page=2#terms');
+				expect(window.history.state, 'the application keeps the key').toBe(state);
+				window.history.replaceState(null, '', '/legal#privacy');
+				expect(window.history.state, 'replaced at another address').toBeNull();
+				keyHistoryEntry();
+				window.history.replaceState(window.history.state, '', '/legal');
+				window.history.replaceState(null, '', '/legal');
+				expect(window.history.state, 'replaced at an address without a fragment').toBeNull();
+				keyHistoryEntry();
+				window.history.pushState(null, '', '/legal#terms');
+				expect(window.history.state, 'a new entry, before popstate reports it').toBeNull();
+				window.history.pushState(null, '', '/legal#terms');
+				expect(
+					window.history.state,
+					'a new entry at the address shown, before popstate reports it',
+				).toBeNull();
+				runDueTasks();
+				expect(pops(), 'none reported').toBe(0);
+			} finally {
+				stop();
+				vi.useRealTimers();
+			}
+		});
+	});
+
+	it('reports no entry once its listeners are removed', () => {
+		window.history.replaceState(null, '', '/legal#terms');
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		withNavigation(() => {
+			try {
+				const stop = keyHistoryEntries();
+				const pops = countPops();
+				window.history.replaceState(null, '', '/legal#terms');
+				stop();
+				runDueTasks();
+				expect(pops(), 'none reported').toBe(0);
+			} finally {
+				vi.useRealTimers();
 			}
 		});
 	});

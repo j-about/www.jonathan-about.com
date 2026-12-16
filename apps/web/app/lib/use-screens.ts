@@ -35,16 +35,16 @@
  * a fragment of the output are followed by `app/lib/fragment-links.ts`), the
  * fragment's target takes focus once it is shown, on its screen or scrolled
  * into view; so it does for a fragment that the browser navigates to itself,
- * typed in the address bar, a new entry that the router reports as a pop
- * (`createdByBrowser`, `app/lib/scroll.ts`), where the browser would move
- * focus to the document. When the page scrolls, the location the document was
- * loaded at returns to the position kept for its entry after a reload, or
- * after Back or Forward from another document (`keptPosition`,
- * `app/lib/scroll.ts`), and otherwise scrolls to its fragment's target; it
- * leaves focus where the browser puts it, but focus on an element that this
- * scroll takes off the display moves to the fragment's target if it is on the
- * display, and otherwise to the first block on the display
- * (`keepFocusedElementOnDisplay`). Focus on the output itself, which a
+ * typed in the address bar, also the address shown typed again, a new entry
+ * that the router reports as a pop (`createdByBrowser`, `app/lib/scroll.ts`),
+ * where the browser would move focus to the document. When the page scrolls,
+ * the location the document was loaded at returns to the position kept for its
+ * entry after a reload, or after Back or Forward from another document
+ * (`keptPosition`, `app/lib/scroll.ts`), and otherwise scrolls to its
+ * fragment's target; it leaves focus where the browser puts it, but focus on
+ * an element that this scroll takes off the display moves to the fragment's
+ * target if it is on the display, and otherwise to the first block on the
+ * display (`keepFocusedElementOnDisplay`). Focus on the output itself, which a
  * browser can give it while it scrolls on its own before the first split,
  * moves to the fragment's target or the first block on the display once the
  * page is split or scrolls, when the output no longer does

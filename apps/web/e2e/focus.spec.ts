@@ -301,6 +301,41 @@ test.describe('focus after a link to a fragment of the page', () => {
 		).toBe(true);
 	}
 
+	/** What the browser has done with the address shown, typed again in the address bar. */
+	interface AddressTypedAgain {
+		/** Whether the browser has kept the document. */
+		readonly sameDocument: boolean;
+		/** How many entries the browser has added to the session history. */
+		readonly entriesAdded: number;
+	}
+
+	/**
+	 * What each browser does with the address shown, typed again with its fragment: Chromium
+	 * creates another entry in the document, Firefox replaces the entry shown in the document,
+	 * and WebKit loads the document again into the entry.
+	 */
+	const ADDRESS_TYPED_AGAIN: Readonly<Record<string, AddressTypedAgain>> = {
+		chromium: { sameDocument: true, entriesAdded: 1 },
+		firefox: { sameDocument: true, entriesAdded: 0 },
+		webkit: { sameDocument: false, entriesAdded: 0 },
+	};
+
+	/** Opens the address shown again, as typing it in the address bar does. */
+	async function typeAddressAgain(page: Page): Promise<AddressTypedAgain> {
+		const entries = await page.evaluate(() => {
+			window.e2eSameDocument = true;
+			return window.history.length;
+		});
+		await page.goto(page.url());
+		return page.evaluate(
+			(before) => ({
+				sameDocument: window.e2eSameDocument === true,
+				entriesAdded: window.history.length - before,
+			}),
+			entries,
+		);
+	}
+
 	/** How a test creates the history entry of a fragment of `/legal`, its target then focused. */
 	const fragmentEntries = [
 		{
@@ -512,8 +547,69 @@ test.describe('focus after a link to a fragment of the page', () => {
 	});
 
 	for (const { name, viewport, mode } of windows) {
-		test(`a fragment typed in the address bar that names nothing in the output keeps focus on the display at ${name}`, async ({
+		test(`the address shown, typed again with its fragment, shows its section and focuses it at ${name}`, async ({
 			page,
+			browserName,
+		}) => {
+			await page.setViewportSize(viewport);
+			// When /legal scrolls, the first section, with a link further down to move to.
+			const slug = mode === 'fit' ? section.slug : first.slug;
+			const target = output(page).locator(`section#${slug}`);
+			await page.goto(`/legal#${slug}`);
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', mode);
+			const heading = target.locator('h2');
+			await expect(heading, 'the section, shown').toBeInViewport();
+			const screen = (await pagerPosition(page).textContent()) ?? '';
+			if (mode === 'fit') {
+				expect(screen, 'the section is on a later screen').not.toMatch(/^1\//);
+				await page.keyboard.press('PageUp');
+				await expect(pagerPosition(page), 'Page Up shows the screen before').not.toHaveText(screen);
+				await expect(heading, 'the section, left on its screen').toHaveAttribute(
+					'data-screen-hidden',
+				);
+			} else {
+				const later = output(page).locator(`section#${section.slug} a`).first();
+				await later.focus();
+				await expect(later).toBeInViewport();
+				await expect(heading, 'the section, left above').not.toBeInViewport();
+			}
+
+			const typed = await typeAddressAgain(page);
+			expect(typed, 'what the browser does').toEqual(ADDRESS_TYPED_AGAIN[browserName]);
+			await waitForTerminal(page);
+			await expect(page).toHaveURL(new RegExp(`/legal(\\?page=\\d+)?#${slug}$`));
+			await expect(heading, 'the section, shown').not.toHaveAttribute('data-screen-hidden');
+			await expect(heading, 'the section, shown').toBeInViewport();
+			if (mode === 'fit') {
+				await expect(pagerPosition(page), 'the screen of the section').toHaveText(screen);
+			} else {
+				const sectionTop = (): Promise<number> =>
+					target.evaluate((element) => Math.round(element.getBoundingClientRect().top));
+				await expect.poll(sectionTop, { message: 'the section at the top of the window' }).toBe(0);
+				await nextFrames(page);
+				expect(await sectionTop(), 'the section stays there').toBe(0);
+			}
+			if (typed.sameDocument) {
+				await expect(target, 'the section, focused').toBeFocused();
+				expect(
+					await page.evaluate(() => window.history.scrollRestoration),
+					'the browser restores no place of its own on the entry',
+				).toBe('manual');
+				await expectTabGoesOn(page, 'typed again');
+			} else {
+				expect(
+					await focusOnDocumentOrDisplay(page),
+					'focus on the document, where the browser leaves it, or on the display',
+				).toBe(true);
+			}
+		});
+	}
+
+	for (const { name, viewport, mode } of windows) {
+		test(`a fragment typed in the address bar, then again, that names nothing in the output keeps focus on the display at ${name}`, async ({
+			page,
+			browserName,
 		}) => {
 			await page.setViewportSize(viewport);
 			await page.goto('/legal');
@@ -531,11 +627,31 @@ test.describe('focus after a link to a fragment of the page', () => {
 			}
 			await expectFocusOnDisplay(page, '#nothing-here typed');
 			await expectTabGoesOn(page, '#nothing-here typed');
+
+			const typed = await typeAddressAgain(page);
+			expect(typed, 'typed again, what the browser does').toEqual(ADDRESS_TYPED_AGAIN[browserName]);
+			await waitForTerminal(page);
+			await expect(page).toHaveURL(/#nothing-here$/);
+			await nextFrames(page);
+			if (mode === 'fit') {
+				await expect(pagerPosition(page), 'typed again, the screen of the address').toHaveText(
+					screen,
+				);
+			}
+			if (typed.sameDocument) {
+				await expectFocusOnDisplay(page, '#nothing-here typed again');
+				await expectTabGoesOn(page, '#nothing-here typed again');
+			} else {
+				expect(
+					await focusOnDocumentOrDisplay(page),
+					'typed again, focus on the document, where the browser leaves it, or on the display',
+				).toBe(true);
+			}
 		});
 	}
 
 	for (const { name, viewport, mode } of windows) {
-		test(`the skip link focuses the main area on the display at ${name}, and Back keeps focus on the display`, async ({
+		test(`the skip link, pressed once and again, focuses the main area on the display at ${name}, and Back keeps focus on the display`, async ({
 			page,
 		}) => {
 			await page.setViewportSize(viewport);
@@ -561,6 +677,22 @@ test.describe('focus after a link to a fragment of the page', () => {
 			await expectFocusOnDisplay(page, 'after the skip link');
 			await expect(pagerPosition(page), 'the screen of the address').toHaveText(screen);
 			await expectTabGoesOn(page, 'after the skip link');
+
+			// Pressed again, it links to the address shown, which names the screen that Tab has shown:
+			// the browser replaces the entry.
+			const entries = await page.evaluate(() => window.history.length);
+			const shown = (await pagerPosition(page).textContent()) ?? '';
+			await skipLink.focus();
+			await expect(skipLink).toBeInViewport();
+			await page.keyboard.press('Enter');
+			await expect(page).toHaveURL(/#content$/);
+			await nextFrames(page);
+			await expect(page.locator('main'), 'pressed again, the main area').toBeFocused();
+			await expectFocusOnDisplay(page, 'after the skip link pressed again');
+			await expect(pagerPosition(page), 'pressed again, the screen of the address').toHaveText(
+				shown,
+			);
+			expect(await page.evaluate(() => window.history.length), 'no entry added').toBe(entries);
 
 			await page.goBack();
 			await expect(page).not.toHaveURL(/#content$/);

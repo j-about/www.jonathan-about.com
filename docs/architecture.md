@@ -378,20 +378,25 @@ document (Start, above). A fragment typed in the address bar, which the browser 
 is a new history entry that the router reports as it reports Back and Forward, a pop;
 `createdByBrowser` (`app/lib/scroll.ts`) tells it apart, as the entry without a key when `popstate`
 reports it, and it is shown as a link to the fragment is, its target focused, where the browser
-would move focus to the document. A fragment that the browser navigates to and that names nothing in
-the output (the skip link's, which names the main area, or a fragment typed that names nothing)
-shows the screen of the address, or leaves the page at the element named or at the top: focus that
-the browser has moved to the element named stays there, and focus that the visitor cannot see moves
-as after Back and Forward. Back and Forward within a page, also to the entry of a fragment typed
-before, show the screen of the entry or return to its place; focus the visitor cannot see then (on
-the document, where some browsers move it, on a hidden screen, off the display, in the output or
-outside it, as the command line or a link of the menu below the window) moves to the fragment's
-target if it is on the display, and otherwise to the first block on the display
-(`keepFocusOnDisplay`); focus the visitor can see (the command line, a button of the status bar or a
-link of the menu, while it is on the display) stays where it is. When the page scrolls instead of
-being split, a split (zoom, resize, fonts, styles) keeps the focused element on the display if it
-was there before the change that called for it, moved just enough to be inside the window; a page
-scrolled away from the focused element keeps its place.
+would move focus to the document. So is the address shown, typed again with its fragment, where
+Firefox puts a new entry in place of the one shown without `popstate` (Rendering, below), except in
+a Firefox without the Navigation API (before version 147), which tells the page nothing: the target
+then does not take focus, and focus stays where Firefox moves it, on the document for an element of
+the output; a page split into screens keeps the screen it shows, and on a page that scrolls, Firefox
+itself scrolls the target to the top of the window. A fragment that the browser navigates to and
+that names nothing in the output (the skip link's, which names the main area, or a fragment typed
+that names nothing) shows the screen of the address, or leaves the page at the element named or at
+the top: focus that the browser has moved to the element named stays there, and focus that the
+visitor cannot see moves as after Back and Forward. Back and Forward within a page, also to the
+entry of a fragment typed before, show the screen of the entry or return to its place; focus the
+visitor cannot see then (on the document, where some browsers move it, on a hidden screen, off the
+display, in the output or outside it, as the command line or a link of the menu below the window)
+moves to the fragment's target if it is on the display, and otherwise to the first block on the
+display (`keepFocusOnDisplay`); focus the visitor can see (the command line, a button of the status
+bar or a link of the menu, while it is on the display) stays where it is. When the page scrolls
+instead of being split, a split (zoom, resize, fonts, styles) keeps the focused element on the
+display if it was there before the change that called for it, moved just enough to be inside the
+window; a page scrolled away from the focused element keeps its place.
 
 **ASCII logo.** A project's logo (`app/components/AsciiLogo.tsx`) is drawn as `drawnArt` from
 `@jonathan-about/shared/terminal` gives it, without the whitespace at line ends and the blank lines
@@ -818,18 +823,28 @@ the router starts, the entry the document is loaded in gets a key of its own whe
 none, and so does each entry the browser creates afterwards (a fragment typed in the address bar, a
 link it follows) as `popstate` reports it, in a listener added before the router's, which notes the
 key it gives until the next `popstate`: the entry the browser has just created (`createdByBrowser`),
-where an entry reached again with Back or Forward has its key already. Firefox replaces the entry
-shown, without `popstate`, when its address is loaded again with its fragment (typed again in the
-address bar): the new entry has no state. Where the browser has the Navigation API (Firefox 147 and
-later), a listener of `currententrychange` gives such an entry, replaced at the same address without
-a key, the state of the entry it replaced at once, so that Back and Forward find it by its key; in
-an earlier Firefox, Back to it is taken for a new fragment typed, which starts at its target rather
-than at its place. No two documents share a position, and each such entry is a new location. When
-its fragment names an element of the output, the terminal shows and focuses that element; when it
-names nothing in the output, as the skip link's, which names the main area, the page shows the
-screen of its address, or starts at the element named or at the top, and focus stays where the
-browser leaves it, on the main area for the skip link, unless the visitor cannot see it (Focus,
-above).
+where an entry reached again with Back or Forward has its key already. The address shown, loaded
+again with its fragment, is typed again in the address bar or is the address of a link that the
+browser follows (the skip link pressed again). For the address typed again, Chromium adds an entry,
+which `popstate` reports, and WebKit loads the document again into the entry (Navigation Timing's
+`navigate` type, which starts at the fragment's target); for the link, both replace the entry shown
+with one that keeps its state, which `popstate` reports as an entry reached again. Firefox replaces
+the entry shown with one without state for both, and does not report it. Where the browser has the
+Navigation API (Firefox 147 and later), a listener of `currententrychange` reports an entry put in
+place of the one shown, at the same address with a fragment and without a key, with `popstate`, as a
+new entry is reported: in a task queued as the entry changes, which runs once the browser is done
+with the navigation (it has scrolled to the fragment's target and moved focus), unless the entry has
+its key by then, `popstate` having reported it. The application's own replacements keep the key of
+the entry shown, and are never reported. In an earlier Firefox, nothing tells the page: the router
+keeps showing the location of the entry replaced, the terminal neither shows nor focuses the
+fragment's target (where the page scrolls, Firefox itself scrolls it to the top of the window),
+focus stays where Firefox moves it, on the document for an element of the output, and Back or
+Forward to the entry later is taken for a new fragment typed, which starts at its target rather than
+at its place. No two documents share a position, and each such entry is a new location. When its
+fragment names an element of the output, the terminal shows and focuses that element; when it names
+nothing in the output, as the skip link's, which names the main area, the page shows the screen of
+its address, or starts at the element named or at the top, and focus stays where the browser leaves
+it, on the main area for the skip link, unless the visitor cannot see it (Focus, above).
 
 ### Data
 
@@ -957,22 +972,25 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   when the application cannot start, and the gate's style rules, which hide the gate unless it shows
   and the page under it while it does), route data and its JSON data block, the client data store,
   history entry keys (also of the entries the browser creates, told apart from entries reached again
-  with Back or Forward, those it created included, and of an entry that Firefox replaces without
-  `popstate`, given its state back through the Navigation API) and the browser's scroll restoration
-  turned off on each entry, the place of the location a document is loaded at left to the terminal's
-  first layout, the position kept for it after a reload or Back or Forward from another document
-  only, the position of the last scroll kept as the document is hidden unless the terminal has
-  forgotten it since, and none once the terminal has split the page of an entry into screens, the
-  first location shown included, route matching (paths that do not percent-decode), the site router
-  with its data endpoint (told from documents after dot segments resolve), documents (including
-  pages that fail to render) and resource endpoints (paths that do not decode, cookies, `HEAD`,
-  bodies abandoned by the client or failing), the document renderer (render errors before and after
-  the response starts, crawlers, the timeout, clients that go away), the error handler of the web
-  application, the logged paths (no secret wherever a path puts it, nothing after the preview
-  prefix, nothing written on the console), precompressed static files, the server-only import guard,
-  the sound controller (audio unlocked at the pointer event that activates the page, `pointerdown`
-  for a mouse and `pointerup` for a touch or a pen, and on every key press)) and the component tests
-  of the page outputs, the terminal and the gate, hydrated without moving focus (Vitest, happy-dom).
+  with Back or Forward, those it created included, and of an entry that Firefox puts in place of the
+  one shown without `popstate`, reported once as a new entry through the Navigation API when the
+  browser is done, unless `popstate` has reported it, and not for the application's own
+  replacements, another address, an address without a fragment, a new entry, or once the listeners
+  are removed) and the browser's scroll restoration turned off on each entry, the place of the
+  location a document is loaded at left to the terminal's first layout, the position kept for it
+  after a reload or Back or Forward from another document only, the position of the last scroll kept
+  as the document is hidden unless the terminal has forgotten it since, and none once the terminal
+  has split the page of an entry into screens, the first location shown included, route matching
+  (paths that do not percent-decode), the site router with its data endpoint (told from documents
+  after dot segments resolve), documents (including pages that fail to render) and resource
+  endpoints (paths that do not decode, cookies, `HEAD`, bodies abandoned by the client or failing),
+  the document renderer (render errors before and after the response starts, crawlers, the timeout,
+  clients that go away), the error handler of the web application, the logged paths (no secret
+  wherever a path puts it, nothing after the preview prefix, nothing written on the console),
+  precompressed static files, the server-only import guard, the sound controller (audio unlocked at
+  the pointer event that activates the page, `pointerdown` for a mouse and `pointerup` for a touch
+  or a pen, and on every key press)) and the component tests of the page outputs, the terminal and
+  the gate, hydrated without moving focus (Vitest, happy-dom).
 - `pnpm --filter @jonathan-about/web test:e2e` runs the browser tests (Playwright) against a
   running Compose stack. They read the stack's environment file (the repository's `.env`, or the
   file named by `E2E_ENV_FILE`) for the ports, the administrator account and the tokens, and drive
@@ -1083,30 +1101,35 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   shown and focused on the display, the next Tab going on from there, and focus on the display after
   Back to the first, focus the visitor can see (the command line, a link of the menu) left where it
   is by Forward to a typed fragment's entry when the page is split, where the browser leaves it
-  there, a fragment typed that names nothing in the output, focus kept on the display at 1280x800,
-  at 320x568 and when the page scrolls, the skip link focusing the main area on the display at the
-  same sizes, the screen of the address kept, and focus on the display after Back, a reload and Back
-  from another document returning a page that scrolls to its place, also at a typed fragment, and to
-  the section of a fragment's entry left while the page was split, Back after a link of the menu to
-  an entry split as the document was loaded into it, or by a resize at the top of the page, starting
-  at its section or at its top, and focus left to the browser on a page loaded at a fragment, and
-  kept on the display once that page has loaded where Tab moved it before, or on its section when
-  the page scrolls away from it, also when the page is laid out before it has loaded (after three
-  Tabs at 1280x800 and 320x568 when it is split), and kept on the display once the page is split or
-  scrolls where Tab moved it before, the output itself included where Firefox lets Tab focus it),
-  the command line (the log in the page before the first command, focus back in the field after a
-  completion candidate), sound (no audio context before an interaction, one context across pages,
-  suspended while hidden, the stored preference, the hum resumed after a reload by the next click or
-  key and, on the touch screens of the phone projects, by the first tap on the page or on a menu
-  link, with nothing run in the page before the tap, the hum running after `Skip intro` or Escape
-  before and after the application starts, the power-on thump of a double click on connect, and no
-  context when skipping with sound off), consent with fake IDs set through the Directus API and both
-  services stubbed with Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every
-  link, button and field of every screen of every page, the 404 page and the log, 24 px with a mouse
-  at 320x568 and 1280x800, 44 px on touch screens, also under WCAG text spacing), the colours of
-  focus and of disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best
-  practices) on every page, the 404 page, the gate, the intro and the transcript. The accessibility
-  design and the manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
+  there, the address shown typed again with its fragment at 1280x800 and at 320x568 after Page Up,
+  and when the page scrolls after focus has moved further down, its section shown, at the top of the
+  window when the page scrolls, and focused, the next Tab going on from there, an entry added by
+  Chromium and none by Firefox, and WebKit loading the page again, focus left to the browser, a
+  fragment typed that names nothing in the output, then typed again, focus kept on the display at
+  1280x800, at 320x568 and when the page scrolls, the skip link, pressed once and again, focusing
+  the main area on the display at the same sizes, the screen of the address kept, no entry added by
+  the second press, and focus on the display after Back, a reload and Back from another document
+  returning a page that scrolls to its place, also at a typed fragment, and to the section of a
+  fragment's entry left while the page was split, Back after a link of the menu to an entry split as
+  the document was loaded into it, or by a resize at the top of the page, starting at its section or
+  at its top, and focus left to the browser on a page loaded at a fragment, and kept on the display
+  once that page has loaded where Tab moved it before, or on its section when the page scrolls away
+  from it, also when the page is laid out before it has loaded (after three Tabs at 1280x800 and
+  320x568 when it is split), and kept on the display once the page is split or scrolls where Tab
+  moved it before, the output itself included where Firefox lets Tab focus it), the command line
+  (the log in the page before the first command, focus back in the field after a completion
+  candidate), sound (no audio context before an interaction, one context across pages, suspended
+  while hidden, the stored preference, the hum resumed after a reload by the next click or key and,
+  on the touch screens of the phone projects, by the first tap on the page or on a menu link, with
+  nothing run in the page before the tap, the hum running after `Skip intro` or Escape before and
+  after the application starts, the power-on thump of a double click on connect, and no context when
+  skipping with sound off), consent with fake IDs set through the Directus API and both services
+  stubbed with Playwright routing, keyboard use, target sizes (`e2e/targets.spec.ts`: every link,
+  button and field of every screen of every page, the 404 page and the log, 24 px with a mouse at
+  320x568 and 1280x800, 44 px on touch screens, also under WCAG text spacing), the colours of focus
+  and of disabled buttons, and axe-core (WCAG 2.0, 2.1 and 2.2 A and AA rules and best practices) on
+  every page, the 404 page, the gate, the intro and the transcript. The accessibility design and the
+  manual checks with screen readers are in [`accessibility.md`](./accessibility.md).
 - `screenshots` captures every page and the gate at 1280x800 and 390x844, and every screen of every
   page at 320x568, in Chromium at scale 1, into `E2E_SCREENSHOT_DIR`.
 - The `stack` project runs last, in Chromium: it stops Directus and restarts the website to test
