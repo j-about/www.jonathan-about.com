@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+	focusToKeep,
 	focusUntilBlur,
 	handFocus,
 	handFocusFrom,
@@ -9,7 +10,9 @@ import {
 	keepFocusOffOutput,
 	keepFocusOnDisplay,
 	keepFocusOnScreen,
+	noteFocus,
 	onDisplay,
+	scrollOnDisplay,
 	setTabStop,
 	topOnDisplay,
 } from '../app/lib/focus.ts';
@@ -406,5 +409,134 @@ describe('topOnDisplay', () => {
 		expect(topOnDisplay(laidOut(-100, tall))).toBe(-100);
 		expect(topOnDisplay(laidOut(50, tall))).toBe(0);
 		expect(topOnDisplay(laidOut(-400, tall))).toBe(height - tall);
+	});
+});
+
+describe('scrollOnDisplay', () => {
+	it('scrolls the document just enough for the element to be whole in the window', () => {
+		const height = window.innerHeight;
+		const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+		scrollOnDisplay(laidOut(height + 50, 16));
+		expect(scrollBy).toHaveBeenLastCalledWith(0, 66);
+		scrollOnDisplay(laidOut(-39, 16));
+		expect(scrollBy).toHaveBeenLastCalledWith(0, -39);
+		scrollOnDisplay(laidOut(-400, height + 300));
+		expect(scrollBy).toHaveBeenLastCalledWith(0, -100);
+	});
+
+	it('leaves the document where it is when the element is whole in the window', () => {
+		const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+		scrollOnDisplay(laidOut(100, 16));
+		expect(scrollBy).not.toHaveBeenCalled();
+	});
+});
+
+/**
+ * A terminal laid out over a window that scrolls: a skip link, a main area
+ * holding the output and a menu link, and a console holding a command field.
+ */
+function laidOutTerminal(): {
+	terminal: HTMLElement;
+	main: HTMLElement;
+	output: HTMLElement;
+	link: HTMLElement;
+	menu: HTMLElement;
+	field: HTMLElement;
+	skip: HTMLElement;
+} {
+	const terminal = document.createElement('div');
+	terminal.innerHTML = `
+		<a class="skip-link" href="#content">Skip</a>
+		<main id="content" tabindex="-1">
+			<div data-output=""><p data-block=""><a href="/a">a</a></p></div>
+			<nav><a href="/contact">contact</a></nav>
+		</main>
+		<footer><input aria-label="command"></footer>`;
+	document.body.append(terminal);
+	const pick = (selector: string): HTMLElement => {
+		const element = terminal.querySelector<HTMLElement>(selector);
+		if (element === null) {
+			throw new Error(`the terminal has no ${selector}`);
+		}
+		vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 20));
+		return element;
+	};
+	return {
+		terminal,
+		main: pick('main'),
+		output: pick('[data-output]'),
+		link: pick('[data-output] a'),
+		menu: pick('nav a'),
+		field: pick('input'),
+		skip: pick('.skip-link'),
+	};
+}
+
+describe('noteFocus', () => {
+	it('notes the focused element of the page, in the output or not, and whether it is on the display', () => {
+		const { terminal, link, menu, field, skip } = laidOutTerminal();
+		for (const element of [link, menu, field, skip]) {
+			element.focus();
+			expect(noteFocus(terminal)).toEqual({ element, shown: true });
+		}
+		vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(
+			new DOMRect(0, window.innerHeight + 10, 100, 20),
+		);
+		menu.focus();
+		expect(noteFocus(terminal)).toEqual({ element: menu, shown: false });
+	});
+
+	it('notes an element on a hidden screen as off the display', () => {
+		const { terminal, link } = laidOutTerminal();
+		link.closest('[data-block]')?.setAttribute(HIDDEN_ATTRIBUTE, '');
+		link.focus();
+		expect(noteFocus(terminal)).toEqual({ element: link, shown: false });
+	});
+
+	it('notes nothing for focus on the document or outside the page', () => {
+		const { terminal } = laidOutTerminal();
+		expect(noteFocus(terminal)).toBeNull();
+		const outside = document.createElement('button');
+		document.body.append(outside);
+		outside.focus();
+		expect(noteFocus(terminal)).toBeNull();
+	});
+});
+
+describe('focusToKeep', () => {
+	it('keeps the focused element noted on the display, in the output or not', () => {
+		const { terminal, output, link, menu, field, skip } = laidOutTerminal();
+		for (const element of [link, menu, field, skip]) {
+			element.focus();
+			const noted = noteFocus(terminal);
+			vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(
+				new DOMRect(0, window.innerHeight + 10, 100, 20),
+			);
+			expect(focusToKeep(noted, output), 'once the change has taken it off the display').toBe(
+				element,
+			);
+		}
+	});
+
+	it('keeps no element noted off the display, nor one that no longer has focus', () => {
+		const { terminal, output, menu, field } = laidOutTerminal();
+		vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(
+			new DOMRect(0, window.innerHeight + 10, 100, 20),
+		);
+		menu.focus();
+		const offDisplay = noteFocus(terminal);
+		vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 20));
+		expect(focusToKeep(offDisplay, output)).toBeNull();
+		field.focus();
+		const shown = noteFocus(terminal);
+		menu.focus();
+		expect(focusToKeep(shown, output)).toBeNull();
+		expect(focusToKeep(null, output)).toBeNull();
+	});
+
+	it('keeps no element that holds the output: its blocks keep the main area on the display', () => {
+		const { terminal, main, output } = laidOutTerminal();
+		main.focus();
+		expect(focusToKeep(noteFocus(terminal), output)).toBeNull();
 	});
 });

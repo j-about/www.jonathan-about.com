@@ -35,6 +35,8 @@ declare global {
 		e2eFocusAtPop?: Element | null;
 		/** How many changes of fragment the browser has reported (`hashchange`). */
 		e2eHashChanges?: number;
+		/** Whether a resize had taken the focused element off the display as it was reported. */
+		e2eOffDisplayAtResize?: boolean;
 	}
 }
 
@@ -157,6 +159,108 @@ test.describe('focus after a screen change', () => {
 			}
 		});
 	}
+
+	/** Controls outside the output, which a split keeps on the display as it does a link of it. */
+	const OUTSIDE_OUTPUT: readonly (readonly [string, (page: Page) => Locator])[] = [
+		['a link of the menu', (page) => page.getByRole('navigation').getByRole('link').last()],
+		['the help button', (page) => page.locator('.help-button')],
+		['the command field', commandInput],
+	];
+
+	for (const [name, control] of OUTSIDE_OUTPUT) {
+		for (const path of ['/legal', '/']) {
+			test(`zooming up to 400 % keeps ${name} on the display, from the last screen of ${path}`, async ({
+				page,
+			}) => {
+				await page.setViewportSize({ width: 1280, height: 800 });
+				await page.goto(path);
+				await waitForTerminal(page);
+				for (;;) {
+					const [position, count] = ((await pagerPosition(page).textContent()) ?? '').split('/');
+					if (position === count) {
+						break;
+					}
+					await page.keyboard.press('PageDown');
+					await expect(pagerPosition(page)).not.toHaveText(`${position}/${count}`);
+				}
+				const focused = control(page);
+				await focused.focus();
+				await expectFocusVisible(page, 'at 100 %');
+				for (const [zoom, size] of ZOOM_STEPS) {
+					await page.setViewportSize(size);
+					await nextFrames(page);
+					await expect(focused).toBeFocused();
+					await expectFocusVisible(page, `at ${zoom} %`);
+				}
+				await expect(page.locator('.terminal'), 'the page scrolls at 400 %').toHaveAttribute(
+					'data-screens',
+					'scroll',
+				);
+			});
+		}
+	}
+
+	for (const [size, path, command] of [
+		[{ width: 640, height: 400 }, '/legal', 'ls'],
+		[{ width: 320, height: 200 }, '/', 'help'],
+	] as const) {
+		test(`the output of \`${command}\` on ${path} at ${size.width}x${size.height}, where the page scrolls, keeps the command field on the display`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(size);
+			await page.goto(path);
+			await waitForTerminal(page);
+			await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+			const field = commandInput(page);
+			await field.click();
+			await expectFocusVisible(page, 'before the command');
+			await runCommand(page, command);
+			await expect(page.getByRole('log')).toContainText(command);
+			await nextFrames(page);
+			await expect(field).toBeFocused();
+			await expectFocusVisible(page, 'after the output');
+		});
+	}
+
+	test('a split keeps the focused link of the menu on the display when focus comes back to it before the split', async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 640, height: 400 });
+		await page.goto('/legal');
+		await waitForTerminal(page);
+		await expect(page.locator('.terminal')).toHaveAttribute('data-screens', 'scroll');
+		const link = page.getByRole('navigation').getByRole('link').last();
+		await link.focus();
+		await link.evaluate((element) => {
+			element.scrollIntoView({ block: 'end' });
+		});
+		await expectFocusVisible(page, 'before the resize');
+		// With the link at the bottom of the window, the resize takes it below the window and calls
+		// for a split at the next frame. As the resize is reported, focus comes back to the link
+		// (focus and focusin), as browsers give it back to the focused element when the window is
+		// focused again.
+		await link.evaluate((element) => {
+			window.addEventListener(
+				'resize',
+				() => {
+					window.e2eOffDisplayAtResize = element.getBoundingClientRect().top >= window.innerHeight;
+					if (element instanceof HTMLElement) {
+						element.blur();
+						element.focus({ preventScroll: true });
+					}
+				},
+				{ once: true },
+			);
+		});
+		await page.setViewportSize({ width: 427, height: 267 });
+		await nextFrames(page);
+		expect(
+			await page.evaluate(() => window.e2eOffDisplayAtResize),
+			'the resize takes the link off the display',
+		).toBe(true);
+		await expect(link).toBeFocused();
+		await expectFocusVisible(page, 'after the split');
+	});
 
 	test('a split of a page scrolled away from the focused link keeps its place', async ({
 		page,

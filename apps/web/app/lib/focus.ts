@@ -53,13 +53,24 @@
  *   field; a button of the log whose command empties the output (`clear`) or
  *   the log (the page shown, opened again) to the main area, as a page change
  *   does.
- * - When the page scrolls instead of being split into screens, a split keeps
- *   the focused element on the display if it was there: the split
- *   (`app/lib/use-screens.ts`) holds it in the window, moved just enough to
- *   be inside it (`topOnDisplay`), in place of the block at the top of the
- *   window. Whether it was there (`onDisplay`) is noted after every split,
- *   focus change and scroll, but not for a scroll while a split is due: the
- *   change that calls for the split has caused it.
+ * - A split of the page for any change but a new location
+ *   (`app/lib/use-screens.ts`) keeps the focused element of the page on the
+ *   display if it was there before the change that calls for the split
+ *   (`focusToKeep`): in the output or outside it (the skip link, a link of
+ *   the menu, the command field, a button of the status bar), but not the
+ *   main area, which holds the output and stays on the display with its
+ *   blocks. A page split into screens has everything outside the output on
+ *   the display, and shows the screen of the focused block, except after a
+ *   command's output (first rule above). When the page scrolls instead, a
+ *   page that already scrolled holds the focused element in the window,
+ *   moved just enough to be inside it (`topOnDisplay`), in place of the
+ *   block at the top of the window; a page that leaves its screens first
+ *   scrolls to its anchor, then just enough to bring the focused element
+ *   inside the window (`scrollOnDisplay`). Whether the focused element is on
+ *   the display is noted (`noteFocus`) after every split and scroll, after
+ *   Back and Forward within the page, and whenever focus moves to another
+ *   element, but not for a scroll while a split is due, which the change
+ *   that calls for the split has caused.
  *
  * Focus moves without scrolling: what receives it is already in view. The
  * inline script of `<head>` applies the same rule where it moves focus, as
@@ -244,4 +255,46 @@ export function topOnDisplay(element: Element): number {
 	const box = element.getBoundingClientRect();
 	const room = window.innerHeight - box.height;
 	return Math.min(Math.max(box.top, Math.min(0, room)), Math.max(0, room));
+}
+
+/**
+ * Scrolls the document just enough for `element` to be on the display:
+ * whole in the window when it fits, filling it otherwise (`topOnDisplay`).
+ */
+export function scrollOnDisplay(element: Element): void {
+	const shift = element.getBoundingClientRect().top - topOnDisplay(element);
+	if (shift !== 0) {
+		window.scrollBy(0, shift);
+	}
+}
+
+/** The focused element of the page when last noted, and whether the visitor could see it. */
+export interface NotedFocus {
+	readonly element: Element;
+	readonly shown: boolean;
+}
+
+/**
+ * Notes the focused element of `page` and whether the visitor can see it (on
+ * the display, not on a hidden screen); `null` while focus is on the
+ * document or outside `page`.
+ */
+export function noteFocus(page: Element): NotedFocus | null {
+	const active = document.activeElement;
+	return active !== null && active !== page && page.contains(active)
+		? { element: active, shown: seen(active) }
+		: null;
+}
+
+/**
+ * The element that a split keeps on the display: the focused element when it
+ * was noted on the display (`noted`, taken before the change that calls for
+ * the split) and still has focus, unless it holds `output` (the main area),
+ * which the blocks of the output keep on the display.
+ */
+export function focusToKeep(noted: NotedFocus | null, output: Element): Element | null {
+	const active = document.activeElement;
+	return noted?.shown === true && active === noted.element && !active.contains(output)
+		? active
+		: null;
 }

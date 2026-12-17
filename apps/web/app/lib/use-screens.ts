@@ -26,11 +26,18 @@
  * split for any other change keeps the screen of the focused block, or of the
  * anchor. Each split into screens forgets the scroll position recorded for
  * the entry shown, whose address names its screen (`forgetPosition`,
- * `app/lib/scroll.ts`). When the page scrolls instead, a new page scrolls to
- * its fragment's target, a page that leaves fit mode scrolls to its anchor,
- * and a page split again in scroll mode keeps the focused element on the
- * display if it was there (`app/lib/focus.ts`), and otherwise the block at
- * the top of the window where it was. When a link changes the fragment, or
+ * `app/lib/scroll.ts`), and has everything outside the output on the
+ * display. When the page scrolls instead, a new page scrolls to its
+ * fragment's target, and a split for any change but a new location keeps the
+ * focused element of the page, in the output or not, on the display if it
+ * was there before the change that calls for it (`focusToKeep`,
+ * `app/lib/focus.ts`): a page that leaves fit mode scrolls to its anchor, at
+ * the top of the window (the last block for a command's output, otherwise
+ * the focused element of the output, or else the anchor of the screen
+ * shown), then just enough to bring the focused element inside the window;
+ * a page split again in scroll mode keeps the focused element where it was,
+ * moved just enough to be inside the window, and otherwise the block at the
+ * top of the window. When a link changes the fragment, or
  * opens a page at one (React Router pushes or replaces the location; links to
  * a fragment of the output are followed by `app/lib/fragment-links.ts`), the
  * fragment's target takes focus once it is shown, on its screen or scrolled
@@ -79,12 +86,15 @@ import {
 import { NavigationType, useLocation, useNavigationType } from 'react-router';
 import { fitArt, fitArtWidth, reachScrollingArt } from './art-fit.ts';
 import {
+	focusToKeep,
 	focusUntilBlur,
 	keepFocusedElementOnDisplay,
 	keepFocusOffOutput,
 	keepFocusOnDisplay,
 	keepFocusOnScreen,
-	onDisplay,
+	type NotedFocus,
+	noteFocus,
+	scrollOnDisplay,
 	topOnDisplay,
 } from './focus.ts';
 import { fragmentTarget } from './fragment-links.ts';
@@ -188,14 +198,14 @@ interface ScrollHold {
 }
 
 /**
- * What a split of a page that scrolls keeps in place: `focused`, the focused
- * element if it was on the display, moved just enough to be inside the
- * window; otherwise the first block at the top of the window, when the
- * document is scrolled.
+ * What a split of a page that scrolls keeps in place: `kept`, the focused
+ * element that the split keeps on the display (`focusToKeep`), moved just
+ * enough to be inside the window; otherwise the first block at the top of the
+ * window, when the document is scrolled.
  */
-function holdScroll(blocks: readonly HTMLElement[], focused: Element | null): ScrollHold | null {
-	if (focused !== null) {
-		return { element: focused, top: topOnDisplay(focused) };
+function holdScroll(blocks: readonly HTMLElement[], kept: Element | null): ScrollHold | null {
+	if (kept !== null) {
+		return { element: kept, top: topOnDisplay(kept) };
 	}
 	if (window.scrollY <= 0) {
 		return null;
@@ -265,8 +275,8 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 	const anchorRef = useRef<Element | null>(null);
 	/** Screen asked for while the stylesheet does not apply yet. */
 	const pendingRef = useRef<ScreenTarget | null>(null);
-	/** The focused element of the output when last noted on the display, `null` otherwise. */
-	const shownFocusRef = useRef<Element | null>(null);
+	/** The focused element of the page when last noted, and whether it was on the display then. */
+	const notedFocusRef = useRef<NotedFocus | null>(null);
 	const changesRef = useRef<LayoutChanges | null>(null);
 
 	useLayoutEffect(() => {
@@ -289,15 +299,11 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		return terminalRef.current?.querySelector<HTMLElement>('[data-output]') ?? null;
 	}, [terminalRef]);
 
-	/** Notes whether the focused element of the output is on the display. */
-	const noteFocus = useCallback((): void => {
-		const element = outputRef.current;
-		const active = document.activeElement;
-		shownFocusRef.current =
-			element !== null && active !== null && element.contains(active) && onDisplay(active)
-				? active
-				: null;
-	}, []);
+	/** Notes the focused element of the page and whether it is on the display. */
+	const notePageFocus = useCallback((): void => {
+		const terminal = terminalRef.current;
+		notedFocusRef.current = terminal === null ? null : noteFocus(terminal);
+	}, [terminalRef]);
 
 	/** Shows screen `index` of the split and applies `focus`; returns whether the screen changed. */
 	const present = useCallback((index: number, focus: FocusRule): boolean => {
@@ -357,13 +363,11 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			const previousBlocks = blocksRef.current;
 			const active = document.activeElement;
 			const focused = active !== null && element.contains(active) ? active : null;
+			const keptFocus = wanted === 'address' ? null : focusToKeep(notedFocusRef.current, element);
 			// Measuring lays the terminal out one window high, which scrolls the document to the top.
 			const hold =
-				wanted !== 'address' && previousMode === 'scroll'
-					? holdScroll(
-							previousBlocks,
-							focused !== null && focused === shownFocusRef.current ? focused : null,
-						)
+				previousMode === 'scroll' && wanted !== 'address'
+					? holdScroll(previousBlocks, keptFocus)
 					: null;
 
 			terminal.setAttribute(SCREENS_ATTRIBUTE, 'measure');
@@ -449,8 +453,13 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 					}
 				} else if (hold !== null) {
 					restoreScroll(hold);
-				} else if (previousMode === 'fit' && anchor !== null && anchorBlock > 0) {
-					scrollToTop(anchor);
+				} else if (previousMode === 'fit') {
+					if (anchor !== null && anchorBlock > 0) {
+						scrollToTop(anchor);
+					}
+					if (keptFocus !== null) {
+						scrollOnDisplay(keptFocus);
+					}
 				}
 			} else {
 				const shownKey = lastShownRef.current?.key;
@@ -473,14 +482,14 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 				focusUntilBlur(fragment);
 			}
 			changes?.settle();
-			noteFocus();
+			notePageFocus();
 		},
-		[noteFocus, output, present, terminalRef],
+		[notePageFocus, output, present, terminalRef],
 	);
 
 	// Splits again, at the next frame, after every change that can change the fit. Scrolling
-	// notes whether the focused element is on the display, except while a split is due: the
-	// browser then scrolls for the change that calls for it (a resize keeping its place).
+	// notes the focused element and whether it is on the display, except while a split is due:
+	// the browser then scrolls for the change that calls for it (a resize keeping its place).
 	useLayoutEffect(() => {
 		const terminal = terminalRef.current;
 		if (terminal === null) {
@@ -496,7 +505,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 		changesRef.current = changes;
 		const onScroll = (): void => {
 			if (frame === null) {
-				noteFocus();
+				notePageFocus();
 			}
 		};
 		window.addEventListener('scroll', onScroll, { passive: true });
@@ -508,7 +517,7 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			changesRef.current = null;
 			window.removeEventListener('scroll', onScroll);
 		};
-	}, [layout, noteFocus, terminalRef]);
+	}, [layout, notePageFocus, terminalRef]);
 
 	// Back and Forward within the page, and an entry that the browser has just created for a
 	// fragment: once every layout effect has run, the place of the entry included
@@ -523,11 +532,14 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 			return;
 		}
 		keepFocusOnDisplay(element, fragmentTarget(element, location.hash));
-		noteFocus();
+		notePageFocus();
 	}, [location.key]);
 
-	// Focus on something of another screen (Tab, a screen reader) shows that screen. Every
-	// focus change notes whether the focused element is on the display.
+	// Focus on something of another screen (Tab, a screen reader) shows that screen. Focus that
+	// moves to another element of the page notes it and whether it is on the display; focus that
+	// comes back to the element noted, as the browser gives it again when the window is focused
+	// again, keeps the note, which only a scroll or a split changes: the change that calls for a
+	// split may have taken the element off the display meanwhile.
 	useEffect(() => {
 		const terminal = terminalRef.current;
 		if (terminal === null) {
@@ -547,13 +559,15 @@ export function useScreens(terminalRef: RefObject<HTMLElement | null>): Screens 
 					show(index);
 				}
 			}
-			noteFocus();
+			if (target !== notedFocusRef.current?.element) {
+				notePageFocus();
+			}
 		};
 		terminal.addEventListener('focusin', onFocusIn);
 		return () => {
 			terminal.removeEventListener('focusin', onFocusIn);
 		};
-	}, [noteFocus, show, terminalRef]);
+	}, [notePageFocus, show, terminalRef]);
 
 	return useMemo(() => ({ state, layout, show }), [state, layout, show]);
 }

@@ -132,4 +132,65 @@ test.describe('Back from another document with the back/forward cache', () => {
 			});
 		}
 	}
+
+	for (const [from, to] of [
+		[
+			{ width: 1280, height: 800 },
+			{ width: 640, height: 360 },
+		],
+		[
+			{ width: 640, height: 400 },
+			{ width: 427, height: 267 },
+		],
+	] as const) {
+		test(`Back to /legal ${from.width === 1280 ? 'left split on its last screen' : 'left scrolling'}, focus on a link of the menu on the display, keeps that link on the display as the window, resized meanwhile, makes it scroll`, async ({
+			page,
+		}) => {
+			await page.addInitScript(() => {
+				window.addEventListener('pageshow', (event) => {
+					window.e2eRestoredFromCache = event.persisted;
+				});
+			});
+			const terminal = page.locator('.terminal');
+			await page.setViewportSize(from);
+			await page.goto('/legal');
+			await waitForTerminal(page);
+			if (from.width === 1280) {
+				await expect(terminal).toHaveAttribute('data-screens', 'fit');
+				for (;;) {
+					const [position, count] = ((await pagerPosition(page).textContent()) ?? '').split('/');
+					if (position === count) {
+						break;
+					}
+					await page.keyboard.press('PageDown');
+					await expect(pagerPosition(page)).not.toHaveText(`${position}/${count}`);
+				}
+			} else {
+				await expect(terminal).toHaveAttribute('data-screens', 'scroll');
+			}
+			const link = page.getByRole('navigation').getByRole('link').last();
+			await link.focus();
+			await expect(link, 'on the display as the page is left').toBeInViewport();
+
+			await page.goto('/robots.txt');
+			await page.setViewportSize(to);
+			await page.goBack({ waitUntil: 'commit' });
+			await expect
+				.poll(() => page.evaluate(() => window.e2eRestoredFromCache === true), {
+					message: 'the page comes from the back/forward cache',
+				})
+				.toBe(true);
+			await expect(terminal).toHaveAttribute('data-screens', 'scroll');
+			await nextFrames(page);
+			await expect(link).toBeFocused();
+			await expect(link, 'the link, whole in the window').toBeInViewport({ ratio: 1 });
+			const below = await link.evaluate(
+				(element) => window.innerHeight - element.getBoundingClientRect().bottom,
+			);
+			expect(
+				Math.abs(below),
+				'the link moved just enough to be inside the window, from below it',
+			).toBeLessThanOrEqual(1);
+		});
+	}
 });
