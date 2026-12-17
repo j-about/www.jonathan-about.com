@@ -858,6 +858,7 @@ test.describe('gate', () => {
 			{ address: '/', entryHeld: true, input: pressing('Tab', 'Tab'), focus: 'skip' },
 			{ address: '/', entryHeld: true, input: pressing('Shift+Tab'), focus: gateSoundAction(true) },
 			{ address: '/', entryHeld: true, input: CLICK_AWAY, focus: 'body' },
+			{ address: fragmentAddress, entryHeld: false, input: pressing('Tab'), focus: 'connect' },
 			{
 				address: fragmentAddress,
 				entryHeld: false,

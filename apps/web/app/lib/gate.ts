@@ -222,9 +222,11 @@ declare global {
  *   the end of parsing or, when the script read the layout once parsing had
  *   ended, at the load event.
  *
- * The start script then gives focus back, in a task queued from the load
- * event, which each of them runs after that scroll, to the element that had
- * it: the button, or the element the visitor moved focus to (`START_SCRIPT`).
+ * The start script then gives focus back to the element that had it, the
+ * button or the element the visitor moved focus to (`START_SCRIPT`), in a
+ * task queued from the load event, which Firefox and WebKit run after that
+ * scroll, and again in a task queued from the next frame, which Chromium runs
+ * after that scroll when the load event comes first.
  *
  * It replaces what the start script does when the application cannot start
  * (`onFail`) while the gate shows: the gate is kept, and the connect or skip

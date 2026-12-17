@@ -343,17 +343,19 @@ all, it splits the page into screens again as usual, showing the screen of the f
 of `?page`. The script also keeps focus where it was when the browser clears it as it scrolls to the
 fragment's target, which Chromium and WebKit can do once the page has been parsed and its style
 sheets have loaded, and Firefox as late as the `load` event, after the visitor may have moved focus
-(Tab, a click on a control). It notes the element that focus leaves for nothing (`focusout` with no
-`relatedTarget`), unless the visitor moved it there with Tab out of the page or a pointer pressed
-away from any control, the first change of focus in the task of the press; it forgets the element
-once something takes focus or a pointer is pressed. In a task queued from the `load` event, when
-nothing has focus and that element is still in the document, focus goes back to it without
-scrolling, unless it is on a hidden screen. When it is there, when it no longer takes focus (a block
-that took focus only until it lost it), or when it is off the display once it has focus (the page
-has scrolled away from it to the target, as from the skip link at the top of a page that scrolls),
-focus moves on to the target if it is on the display, and otherwise to the first block on the
-display, as after Back and Forward (Focus, below). It never moves focus away from an element that
-had it.
+(Tab, a click on a control): Firefox and WebKit before the tasks queued from the `load` event run,
+Chromium by the start of its next frame, which can come after the event and after those tasks. It
+notes the element that focus leaves for nothing (`focusout` with no `relatedTarget`), unless the
+visitor moved it there with Tab out of the page or a pointer pressed away from any control, the
+first change of focus in the task of the press; it forgets the element once something takes focus or
+a pointer is pressed. In a task queued from the `load` event, and again in a task queued from the
+next frame, when nothing has focus and that element is still in the document, focus goes back to it
+without scrolling, unless it is on a hidden screen. When it is there, when it no longer takes focus
+(a block that took focus only until it lost it), or when it is off the display once it has focus
+(the page has scrolled away from it to the target, as from the skip link at the top of a page that
+scrolls), focus moves on to the target if it is on the display, and otherwise to the first block on
+the display, as after Back and Forward (Focus, below). It never moves focus away from an element
+that had it.
 
 **Focus.** Focus stays on something the visitor can see, and never falls back to the document
 (`app/lib/focus.ts`). When a screen change hides the focused element (a command printed from a
@@ -543,8 +545,10 @@ is the server-rendered document underneath:
   with the target parsed, before its first frame; where a script reads the layout before the style
   sheet has loaded, Firefox renders that frame at once, and scrolls only at the end of parsing or,
   when the script read the layout once parsing had ended, at the load event. The start script then
-  gives focus back, in a task queued from the load event, which each browser runs after that scroll,
-  to the element that had it: the button, or the control the visitor moved focus to (Start, above).
+  gives focus back to the element that had it, the button or the control the visitor moved focus to
+  (Start, above), in a task queued from the load event, which Firefox and WebKit run after that
+  scroll, and again in a task queued from the next frame, which Chromium runs after that scroll when
+  the load event comes first.
 - Until the application handles the gate, the script stands in for it. It applies the gate's key
   rule (`gateKeyResponse`): Enter connects unless a control has focus, Escape skips, and the
   repeats of a held Enter or Space are cancelled; a focused button handles Enter and Space with its
@@ -1053,7 +1057,7 @@ is healthy and listens on `127.0.0.1:${WEB_PORT:-3000}`.
   also at the fragment after a key that moves no focus pressed before that frame; before that
   frame, a Tab focusing connect at `/` and at the fragment, Tab, Tab focusing `Skip intro`,
   Shift+Tab the sound toggle and a click away from the controls leaving focus on the page at `/`,
-  and Shift+Tab and that click at the fragment with the stylesheet loading last, which WebKit
+  and Tab, Shift+Tab and that click at the fragment with the stylesheet loading last, which WebKit
   scrolls to only after the load event and that frame, focus kept there once the page has loaded,
   no `tabindex` left behind (these in Chromium and WebKit, the stylesheet held, and the client
   entry unless the stylesheet loads last, which hold that frame there; Firefox handles a key

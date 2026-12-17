@@ -93,7 +93,8 @@ tests check, and the manual checks with screen readers that the automated tests 
 - **Gate.** The gate is a region named after the site, its connect button has focus from the
   first frame of the gate, at every address, with or without a fragment (the website's script
   gives it focus in that frame; at an address with a fragment, Chromium, Firefox and WebKit may
-  clear focus as the page loads: the script then gives it back, to connect or to the control
+  clear focus as the page loads, Chromium as late as the frame after it has loaded: the script then
+  gives it back once it has loaded and again just after that frame, to connect or to the control
   that Tab or a click before then moved it to), with visible focus and without scrolling the
   page, unless Tab or a click has moved focus before that frame (a key that moves no focus, such
   as Shift, has not, nor a Tab before the gate is parsed, which finds nothing to focus), and
@@ -197,8 +198,8 @@ tests check, and the manual checks with screen readers that the automated tests 
   held, with the stylesheet loading last and with the body held, and before the website's script has
   started, the page not scrolled; in Chromium and WebKit, before that frame, a Tab moving focus to
   connect, at `/` and at a fragment of `/legal`, and at `/` Tab, Tab to `Skip intro`, Shift+Tab to
-  the sound toggle and a click away from the controls leaving focus on the page, as Shift+Tab and
-  that click do at the fragment with the stylesheet loading last, focus staying there once the page
+  the sound toggle and a click away from the controls leaving focus on the page, as Tab, Shift+Tab
+  and that click do at the fragment, the stylesheet loading last, focus staying there once the page
   has loaded, no `tabindex` left behind (Firefox handles a key or a click only once it has laid the
   page out, and runs that frame right after); a Tab pressed before the gate is parsed, which finds
   nothing to focus, at `/` and at a fragment of `/legal`, leaving connect focused once the page has

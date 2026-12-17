@@ -424,10 +424,20 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		document.body.replaceChildren();
 	});
 
-	/** Fires the load event, then runs the tasks it queued. */
+	/**
+	 * Runs the next frame, then the tasks it queued: the fake clock runs a
+	 * zero-delay timer that a timer queues 1 ms after it.
+	 */
+	function runFrame(): void {
+		vi.advanceTimersToNextFrame();
+		vi.advanceTimersByTime(1);
+	}
+
+	/** Fires the load event, then runs the tasks it queued, then the next frame. */
 	function load(): void {
 		window.dispatchEvent(new Event('load'));
 		vi.advanceTimersByTime(0);
+		runFrame();
 	}
 
 	/** Presses `key` in a task of its own, focus moving as `move` moves it. */
@@ -460,6 +470,42 @@ describe('START_SCRIPT when the browser clears focus as the page finishes loadin
 		vi.advanceTimersByTime(0);
 		expect(document.activeElement).toBe(link);
 		expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+	});
+
+	it('gives focus back when the browser clears it at the next frame, after that task, in a task queued from that frame', () => {
+		const { link } = renderShownPage();
+		link.focus();
+		// The scroll to the target of the fragment, at the start of the frame, before the frame's
+		// animation frame callbacks.
+		requestAnimationFrame(() => link.blur());
+		const focus = vi.spyOn(link, 'focus');
+		window.dispatchEvent(new Event('load'));
+		vi.advanceTimersByTime(0);
+		expect(document.activeElement, 'once the task queued from the load event has run').toBe(link);
+		runFrame();
+		expect(document.activeElement).toBe(link);
+		expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+	});
+
+	it('leaves focus where it is when something has taken it once the browser cleared it at that frame', () => {
+		const { link, main } = renderShownPage();
+		link.focus();
+		requestAnimationFrame(() => link.blur());
+		window.dispatchEvent(new Event('load'));
+		vi.advanceTimersByTime(0);
+		requestAnimationFrame(() => main.focus());
+		runFrame();
+		expect(document.activeElement).toBe(main);
+	});
+
+	it('leaves focus on the document when the browser clears it after the tasks of the load event and of the next frame', () => {
+		const { link } = renderShownPage();
+		link.focus();
+		load();
+		link.blur();
+		runFrame();
+		runFrame();
+		expect(document.activeElement).toBe(document.body);
 	});
 
 	it('also when the browser has cleared it before the load event', () => {
