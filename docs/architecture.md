@@ -842,8 +842,11 @@ report it. Where the browser has the Navigation API (Firefox 147 and later), a l
 fragment and without a key, with `popstate`, as a new entry is reported: in a task queued as the
 entry changes, which runs once the browser is done with the navigation (it has scrolled to the
 fragment's target and moved focus), unless the entry has its key by then, `popstate` having reported
-it. The application's own replacements keep the key of the entry shown, and are never reported. In
-an earlier Firefox, nothing tells the page: the router keeps showing the location of the entry
+it. The replacements the application makes all leave a key in the entry's state, and are never
+reported: the router's, for a link to the address shown (a link of the contents followed by
+`useFragmentLinks`, a link of the menu or the status bar), give the entry a new key, the pager's
+(`?page`) keep the key of the entry shown, and `keyHistoryEntry` gives one to an entry without it.
+In an earlier Firefox, nothing tells the page: the router keeps showing the location of the entry
 replaced, the terminal neither shows nor focuses the fragment's target (where the page scrolls,
 Firefox itself scrolls it to the top of the window), focus stays where Firefox moves it, on the
 document for an element of the output, and Back or Forward to the entry later is taken for a new

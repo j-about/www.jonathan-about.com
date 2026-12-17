@@ -281,7 +281,7 @@ describe('keyHistoryEntries', () => {
 		});
 	});
 
-	it("leaves the application's own replacements, an entry at another address or without a fragment, and a new entry to popstate", () => {
+	it("leaves the pager's replacements, which keep the key of the entry shown, an entry at another address or without a fragment, and a new entry to popstate", () => {
 		window.history.replaceState(null, '', '/legal#terms');
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		withNavigation(() => {
@@ -291,7 +291,7 @@ describe('keyHistoryEntries', () => {
 				const state: unknown = window.history.state;
 				window.history.replaceState(state, '', '/legal?page=2#terms');
 				window.history.replaceState(state, '', '/legal?page=2#terms');
-				expect(window.history.state, 'the application keeps the key').toBe(state);
+				expect(window.history.state, 'the pager keeps the key of the entry shown').toBe(state);
 				window.history.replaceState(null, '', '/legal#privacy');
 				expect(window.history.state, 'replaced at another address').toBeNull();
 				keyHistoryEntry();
@@ -308,6 +308,47 @@ describe('keyHistoryEntries', () => {
 				).toBeNull();
 				runDueTasks();
 				expect(pops(), 'none reported').toBe(0);
+			} finally {
+				stop();
+				vi.useRealTimers();
+			}
+		});
+	});
+
+	it("leaves the router's replacements, which give the entry a new key, to the router: a link to the address shown, with its fragment", () => {
+		window.history.replaceState(null, '', '/legal#terms');
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		withNavigation(() => {
+			const stop = keyHistoryEntries();
+			try {
+				let navigate: NavigateFunction | null = null;
+				function Navigator(): ReactNode {
+					navigate = useNavigate();
+					return <LocationKey />;
+				}
+				render(
+					<BrowserRouter>
+						<Navigator />
+					</BrowserRouter>,
+				);
+				const shownKey = (): string => screen.getByTestId('key').textContent ?? '';
+				const shown = stateKey();
+				const entries = window.history.length;
+				const pops = countPops();
+				// A link of the contents to the address shown, as `useFragmentLinks` follows it.
+				act(() => {
+					void navigate?.({ pathname: '/legal', search: '', hash: '#terms' }, { replace: true });
+				});
+				const replaced = stateKey();
+				expect(typeof replaced, 'the entry has a key').toBe('string');
+				expect(replaced, 'a new key, not the key of the entry shown').not.toBe(shown);
+				expect(shownKey(), 'the location shown').toBe(replaced);
+				expect(`${window.location.pathname}${window.location.hash}`).toBe('/legal#terms');
+				expect(window.history.length, 'no entry added').toBe(entries);
+				runDueTasks();
+				expect(pops(), 'none reported').toBe(0);
+				expect(shownKey(), 'the location the router shows').toBe(replaced);
+				expect(createdByBrowser(shownKey()), 'not an entry the browser created').toBe(false);
 			} finally {
 				stop();
 				vi.useRealTimers();

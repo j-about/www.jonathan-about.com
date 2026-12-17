@@ -203,8 +203,11 @@ function windowNavigation(): Navigation | null {
  * to the fragment's target and moved focus), unless the entry has its key by
  * then, `popstate` having reported it. The router then shows a new location,
  * the entry the browser has just created (`createdByBrowser`). The
- * application's own replacements keep the key of the entry shown, and are not
- * reported. Returns the removal of the listeners.
+ * replacements the application makes all leave a key in the entry's state,
+ * and are not reported: the router's, for a link to the address shown, give
+ * the entry a new key, the pager's (`app/lib/use-screens.ts`) keep the key of
+ * the entry shown, and `keyHistoryEntry` gives one to an entry without it.
+ * Returns the removal of the listeners.
  */
 export function keyHistoryEntries(): () => void {
 	createdKey = null;
