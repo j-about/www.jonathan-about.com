@@ -38,7 +38,7 @@
 		"@jonathan-about/shared": "workspace:*",
 		"@jonathan-about/sound": "workspace:*",
 		"@lhci/cli": "0.16.1",
-		"@playwright/test": "1.65.2",
+		"@playwright/test": "1.66.0",
 		"@testing-library/dom": "10.4.2",
 		"@testing-library/react": "16.3.3",
 		"@types/compression": "1.8.1",

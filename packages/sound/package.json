@@ -17,7 +17,7 @@
 		"test:browser:container": "e2e/container.sh"
 	},
 	"devDependencies": {
-		"@playwright/test": "1.65.2",
+		"@playwright/test": "1.66.0",
 		"@types/node": "26.6.11",
 		"typescript": "catalog:",
 		"vite": "8.4.2",
