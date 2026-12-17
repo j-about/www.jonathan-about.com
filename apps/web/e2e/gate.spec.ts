@@ -317,9 +317,9 @@ const CLICK_AWAY: EarlyInput = {
 /**
  * Opens `address` with the stylesheet held, and the client entry too when
  * `entryHeld`, until the release this returns. The stylesheet holds the first
- * frame of the gate in Chromium; WebKit renders it once the page's resources
- * have loaded, after the client entry, and after the stylesheet when it is
- * the last to load.
+ * frame of the gate in Chromium; WebKit renders it once the resources that
+ * hold its load event have loaded, after the client entry, and after the
+ * stylesheet when it is the last of them to load.
  */
 async function holdFirstGateFrame(
 	page: Page,
@@ -409,10 +409,10 @@ function gateClicks(page: Page): Promise<readonly string[]> {
 }
 
 /**
- * Focuses the connect button before the application runs. Until the page's
- * resources have loaded WebKit renders no frame, in which the inline script
- * would focus it, so the test focuses it as the script does in the other
- * browsers.
+ * Focuses the connect button before the application runs. Until the
+ * resources that hold the load event have loaded WebKit renders no frame, in
+ * which the inline script would focus it, so the test focuses it as the
+ * script does in the other browsers.
  */
 async function focusConnectEarly(page: Page): Promise<void> {
 	await connectButton(page).focus();
@@ -817,8 +817,9 @@ test.describe('gate', () => {
 				await page.goto(`${path}${fragment}`, { waitUntil: 'commit' });
 				await expect(connectButton(page)).toBeAttached();
 				if (browserName === 'webkit') {
-					// WebKit renders no frame of a page as sparse as the gate until its resources have
-					// loaded: its first frame of the gate comes once the client entry has loaded.
+					// WebKit renders no frame of a page as sparse as the gate until the resources that
+					// hold its load event have loaded: its first frame of the gate comes once the client
+					// entry has loaded.
 					release();
 				}
 				await expect.poll(() => firstGateFrame(page)).toEqual(CONNECT_FOCUSED);
@@ -840,10 +841,10 @@ test.describe('gate', () => {
 		/**
 		 * Each case holds the stylesheet, which holds the first frame of the gate
 		 * in Chromium, and the client entry too unless the stylesheet is to load
-		 * last. WebKit renders that frame once the page's resources have loaded;
-		 * when the stylesheet loads last, it scrolls to the target of the
-		 * address's fragment only after the load event and that frame, and
-		 * clears focus doing so.
+		 * last. WebKit renders that frame once the resources that hold the load
+		 * event have loaded; when the stylesheet loads last, it scrolls to the
+		 * target of the address's fragment only after the load event and that
+		 * frame, and clears focus doing so.
 		 */
 		const cases: readonly {
 			readonly address: string;
@@ -958,10 +959,11 @@ test.describe('gate', () => {
 			 * focus doing so, once the page has been parsed and its style sheets
 			 * have loaded: in Chromium by the next frames, before connect is
 			 * focused. WebKit renders no frame of a page as sparse as the gate, the
-			 * page under it hidden, before the page's resources have loaded. It
-			 * scrolls at the end of parsing, or in a task it queues once the last
-			 * style sheet has loaded, and sets the target (`:target`) in the same
-			 * step: there connect is focused once the target matches `:target`.
+			 * page under it hidden, before the resources that hold its load event
+			 * have loaded. It scrolls at the end of parsing, or in a task it queues
+			 * once the last style sheet has loaded, and sets the target (`:target`)
+			 * in the same step: there connect is focused once the target matches
+			 * `:target`.
 			 */
 			async function openBeforeLoad(page: Page, browserName: string): Promise<() => void> {
 				const release = await holdClientEntry(page);

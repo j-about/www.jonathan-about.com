@@ -207,13 +207,15 @@ declare global {
  *   come before or after that scroll.
  * - WebKit scrolls at the end of parsing if the style sheets have loaded by
  *   then, and otherwise in a task it queues once the last of them has loaded.
- *   It renders no frame of a page as sparse as the gate until the page's
- *   resources have loaded, shortly before or after the load event. It
- *   therefore scrolls before that frame and the load event when another
- *   resource loads well after the style sheets; just before or just after
+ *   It renders no frame of a page as sparse as the gate until the resources
+ *   that hold its load event have loaded, shortly before or after that
+ *   event: the style sheets, the client entry, and a font once the page lays
+ *   text out with it, which its preload alone does not do. It therefore
+ *   scrolls before that frame and the load event when another of those
+ *   resources loads well after the style sheets; just before or just after
  *   that frame, before the load event, when they load together; and after
- *   that frame and the load event when a style sheet loads well after the
- *   rest of the page.
+ *   that frame and the load event when a style sheet is the last of them to
+ *   load, well after the others, even with a preloaded font still loading.
  * - Firefox scrolls as soon as it lays the page out with the target parsed,
  *   before its first frame; where a script reads the layout before the style
  *   sheet has loaded, Firefox renders that frame at once, and scrolls only at

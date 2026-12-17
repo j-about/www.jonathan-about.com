@@ -533,16 +533,18 @@ is the server-rendered document underneath:
   The load event can come before or after that scroll. WebKit scrolls at the end of parsing if the
   style sheets have loaded by then, and otherwise in a task it queues once the last of them has
   loaded. It renders no frame of a page as sparse as the gate, the page under it hidden, until the
-  page's resources have loaded, shortly before or after the load event: the gate first shows at that
-  frame, with focus on connect. It therefore scrolls before that frame and the load event when
-  another resource loads well after the style sheets; just before or just after that frame, before
-  the load event, when they load together; and after that frame and the load event when a style
-  sheet loads well after the rest of the page. Firefox scrolls as soon as it lays the page out with
-  the target parsed, before its first frame; where a script reads the layout before the style sheet
-  has loaded, Firefox renders that frame at once, and scrolls only at the end of parsing or, when
-  the script read the layout once parsing had ended, at the load event. The start script then gives
-  focus back, in a task queued from the load event, which each browser runs after that scroll, to
-  the element that had it: the button, or the control the visitor moved focus to (Start, above).
+  resources that hold its load event have loaded, shortly before or after that event: the style
+  sheets, the client entry, and a font once the page lays text out with it, which its preload alone
+  does not do. The gate first shows at that frame, with focus on connect. It therefore scrolls
+  before that frame and the load event when another of those resources loads well after the style
+  sheets; just before or just after that frame, before the load event, when they load together; and
+  after that frame and the load event when a style sheet is the last of them to load, well after the
+  others, even with a preloaded font still loading. Firefox scrolls as soon as it lays the page out
+  with the target parsed, before its first frame; where a script reads the layout before the style
+  sheet has loaded, Firefox renders that frame at once, and scrolls only at the end of parsing or,
+  when the script read the layout once parsing had ended, at the load event. The start script then
+  gives focus back, in a task queued from the load event, which each browser runs after that scroll,
+  to the element that had it: the button, or the control the visitor moved focus to (Start, above).
 - Until the application handles the gate, the script stands in for it. It applies the gate's key
   rule (`gateKeyResponse`): Enter connects unless a control has focus, Escape skips, and the
   repeats of a held Enter or Space are cancelled; a focused button handles Enter and Space with its
