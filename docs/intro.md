@@ -485,12 +485,12 @@ Canvas 2D. In the busiest runs, one start with key presses per renderer went 254
 ## Bundle
 
 `pnpm --filter @jonathan-about/intro measure:bundle` builds the package in Vite library mode in
-memory (nothing is written) and prints the size of the chunk, here on 2026-12-10 at commit 0a94754:
+memory (nothing is written) and prints the size of the chunk, here on 2026-12-17 at commit 516da18:
 
 | Chunk `intro.js`                    | Raw     | gzip    | brotli  |
 | ----------------------------------- | ------- | ------- | ------- |
-| As built (three font files inlined) | 722 087 | 183 625 | 151 247 |
-| Without the inlined fonts           | 696 064 | 162 338 | 131 654 |
+| As built (three font files inlined) | 721 979 | 183 625 | 151 352 |
+| Without the inlined fonts           | 695 956 | 162 345 | 131 692 |
 
 Bytes. Library mode inlines the three WOFF2 files as data URLs; the second line replaces each of
 them with a short file name. Neither line is the code the website loads: in library mode with the ES
@@ -541,12 +541,13 @@ the six projects of the website (Chromium, Firefox and WebKit, desktop and phone
 the WCAG text spacing, Canvas 2D without WebGL (an init script makes every canvas refuse WebGL),
 nothing drawn and audio suspended while the tab is hidden, the chunks loaded at idle, and `replay`.
 
-The browser tests run one at a time and take about six minutes in the Playwright image. The
-screenshot spec rewrites the committed images; review any difference by eye before committing it.
-The `Intro engine in Chromium` job of CI runs them in the Playwright image and keeps the screenshots
-and measurements it wrote as the `intro-screenshots` artifact for 14 days. That Chromium antialiases
-glyph edges slightly differently from a Chromium installed on the host, so the images of text-heavy
-moments differ in edge pixels from the committed ones while showing the same frame.
+The browser tests run one at a time and take about five minutes in the Playwright image (4.8 min on
+2026-12-17, commit 516da18). The screenshot spec rewrites the committed images; review any
+difference by eye before committing it. The `Intro engine in Chromium` job of CI runs them in the
+Playwright image and keeps the screenshots and measurements it wrote as the `intro-screenshots`
+artifact for 14 days. That Chromium antialiases glyph edges slightly differently from a Chromium
+installed on the host, so the images of text-heavy moments differ in edge pixels from the committed
+ones while showing the same frame.
 
 ## Known limits
 

@@ -320,42 +320,42 @@ document preloads (`ErrorEvent.filename`) before the start, while it evaluates o
 application starts. Errors of other elements and other scripts (Cookiebot, Tag Manager and its tags)
 are not the application's. The script also gives up when the application has not started 3 s
 (`START_TIMEOUT_MS`) after the window's `load` event, which comes once the client entry has run or
-failed. On Lighthouse's mid-range phone, the application started within 0.7 s of that event with the
-CPU slowed down four times, as Lighthouse does, and within 1.9 s with it slowed down ten times
-([`measurements.md`](./measurements.md#start-of-the-application)), so a page that is only slow to
-start is not laid out twice, while a page whose application never starts scrolls as a document 3 s
-after it has loaded. When it gives up (`window.jaStart.failed`), the script marks the window
-`data-screens="scroll"`: the page is not split into screens and scrolls as a document, as without
-scripting, and an ASCII logo that user styles widen scrolls in its box rather than clip, the box
-back in the Tab order (below). It then scrolls the fragment's target (`:target`) to the top of the
-window, as a browser does on load, or, when the output had been scrolled, the block at its top;
-before the window's `load` event, it scrolls once the event has come, when the stylesheet and the
-fonts, which move things, have loaded. It keeps focus on the display, by the rule of Focus (below)
-that the script applies wherever it moves focus: to the fragment's target if it is on the display,
-and otherwise to the first block on the display; either takes focus until it loses it, or is left
-without `tabindex` when it cannot take focus (hidden, as the page under the gate is). Focus on the
-output, which no longer scrolls and which Firefox, having let Tab focus it, would leave for the
-document, moves at once, the element scrolled to the top standing for the target; once the page has
-scrolled (or loaded, with nothing to scroll to), focus on an element off the display moves too.
-Focus on the document stays there. On a document rendered with the gate, the gate's script takes
-this step over while the gate shows (see "Gate and intro" below). If the application starts after
-all, it splits the page into screens again as usual, showing the screen of the fragment's target or
-of `?page`. The script also keeps focus where it was when the browser clears it as it scrolls to the
-fragment's target, which Chromium and WebKit can do once the page has been parsed and its style
-sheets have loaded, and Firefox as late as the `load` event, after the visitor may have moved focus
-(Tab, a click on a control): Firefox and WebKit before the tasks queued from the `load` event run,
-Chromium by the start of its next frame, which can come after the event and after those tasks. It
-notes the element that focus leaves for nothing (`focusout` with no `relatedTarget`), unless the
-visitor moved it there with Tab out of the page or a pointer pressed away from any control, the
-first change of focus in the task of the press; it forgets the element once something takes focus or
-a pointer is pressed. In a task queued from the `load` event, and again in a task queued from the
-next frame, when nothing has focus and that element is still in the document, focus goes back to it
-without scrolling, unless it is on a hidden screen. When it is there, when it no longer takes focus
-(a block that took focus only until it lost it), or when it is off the display once it has focus
-(the page has scrolled away from it to the target, as from the skip link at the top of a page that
-scrolls), focus moves on to the target if it is on the display, and otherwise to the first block on
-the display, as after Back and Forward (Focus, below). It never moves focus away from an element
-that had it.
+failed. On Lighthouse's mid-range phone, the application started within 0.3 s of that event with the
+CPU slowed down four times, as Lighthouse does, and within 1.4 s with it slowed down ten times
+(2026-12-17, commit 516da18; [`measurements.md`](./measurements.md#start-of-the-application)), so a
+page that is only slow to start is not laid out twice, while a page whose application never starts
+scrolls as a document 3 s after it has loaded. When it gives up (`window.jaStart.failed`), the
+script marks the window `data-screens="scroll"`: the page is not split into screens and scrolls as a
+document, as without scripting, and an ASCII logo that user styles widen scrolls in its box rather
+than clip, the box back in the Tab order (below). It then scrolls the fragment's target (`:target`)
+to the top of the window, as a browser does on load, or, when the output had been scrolled, the
+block at its top; before the window's `load` event, it scrolls once the event has come, when the
+stylesheet and the fonts, which move things, have loaded. It keeps focus on the display, by the rule
+of Focus (below) that the script applies wherever it moves focus: to the fragment's target if it is
+on the display, and otherwise to the first block on the display; either takes focus until it loses
+it, or is left without `tabindex` when it cannot take focus (hidden, as the page under the gate is).
+Focus on the output, which no longer scrolls and which Firefox, having let Tab focus it, would leave
+for the document, moves at once, the element scrolled to the top standing for the target; once the
+page has scrolled (or loaded, with nothing to scroll to), focus on an element off the display moves
+too. Focus on the document stays there. On a document rendered with the gate, the gate's script
+takes this step over while the gate shows (see "Gate and intro" below). If the application starts
+after all, it splits the page into screens again as usual, showing the screen of the fragment's
+target or of `?page`. The script also keeps focus where it was when the browser clears it as it
+scrolls to the fragment's target, which Chromium and WebKit can do once the page has been parsed and
+its style sheets have loaded, and Firefox as late as the `load` event, after the visitor may have
+moved focus (Tab, a click on a control): Firefox and WebKit before the tasks queued from the `load`
+event run, Chromium by the start of its next frame, which can come after the event and after those
+tasks. It notes the element that focus leaves for nothing (`focusout` with no `relatedTarget`),
+unless the visitor moved it there with Tab out of the page or a pointer pressed away from any
+control, the first change of focus in the task of the press; it forgets the element once something
+takes focus or a pointer is pressed. In a task queued from the `load` event, and again in a task
+queued from the next frame, when nothing has focus and that element is still in the document, focus
+goes back to it without scrolling, unless it is on a hidden screen. When it is there, when it no
+longer takes focus (a block that took focus only until it lost it), or when it is off the display
+once it has focus (the page has scrolled away from it to the target, as from the skip link at the
+top of a page that scrolls), focus moves on to the target if it is on the display, and otherwise to
+the first block on the display, as after Back and Forward (Focus, below). It never moves focus away
+from an element that had it.
 
 **Focus.** Focus stays on something the visitor can see, and never falls back to the document
 (`app/lib/focus.ts`). When a screen change hides the focused element (a command printed from a
