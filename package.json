@@ -22,8 +22,8 @@
 		"types:check": "pnpm --filter @jonathan-about/directus types:check"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
-		"lefthook": "2.3.2",
+		"@biomejs/biome": "2.6.11",
+		"lefthook": "2.3.3",
 		"typescript": "catalog:"
 	}
 }

@@ -23,7 +23,7 @@
 		"@expo-google-fonts/biz-udgothic": "0.4.0",
 		"@expo-google-fonts/courier-prime": "0.4.1",
 		"@expo-google-fonts/kosugi-maru": "0.4.1",
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"@types/wawoff2": "1.0.2",
 		"harfbuzzjs": "1.6.4",
 		"typescript": "catalog:",
