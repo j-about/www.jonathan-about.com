@@ -11,7 +11,7 @@
 		"deploy": "node src/deploy/cli.ts"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"typescript": "catalog:",
 		"vitest": "5.1.2",
 		"yaml": "2.9.1"
